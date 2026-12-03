@@ -130,7 +130,7 @@ export function Modal(props) {
           onPointerDownOutside: (e) => {
             if (!onClose) e.preventDefault();
           },
-          className: "zerofactory-root",
+          className: "zerofactory-root translate-x-0 translate-y-0",
           style: {
             position: "fixed",
             inset: 0,
@@ -139,6 +139,8 @@ export function Modal(props) {
             right: 0,
             bottom: 0,
             transform: "none",
+            translate: "none",
+            scale: "none",
             width: "100vw",
             height: "100dvh",
             maxWidth: "none",
