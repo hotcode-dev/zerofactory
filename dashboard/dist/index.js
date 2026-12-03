@@ -956,7 +956,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			role: toast.type === "error" ? "alert" : "status",
 			"aria-live": toast.type === "error" ? "assertive" : "polite",
 			style: { zIndex: 999999 },
-			className: "fixed top-16 right-4 lg:top-6 lg:right-6 max-w-[calc(100vw-2rem)] px-4 py-3 rounded-xl font-semibold text-sm shadow-2xl flex items-center gap-2.5 transition-all duration-200 border pointer-events-auto " + (toast.type === "error" ? "bg-rose-950/95 text-rose-200 border-rose-700 shadow-rose-950/80" : toast.type === "success" ? "bg-emerald-950/95 text-emerald-200 border-emerald-700 shadow-emerald-950/80" : "bg-indigo-950/95 text-indigo-200 border-indigo-700 shadow-indigo-950/80")
+			className: "fixed top-16 left-4 right-4 lg:top-6 lg:left-auto lg:right-6 px-4 py-3 rounded-xl font-semibold text-sm shadow-2xl flex items-center gap-2.5 transition-all duration-200 border pointer-events-auto " + (toast.type === "error" ? "bg-rose-950/95 text-rose-200 border-rose-700 shadow-rose-950/80" : toast.type === "success" ? "bg-emerald-950/95 text-emerald-200 border-emerald-700 shadow-emerald-950/80" : "bg-indigo-950/95 text-indigo-200 border-indigo-700 shadow-indigo-950/80")
 		}, toast.message);
 	}
 	//#endregion
@@ -1011,11 +1011,35 @@ var ZeroFactoryDashboard = (function(exports) {
 			onPointerDownOutside: (e) => {
 				if (!onClose) e.preventDefault();
 			},
-			className: `zerofactory-root bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl w-[calc(100vw-1.25rem)] sm:w-[calc(100vw-2rem)] ${maxWidth} max-h-[92vh] max-h-[92dvh] flex flex-col overflow-hidden text-slate-100 p-0 gap-0 z-[100] ${className}`
-		}, DialogTitle && React.createElement(DialogTitle, { className: "sr-only" }, typeof title === "string" ? title : "Dialog"), onSubmit ? React.createElement("form", {
+			className: "zerofactory-root",
+			style: {
+				position: "fixed",
+				inset: 0,
+				top: 0,
+				left: 0,
+				right: 0,
+				bottom: 0,
+				transform: "none",
+				width: "100vw",
+				height: "100dvh",
+				maxWidth: "none",
+				maxHeight: "none",
+				display: "flex",
+				alignItems: "center",
+				justifyContent: "center",
+				padding: "0.625rem",
+				background: "transparent",
+				border: "none",
+				boxShadow: "none",
+				zIndex: 100,
+				pointerEvents: "none"
+			}
+		}, DialogTitle && React.createElement(DialogTitle, { className: "sr-only" }, typeof title === "string" ? title : "Dialog"), React.createElement(onSubmit ? "form" : "div", {
 			onSubmit,
-			className: "flex flex-col flex-1 min-h-0 overflow-hidden m-0"
-		}, innerContent) : innerContent));
+			style: { pointerEvents: "auto" },
+			className: `bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl w-full ${maxWidth} max-h-[92dvh] flex flex-col overflow-hidden text-slate-100 m-0 ${className}`,
+			onClick: (e) => e.stopPropagation()
+		}, innerContent)));
 		return React.createElement("div", {
 			className: "fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs pt-16 px-2.5 pb-2.5 sm:p-4 lg:pt-4 overflow-y-auto",
 			onClick: () => onClose && onClose()
@@ -1024,7 +1048,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			"aria-modal": "true",
 			"aria-label": typeof title === "string" ? title : "Dialog",
 			onSubmit,
-			className: `bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl w-full ${maxWidth} max-h-[calc(100dvh-4.75rem)] lg:max-h-[92dvh] flex flex-col overflow-hidden text-slate-100 ${className}`,
+			className: `bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl w-full ${maxWidth} max-h-[85dvh] lg:max-h-[92dvh] flex flex-col overflow-hidden text-slate-100 ${className}`,
 			onClick: (e) => e.stopPropagation()
 		}, innerContent));
 	}

@@ -8,7 +8,7 @@ export function Toast({ toast }) {
       role: toast.type === "error" ? "alert" : "status",
       "aria-live": toast.type === "error" ? "assertive" : "polite",
       style: { zIndex: 999999 },
-      className: "fixed top-16 right-4 lg:top-6 lg:right-6 max-w-[calc(100vw-2rem)] px-4 py-3 rounded-xl font-semibold text-sm shadow-2xl flex items-center gap-2.5 transition-all duration-200 border pointer-events-auto " +
+      className: "fixed top-16 left-4 right-4 lg:top-6 lg:left-auto lg:right-6 px-4 py-3 rounded-xl font-semibold text-sm shadow-2xl flex items-center gap-2.5 transition-all duration-200 border pointer-events-auto " +
         (toast.type === "error"
           ? "bg-rose-950/95 text-rose-200 border-rose-700 shadow-rose-950/80"
           : toast.type === "success"

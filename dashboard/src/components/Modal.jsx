@@ -130,23 +130,45 @@ export function Modal(props) {
           onPointerDownOutside: (e) => {
             if (!onClose) e.preventDefault();
           },
-          className: `zerofactory-root bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl w-[calc(100vw-1.25rem)] sm:w-[calc(100vw-2rem)] ${maxWidth} max-h-[92vh] max-h-[92dvh] flex flex-col overflow-hidden text-slate-100 p-0 gap-0 z-[100] ${className}`
+          className: "zerofactory-root",
+          style: {
+            position: "fixed",
+            inset: 0,
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            transform: "none",
+            width: "100vw",
+            height: "100dvh",
+            maxWidth: "none",
+            maxHeight: "none",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "0.625rem",
+            background: "transparent",
+            border: "none",
+            boxShadow: "none",
+            zIndex: 100,
+            pointerEvents: "none"
+          }
         },
         DialogTitle && React.createElement(
           DialogTitle,
           { className: "sr-only" },
           typeof title === "string" ? title : "Dialog"
         ),
-        onSubmit
-          ? React.createElement(
-              "form",
-              {
-                onSubmit,
-                className: "flex flex-col flex-1 min-h-0 overflow-hidden m-0"
-              },
-              innerContent
-            )
-          : innerContent
+        React.createElement(
+          onSubmit ? "form" : "div",
+          {
+            onSubmit,
+            style: { pointerEvents: "auto" },
+            className: `bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl w-full ${maxWidth} max-h-[92dvh] flex flex-col overflow-hidden text-slate-100 m-0 ${className}`,
+            onClick: (e) => e.stopPropagation()
+          },
+          innerContent
+        )
       )
     );
   }
@@ -164,7 +186,7 @@ export function Modal(props) {
         "aria-modal": "true",
         "aria-label": typeof title === "string" ? title : "Dialog",
         onSubmit: onSubmit,
-        className: `bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl w-full ${maxWidth} max-h-[calc(100dvh-4.75rem)] lg:max-h-[92dvh] flex flex-col overflow-hidden text-slate-100 ${className}`,
+        className: `bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl w-full ${maxWidth} max-h-[85dvh] lg:max-h-[92dvh] flex flex-col overflow-hidden text-slate-100 ${className}`,
         onClick: (e) => e.stopPropagation()
       },
       innerContent
