@@ -1,544 +1,152 @@
 # Zero Factory
 
-A 24/7 AI multi-agent orchestration system built as a native **Hermes Agent Plugin**. Four specialized agents form an autonomous software factory — from goal decomposition to implementation, testing, and continuous code review.
+**An open-source 24/7 AI software factory for [Hermes Agent](https://github.com/NousResearch/hermes-agent).** Four isolated specialist agents turn GitHub issues and specs into reviewed, precommit-verified Pull Requests inside dedicated Git worktrees—while keeping humans in control of spec approval and final merge.
 
-> [!WARNING]
-> **Active Beta & High-Frequency Changes**  
-> Zero Factory is currently in **active beta** and subject to **high-frequency changes**. APIs, CLI commands, agent prompt templates, and internal orchestration mechanics evolve rapidly. Please keep your installation up to date and check the repository regularly for updates.
+[Quick Start](#quick-start-zero-to-first-merged-pr) · [Proof in Production](#proof-in-production) · [AI Factory Consulting](#ai-factory-consulting) · [Architecture Docs](docs/ARCHITECTURE.md)
 
-```mermaid
-graph TD
-    classDef kanban fill:#f9d0c4,stroke:#333,stroke-width:2px,color:#000;
-    
-    User([User / Goal]) --> HumanTriage["Kanban: Human (triage / interview)"]:::kanban
-    HumanTriage -->|Grill Me or Run EGM Spec| TodoSpec["Kanban: Todo (grill / spec_draft)"]:::kanban
-    TodoSpec -->|Dispatcher Spawns zf-orchestrator| SpecAudit["Kanban: Todo/Running (zf-goldfish: spec_audit)"]
-    SpecAudit -->|Audited| HumanGate["Kanban: Human (spec_approval)"]:::kanban
-    HumanGate -->|hermes zerofactory approve| Todo["Kanban: Todo (building / review / recovery)"]:::kanban
-    Scanner["zf-orchestrator (Improvement Scanner)"] -->|Scans Project & Creates Task| Todo
-    Todo -->|Dispatcher Provisions Worktree & Spawns Agent| Running["Kanban: Running"]:::kanban
-    
-    subgraph Zero Factory Autonomous Agents
-        Running --> Builder["zf-builder (building & packaging)"]
-        Running --> Reviewer["zf-reviewer (review)"]
-        Running --> Recovery["zf-orchestrator (recovery)"]
-    end
-    
-    Builder -->|Precommit & PR Opened| Reviewer
-    Builder -->|3x Retries Exhausted| Recovery
-    Recovery -->|recover --guidance| Todo
-    Recovery -->|report-bug / block| Blocked["Kanban: Human (awaiting_merge / blocked)"]:::kanban
-    Reviewer -->|Changes Requested| Todo
-    Reviewer -->|Approved| Blocked
-    Blocked -->|Human Merges PR| Done["Kanban: Done"]:::kanban
+> [!NOTE]
+> **Active Beta:** Zero Factory is under active development and ships frequent improvements. Run `hermes zerofactory doctor` after upgrades to verify your local setup and profile sync.
+
+---
+
+## See It in Action
+
+* **Kanban + Review Loop Demo:** [zerofactory_demo.mp4](zerofactory_demo.mp4) *(download or host via GitHub release/issue asset URL for inline playback)*
+* **4-Column Actor Workflow:** Everything requiring a human decision (`awaiting_merge`, `spec_approval`, `interview`, `blocked`, `triage`) lands in **Human** (0 LLM tokens). Queued AI work runs through **Todo** ➔ **Running** (`zf-orchestrator` ➔ `zf-goldfish` ➔ `zf-builder` ➔ `.zerofactory/precommit.sh` + anti-slop gate ➔ `zf-reviewer`) ➔ **Done**.
+
+```text
+Human (triage / spec_approval) ──► Todo (AI Queue) ──► Running (Worktree + Agents + Precommit)
+                                        ▲                                  │
+                                        └── Changes Requested / Recovery ◄─┘
+                                                                           ▼
+                                              Human (awaiting_merge) ──► Done (Merged PR)
 ```
 
-> 📘 **Deep-dive reference**: every flow and its exact logic — deterministic engine and agentic workers — is documented step-by-step with Mermaid diagrams in [`docs/FLOWS.md`](docs/FLOWS.md).
-> 🛠 **When something breaks**: follow the incident playbook in [`docs/DEBUGGING.md`](docs/DEBUGGING.md) — SQLite decision-trail queries, symptom-to-layer routing, and environment gotchas.
->
-> [!IMPORTANT]
-> **Documentation Sync Rule (for Agents & Contributors)**
-> Whenever you change architecture, task lifecycle/states, CLI commands, API behavior, or UI workflows, you **must** update all three documentation surfaces in the same change:
-> 1. **`docs/`** (e.g., [`docs/FLOWS.md`](docs/FLOWS.md), [`docs/DEBUGGING.md`](docs/DEBUGGING.md), and relevant design docs)
-> 2. **`README.md`** (symlinked as `AGENTS.md`)
-> 3. **Dashboard Instruction Pages** ([`dashboard/src/views/InstructionsView.jsx`](dashboard/src/views/InstructionsView.jsx)) — and rebuild the bundle with `npm run build` (`dashboard/dist/index.js`, `dashboard/dist/style.css`).
-
 ---
 
-## Core Principles
+## Proof in Production
 
-| Pillar | Description |
+Zero Factory is dogfooded daily across multi-repository production codebases (including this repository). Metrics below are queried directly from local `~/.hermes/zerofactory.db` and Hermes `~/.hermes/profiles/zf-*/state.db` (`session_model_usage`):
+
+| Metric | Verified Local Production Count |
 |---|---|
-| **24/7 Autonomous Factory** | Continuous agile iterations with rolling handoffs and parallel execution. |
-| **Anti-Overengineering & Simplicity** | Built-in Ponytail philosophy ("Ladder of Laziness"): favors standard libraries, minimal surgical diffs, dead code elimination, and zero speculative bloat across all roles. |
-| **Multi-Repository Project Workspaces** | Project boards link one or more equal Git repositories side-by-side with explicit board slugs, cross-service architecture prompts, and per-repository precommit/OpenWiki tooling. |
-| **Plugin-First Architecture** | Self-contained Hermes plugin with zero external Node.js or `hermes-profile-manager` dependencies. |
-| **Isolated Profiles** | Profiles are cleanly namespaced (`zf-orchestrator`, `zf-goldfish`, `zf-builder`, `zf-reviewer`) in `~/.hermes/profiles/` and never clash with personal user profiles. |
-| **Isolated Git Worktrees** | Every task runs in its own dedicated Git worktree (`~/.zerofactory/workspaces/<board>/worktrees/<task_id>`). Sibling repositories on the board check out side-by-side. Agents never touch `main` directly. |
-| **Thematic Continuous Review** | Layered code review capping at 2 focused rounds (Correctness & Tests → Verification & Polish) before handing off to human merge. |
-| **Deterministic Precommit Gate** | Standardized format ➔ build ➔ test pipeline (`.zerofactory/precommit.sh`) ensuring zero broken builds or lint errors before PRs. |
-| **Self-Healing & Autonomous Recovery** | 3-tier fault tolerance: deterministic process reaper recovers dead/orphaned tasks (0 tokens), `zf-orchestrator` diagnoses failure logs to auto-recover with advice (strictly capped at 1 attempt), and human operators retain full override control via CLI and web UI. |
-| **OpenWiki Context Optimization** | Machine-readable architecture wiki (`openwiki/`) that slashes agent context bloat and exploratory tool calls by 30–40%. |
-| **Mem0 Vector Memory Substrate** | Hybrid semantic vector memory powered by Mem0 + embedded Qdrant with dual embedder support (FastEmbed 100% local ONNX CPU or OpenAI). Auto-extracts repository lessons upon task completion / PR merge, with dual-write to `kanban.db` SQLite. |
-| **Durable Kanban Storage** | Embedded SQLite backend with Write-Ahead Logging (`WAL` mode) and a glassmorphic web dashboard UI. |
+| **Completed Tasks (`done`)** | **465** across 4 boards |
+| **Pull Requests Shipped** | **426** (`zerohub`: 204, `zero-share`: 114, `hotcode-dev/zerovisual`: 96, `hotcode-dev/zerofactory`: 12) |
+| **Matched Builder & Reviewer Sessions** | **879** (`zf-builder`: 534, `zf-reviewer`: 345) |
+| **Tracked LLM API Calls** | **11,022** |
+
+Inspect recent public dogfooding PRs on this repository:
+* [`hotcode-dev/zerofactory#98`](https://github.com/hotcode-dev/zerofactory/pull/98) · [`#97`](https://github.com/hotcode-dev/zerofactory/pull/97) · [`#96`](https://github.com/hotcode-dev/zerofactory/pull/96) · [`#95`](https://github.com/hotcode-dev/zerofactory/pull/95)
 
 ---
 
-## The Specialist Team
+## AI Factory Consulting
 
-Zero Factory automatically provisions and maintains four specialized agent profiles:
+Zero Factory is 100% open-source. If you run an engineering team and want help deploying a reliable, private AI Software Factory on your own repositories—custom multi-repo architecture contracts, deterministic `.zerofactory/precommit.sh` gates, review/recovery tuning, and safe unattended execution—reach out directly:
 
-| Profile | Role | Core Responsibilities |
+* **Email:** [contact@hotcode.dev](mailto:contact@hotcode.dev)
+* **Public Q&A & Inquiries:** [GitHub Discussions](https://github.com/hotcode-dev/zerofactory/discussions)
+
+---
+
+## How It Works
+
+Zero Factory provisions four isolated Hermes profiles in `~/.hermes/profiles/` so automation never clashes with your personal profile:
+
+| Profile | Role | Responsibility |
 |---|---|---|
-| **`zf-orchestrator`** | Pipeline Overseer & Elephant Planner | Manages the Kanban board, oversees goal decomposition, drafts technical specifications in triage, performs autonomous stuck task triage and self-recovery with builder guidance, autonomously scans repositories for tech debt using the Ponytail ladder of laziness, and escalates blockers. |
-| **`zf-goldfish`** | Spec Auditor & Gatekeeper | Conducts zero-context adversarial reviews on drafted specifications during sequential triage (Ponytail 7-Rung Ladder of Laziness & Acceptance Criteria), surfacing blockers and nits before human sign-off. |
-| **`zf-builder`** | Senior Software Engineer | Writes clean code and tests using surgical, token-efficient diffs (Ponytail Ladder of Laziness), operates inside automated Git worktrees, and ships features rapidly. |
-| **`zf-reviewer`** | Quality Gatekeeper | Conducts thematic code reviews on GitHub Pull Requests (Correctness & Tests → Verification & Polish, up to 2 rounds), verifying test adequacy, performance, and architecture. |
+| **`zf-orchestrator`** | Planner & Recovery | Drafts technical specs, runs idle improvement scans, and diagnoses 3× failed tasks (capped at 1 autonomous recovery attempt). |
+| **`zf-goldfish`** | Spec Auditor | Runs zero-context adversarial reviews on drafted specs to cut bloat before human sign-off. |
+| **`zf-builder`** | Software Engineer | Implements minimal diffs and tests inside isolated Git worktrees (`~/.zerofactory/workspaces/<board>/worktrees/<task_id>`). |
+| **`zf-reviewer`** | PR Gatekeeper | Reviews opened GitHub PRs in up to 2 thematic rounds (Correctness & Tests ➔ Verification & Polish) before human merge. |
+
+Every PR passes through two zero-token deterministic gates before reaching review:
+1. **`.zerofactory/precommit.sh`** — format ➔ build ➔ tests, with up to 3 automatic builder fix retries on failure.
+2. **Anti-Slop Gate (`dispatcher/slop_gate.py`)** — blocks leftover debuggers, skipped/assertion-free tests, untested diffs >20 lines, `Do Not Touch` violations, and oversized PRs.
 
 ---
 
-## Quick Start & Installation
+## Quick Start: Zero to First Merged PR
 
-### 1. Install Plugin into Hermes
-Install directly through Hermes plugin management:
+### Prerequisites
+* [Hermes Agent](https://github.com/NousResearch/hermes-agent) (`>=0.23.0`) with a configured LLM provider/API key
+* `git` and authenticated [GitHub CLI (`gh`)](https://cli.github.com/) (`gh auth login` or `GH_TOKEN`)
+* Optional: Node.js (`npx`) if you want OpenWiki MCP enabled inside `zf-builder` / `zf-reviewer`
+
+### 1. Install the Plugin
 ```bash
 hermes plugins install hotcode-dev/zerofactory
 ```
-*(Alternatively, clone this repository directly into `~/.hermes/plugins/zerofactory`)*
 
-### 2. Initialize Profiles & GitHub Auth
-Create the `zf-*` agent profiles (`zf-orchestrator`, `zf-goldfish`, `zf-builder`, `zf-reviewer`) and verify GitHub CLI authentication:
+### 2. Bootstrap Profiles & Run Preflight Diagnostics
+For unattended headless execution (recommended for 24/7 operation):
 ```bash
-hermes zerofactory setup
+hermes zerofactory setup --unattended
 ```
-Configure LLM API keys (and optional `GH_TOKEN`) in `$HERMES_HOME/profiles/zf-*/.env` if not inherited globally.
+*(Or run `hermes zerofactory setup` to keep `allow_unattended_approvals: false` and approve interactively. Run `hermes zerofactory doctor` at any time to verify `git`, `gh`, LLM keys, profile sync, and approval settings.)*
 
-### 3. Start the Dispatcher & Open the Kanban Dashboard
-The dispatcher is opt-in (disabled by default on plugin load). Start it explicitly in a terminal (or enable `auto_start_dispatcher` in Settings):
+### 3. Register a Repository Board & Precommit Gate
+```bash
+hermes zerofactory board create https://github.com/<owner>/<repo>.git --slug my-app
+hermes zerofactory setup-repo --board my-app
+```
+
+### 4. Start the Dispatcher & Kanban Dashboard
+Start the dispatcher in one terminal (or enable `auto_start_dispatcher` in Dashboard Settings):
 ```bash
 hermes zerofactory start
 ```
-Workers run with normal profile approval settings by default (`allow_unattended_approvals: false`). Start the Hermes Gateway or dashboard in another terminal:
+Start the dashboard in a second terminal and open **`http://localhost:9119/zerofactory`**:
 ```bash
 hermes dashboard
 ```
-Open **`http://localhost:9119/zerofactory`** in your browser to view your boards, drag-and-drop tasks, and track agent progress.
+
+### 5. Ship Your First PR
+```bash
+# Import a GitHub issue or create a task directly
+hermes zerofactory import-gh-issue 42 --board my-app
+# or
+hermes zerofactory create "Add healthcheck endpoint" --board my-app --status todo --assignee zf-builder
+```
+Watch the task move through **Todo ➔ Running (`building` ➔ `packaging` ➔ `review`) ➔ Human (`awaiting_merge`)**, then review and merge the PR on GitHub.
 
 ---
 
-## CLI Management
-
-Zero Factory provides rich CLI commands under `hermes zerofactory`:
+## Essential CLI Commands
 
 ```bash
-# Profile management
-hermes zerofactory setup                          # Check or initialize zf-* profiles
-hermes zerofactory sync-profiles                  # Update system prompts from plugin templates
+# Setup & Diagnostics
+hermes zerofactory setup [--unattended] [--force]   # Provision zf-* profiles (optional --unattended opt-in)
+hermes zerofactory doctor                           # Check git, gh auth, profiles, LLM keys & settings
+hermes zerofactory sync-profiles                    # Sync SOUL.md prompts from plugin templates
+hermes zerofactory start                            # Start foreground dispatcher loop
 
-# Task management
-hermes zerofactory list                           # List all tasks
-hermes zerofactory list --status running          # Filter tasks by status
-hermes zerofactory list --assignee zf-builder     # Filter tasks by assignee
-hermes zerofactory create "Implement Feature X"   # Create a new ticket
-hermes zerofactory create "Bug #42" --target-repos api,web # Create multi-repo triage task
-hermes zerofactory approve <task_id> [--split]    # Approve triage specification & promote/split
-hermes zerofactory reject <task_id> --feedback "..." # Request spec revision back to zf-orchestrator
-hermes zerofactory split <task_id> [--repos api,web]       # Decompose multi-repo triage into Todo tasks
-hermes zerofactory import-gh-issue 42             # Deterministically import GitHub issue #42
-hermes zerofactory move <task_id> running          # Transition task status
-hermes zerofactory recover <task_id> [--guidance "..."] # Recover stuck task to Todo with builder advice
-hermes zerofactory report-bug --task <task_id> --title "..." # Report internal Zero Factory defect to GitHub issues
-hermes zerofactory block <task_id> --reason "..." # Block a task
-hermes zerofactory comment <task_id> "Note..."    # Post a comment to a ticket
+# Boards & Tooling
+hermes zerofactory board list
+hermes zerofactory board create <git_url> [--slug <slug>] [--target-branch <branch>]
+hermes zerofactory setup-repo --board <slug>        # Generate .zerofactory/precommit.sh
+hermes zerofactory setup-openwiki --board <slug>    # Generate openwiki/ agent docs
 
-# Board operations
-hermes zerofactory board list                                          # List all project boards
-hermes zerofactory board create <git_url> [--slug <slug>] [--target-branch <branch>] [--architecture <arch>]   # Add a new board with optional custom slug & branch
-hermes zerofactory board update <slug> [--target-branch <branch>] [--architecture <arch>]                       # Update board settings
-hermes zerofactory board delete <slug>                                 # Delete a board and clear its scanner job
-hermes zerofactory setup-repo --board <slug> [--repo <alias>]          # File P0 setup task to generate .zerofactory/precommit.sh
-hermes zerofactory setup-openwiki --board <slug> [--repo <alias>]      # File P0 setup task to generate openwiki/ agent documentation
-
-# Dispatcher & Background Crons
-hermes zerofactory start                          # Start foreground dispatcher loop (requires setup)
-hermes zerofactory dispatch                       # Trigger an immediate dispatch cycle
-hermes zerofactory check-stuck                    # Audit long-running or hung worker processes
-hermes zerofactory cron list                      # View active periodic health & scanner jobs
-hermes zerofactory cron sync                      # Sync cron jobs with Hermes scheduler
-hermes zerofactory cron run <job_id>              # Run a cron scanner immediately
+# Tasks
+hermes zerofactory list [--status running] [--assignee zf-builder]
+hermes zerofactory create "<title>" [--board <slug>] [--target-repos api,web]
+hermes zerofactory import-gh-issue <number> [--board <slug>]
+hermes zerofactory approve <task_id> [--split]
+hermes zerofactory reject <task_id> --feedback "..."
+hermes zerofactory recover <task_id> [--guidance "..."]
+hermes zerofactory block <task_id> --reason "..."
 ```
 
 ---
 
-## Task Lifecycle & Workflow
+## Deep-Dive Documentation
 
-Zero Factory organizes the Kanban dashboard into **4 Actor-Based Columns** (`Human`, `Todo`, `Running`, `Done`) backed by **13 Canonical Stages** with strict agent ownership:
-
-| UI Column | Purpose | Stages (`task.stage`) |
-|---|---|---|
-| **`Human`** | All human decision gates & escalations (0 LLM tokens, sorted by urgency) | `awaiting_merge` (PR ready to merge) ➔ `spec_approval` ➔ `interview` ➔ `blocked` ➔ `triage` |
-| **`Todo`** | AI execution queue waiting for concurrency slots | `grill` (`zf-orchestrator`), `spec_draft` (`zf-orchestrator`), `spec_audit` (`zf-goldfish`), `building` (`zf-builder`), `review` (`zf-reviewer`), `recovery` (`zf-orchestrator`) |
-| **`Running`** | Active AI worker sessions & deterministic packaging | `grill`, `spec_draft`, `spec_audit`, `building`, `packaging` (precommit & PR, 0 LLM tokens), `review`, `recovery` |
-| **`Done`** | Terminal completed & merged tasks | `done` |
-
-```text
-   [Human: triage / interview / spec_approval]
-          │
-          ▼
-   [Todo: AI Queue] ◄─────── (Changes Requested by zf-reviewer)
-          │         ◄─────── (Self-Recovery: Reaper / zf-orchestrator recovery)
-          │
-   (Dispatcher provisions worktree & launches assigned zf-* agent)
-          │
-          ▼
-   [Running: building] (zf-builder: Code & Tests)
-          │
-          ▼
-   [Running: packaging] (Dispatcher: .zerofactory/precommit.sh ➔ GitHub PR)
-          │
-          ▼
-   [Running: review] (zf-reviewer: Multi-round Thematic Review)
-          │
-       Approved?
-       ├── Yes ──► [Human: awaiting_merge] (Human Action: Review & Merge)
-       │                         │
-       │                  (Merged on GitHub)
-       │                         │
-       │                         ▼
-       │                      [Done]
-       │
-       └── Changes Requested ──► [Todo: building] (Re-assigned to zf-builder)
-```
-
-1. **Goal Ingestion (`Human` ➔ `triage`)**: Submit a high-level goal or feature request via CLI, web UI, or synchronized GitHub issues (parked under `human` assignee with 0 GPU tokens until activated via **Grill Me** or **Run EGM Spec**).
-2. **Sequential EGM Triage Pipeline (`spec_draft` ➔ `spec_audit` ➔ `spec_approval`)**:
-   - **Elephant Drafting (`zf-orchestrator`)**: Drafts an end-to-end technical specification, system contracts, **Existing Code to Reuse** inventory, **Do Not Touch / Non-Goals** negative scope, and acceptance criteria. Pauses in `Human` (`interview`) if operator clarification is needed.
-   - **Goldfish Spec Audit (`zf-goldfish`)**: Performs an adversarial, zero-context review enforcing the Ponytail 7-Rung Ladder of Laziness, reuse/negative-scope boundaries, and concrete testability criteria.
-   - **Human Release Gate (`spec_approval`)**: A human operator approves the spec via web UI or CLI (`hermes zerofactory approve <task_id>`), promoting single-repo tasks directly to `Todo` (`building`, `zf-builder`) or atomically decomposing multi-repo epics into sibling sub-tasks. Rejecting a spec (`reject`) or requesting changes on a PR automatically records the human feedback as a deduplicated `rejected_path` board memory so future runs avoid repeating the same mistake.
-3. **Autonomous Execution (`Running`)**: The dispatcher validates dependencies, enforces valid `(status, assignee)` invariants (`resolve_status_assignee()`), provisions an isolated Git worktree, and launches the stage's owning agent.
-   - **Global LLM capacity**: Settings → Global Max Concurrent LLM Workers caps running task agents and in-flight improvement scanners across all boards. For example, with a cap of 3, two running tasks on one board and one on another leave no slot for further tasks or scanners. The per-board running limits and Max Active Tasks (task WIP) apply independently. No-Agent queue checks do not consume LLM capacity.
-4. **Deterministic Precommit, Anti-Slop Gate & PR Creation (`packaging` ➔ `review`)**: When `zf-builder` finishes, the task enters `packaging` (`status="running"`, `awaiting_pr=True`) while the dispatcher executes `.zerofactory/precommit.sh` in the worktree (format ➔ build ➔ tests) followed by the zero-token **Deterministic Anti-Slop Gate** (`dispatcher/slop_gate.py`, blocking leftover debuggers, unresolved placeholder comments, skipped tests, assertion-free new tests, untested production code diffs `> 20` net lines, spec `Do Not Touch` file violations, and a default 800-line `ZEROFACTORY_MAX_DIFF_LINES` cap). Auto-formatted changes are staged, and if precommit or the slop gate fails, the builder receives exact error logs to auto-fix (up to 3 retries). Once clean, the dispatcher commits, merges with latest main, pushes, opens a GitHub Pull Request, and routes it to `zf-reviewer` with a pre-digested **Diff Hygiene Scorecard** (including `mock_heavy_test`, suppressor, and silent-except warnings) for thematic review (Correctness & Tests ➔ Verification & Polish, capped at 2 cumulative rounds per PR; unresolved Round 2 reviews escalate to `Human: blocked`).
-5. **Self-Healing & Autonomous Recovery (`recovery` stage)**:
-   - **Deterministic Orphan Reaping (0 Tokens)**: If a worker process exits abruptly or an active session is lost, the dispatcher reaper immediately reaps the dead subprocess and recovers the task to `Todo` (`worker_recovered`).
-   - **Autonomous Orchestrator Diagnosis (`recovery`)**: When a task exhausts its 3× retry budget (worker crash/timeout, precommit failure, or merge conflict) and `orchestrator_recovery_count < 1`, the dispatcher routes it to the `recovery` stage (`status="todo"`, `assignee="zf-orchestrator"`, `triage_phase="recovery"`) with pre-digested failure logs and precommit outputs. `zf-orchestrator` executes one of three actions:
-     1. **Recoverable project code/test issue**: `hermes zerofactory recover <task_id> --guidance "..."` (increments `orchestrator_recovery_count = 1` and returns to `Todo` for `zf-builder`).
-     2. **Zero Factory internal platform bug**: `hermes zerofactory report-bug --task <task_id> --title "..." --root-cause "..."` (files a sanitized issue on `hotcode-dev/zerofactory` and parks in `Human` / `blocked`).
-     3. **External / human blocker**: `hermes zerofactory block <task_id> --reason "..."` (parks in `Human` / `blocked`).
-   - **1-Attempt Guardrail & Escalation**: Autonomous orchestrator recovery is strictly capped at **1 attempt** per task. If a recovered task exhausts retries a second time, it moves directly to `Human` (`blocked`).
-6. **Human Action & Merge (`Human`: `awaiting_merge` / `blocked`)**: Approved PRs surface at the top of the `Human` column (`awaiting_merge`). Human operators can also unblock or recover stuck tickets at any time using the dashboard's **"⚡ Recover Task"** button or CLI (`hermes zerofactory recover <task_id> [--guidance "..."]`).
-7. **Completion (`Done`)**: The human merges the PR on GitHub, and the dispatcher automatically marks the ticket as `Done`, prunes the worktree, and triggers automated background repository memory extraction and vectorization via Mem0 (no separate manual task required).
-
----
-
-## Session Lifecycle & Architecture
-
-Zero Factory implements a **Session-per-Handoff (Stateless Workers, Stateful Substrate)** model rather than maintaining a single monolithic session per task or per agent.
-
-### How Sessions Work Across Handoffs
-
-1. **Initial Implementation (`zf-builder`)**:
-   - The dispatcher provisions an isolated Git worktree and executes `hermes -p zf-builder --cli --accept-hooks chat -q <prompt>` (adding `--yolo` only when `allow_unattended_approvals` is explicitly enabled in Settings).
-   - Hermes initializes a dedicated session recorded in `~/.hermes/profiles/zf-builder/state.db` and tracked in task metadata (`metadata["sessions"]`).
-2. **Review Handoff (`zf-reviewer`)**:
-   - When implementation finishes, the dispatcher terminates the builder process (`SIGTERM`/`SIGKILL`), commits the branch, opens a GitHub Pull Request, and routes the ticket to `zf-reviewer`.
-   - The dispatcher pre-digests the git diff and commit log in Python, then launches `hermes -p zf-reviewer ...`, creating a **brand new session** under `~/.hermes/profiles/zf-reviewer/state.db`.
-3. **Changes Requested (`zf-reviewer` ➔ `zf-builder`)**:
-   - When the reviewer requests changes on GitHub, the dispatcher imports comments into the SQLite `task_comments` table.
-   - The reviewer worker is stopped, and the ticket routes back to `zf-builder`.
-   - A **brand new session** is spawned for `zf-builder` with an injected prompt block (`🚨 CRITICAL: PULL REQUEST REVIEW COMMENTS TO ADDRESS`), allowing the builder to immediately address the feedback on the live worktree without the cognitive overhead of previous turns.
-
-### Architectural Trade-offs: Session-per-Handoff vs. Single-Session-per-Agent-per-Task
-
-| Dimension | **Zero Factory (Session per Handoff)** | **Single Session per Agent per Task (Resumed)** |
-|---|---|---|
-| **Context Window Size** | **Compact & predictable** (typically 3k–15k tokens per phase) | **Grows monotonically** (40k–100k+ tokens across review rounds) |
-| **Token Cost per Review Round** | **Low & Flat** (starts clean with only review comments) | **Compounding** (re-reads entire implementation history on every turn) |
-| **Context Drift & "Ghost Code"** | **Lowest** (Agent inspects current disk files in worktree) | **Higher** (Agent risks hallucinating code from early in-memory turns rather than disk) |
-| **Fault Tolerance & Poisoned Loops** | **High** (Terminated workers discard bad hallucination loops) | **Lower** (Resumed session retains prior confusion or failed debugging traces) |
-| **Reviewer Diff Clarity** | **High** (Reviewer receives clean, pre-digested current delta) | **Lower** (Reviewer history mixes original diff with updated diffs) |
-| **Role & Profile Isolation** | **Strict** (Builder & Reviewer maintain isolated profiles, tools, and DBs) | **Strict** (Maintains role separation, but with accumulated history) |
-| **Working Memory Continuity** | Persisted via **Mem0 Vector Memory & `kanban.db`** (conventions, gotchas, decisions semantically retrieved into prompt) | ✅ Full conversation memory (remembers reasoning, discarded ideas, test nuances) |
-
-### Stateless Workers, Stateful Substrate
-
-Zero Factory intentionally externalizes durable state into **Git worktrees**, **GitHub PR review comments**, and **Kanban SQLite storage** instead of accumulating conversation memory. This guarantees deterministic handoffs, avoids token exhaustion, and eliminates "Lost in the Middle" attention degradation across iterative multi-round code reviews.
-
----
-
-## Project Workspaces & Multi-Repository Architecture
-
-Zero Factory models development around **Project Boards** that link one or more Git repositories side-by-side as equal first-class peers:
-
-```text
-Project Board: checkout-platform
-├── Board Settings:
-│   ├── Slug: checkout-platform (Custom user identifier)
-│   ├── Architecture Notes: Cross-service contracts & interface boundaries
-│   └── Max Concurrent Tasks: 2
-└── Equal Linked Repositories:
-    ├── backend (https://github.com/org/checkout-backend.git, target: main)
-    │   ├── .zerofactory/precommit.sh (independent format/build/test)
-    │   └── openwiki/ (independent architectural documentation)
-    ├── frontend (https://github.com/org/checkout-web.git, target: main)
-    │   ├── .zerofactory/precommit.sh
-    │   └── openwiki/
-    └── common-proto (https://github.com/org/common-proto.git, target: main)
-        └── .zerofactory/precommit.sh
-```
-
-### Key Multi-Repository Capabilities
-1. **Explicit Board Slugs**: Boards are identified by an explicit user-defined slug (`slug`), completely decoupled from any single repository's name.
-2. **Equal Peer Repositories**: Every repository attached to a board has complete configuration parity:
-   - Remote Git URL with live test-clone validation.
-   - Independent target base branch (default `main`).
-   - Dedicated trusted reviewers whose PR feedback routes to builder rework loops.
-   - Independent `.zerofactory/precommit.sh` gate verification.
-   - Independent `openwiki/` machine-readable documentation.
-   - Independent GitHub Issue Templates & labels.
-3. **Cross-Service Architecture & Contracts**:
-   - The board's `architecture` field captures high-level interface definitions, inter-service contracts, and dependency graphs.
-   - Automatically injected into all agent prompts (`## System Architecture & Inter-Service Contracts`) so workers understand boundaries before modifying code.
-4. **Side-by-Side Worktree Isolation**:
-   - Tasks target a specific repository (`repo_alias`).
-   - The dispatcher provisions the task worktree at `~/.zerofactory/workspaces/<board>/worktrees/<task_id>/<repo_alias>` while ensuring sibling repositories on the board are checked out side-by-side for cross-service inspection.
-
----
-
-## Mem0 Vector Memory & Agents Dashboard
-
-Zero Factory features an intelligent hybrid memory architecture powered by optional **Mem0** (`mem0ai`, `fastembed`, `qdrant-client`) and an embedded **Qdrant** vector database, alongside a durable SQLite `kanban.db` substrate. Mem0 is opt-in (`mem0_enabled: false` by default) and `mem0` is an optional import — when `mem0` is not installed or disabled, Zero Factory falls back cleanly to SQLite `board_memories` without losing persistence. This allows specialist agents and developers to persist conventions, gotchas, architecture decisions, and rejected paths scoped per board with semantic similarity retrieval.
-
-### Why Mem0 Vector Memory?
-1. **Semantic Vector Search**: Memories are vectorized and queried via cosine similarity (`filters={"user_id": board_slug}`), ensuring agents retrieve the most semantically relevant conventions and historical gotchas even if phrasing differs.
-2. **Dual Embedder Engine Options (100% Local or Cloud)**:
-   - **FastEmbed (Default, 100% Local)**: Powered by local ONNX model `BAAI/bge-small-en-v1.5` (384 dimensions) running on CPU via `onnxruntime`. **Zero external OpenAI API keys needed**.
-   - **OpenAI / Compatible Embeddings**: Supports standard OpenAI embeddings (defaults to `text-embedding-3-small`, 1536 dimensions) or OpenAI-compatible custom endpoints with an optional API key override.
-   - **Dimension-Isolated Collections**: Uses distinct Qdrant collections (`zerofactory_memories_fastembed` vs `zerofactory_memories_openai`) to prevent vector dimension mismatch when toggling providers.
-3. **Deterministic Pre-Digest & Zero Hallucination**:
-   - Memory additions use `infer=False` to directly vectorize clean, structured repository facts without LLM re-inference or hallucination.
-   - Relevant memories are automatically retrieved and pre-digested by the dispatcher into spawned worker prompts (`zf-builder` and `zf-reviewer`), preventing agents from repeating past mistakes.
-4. **Dual-Write Architecture**:
-   - Dual-writes to both Qdrant vector storage and the local SQLite `board_memories` table, guaranteeing 100% backwards compatibility with Kanban UI cards, CLI commands, and offline viewing.
-5. **Structured Taxonomy**:
-   - `convention`: Coding rules, file formats, test execution expectations.
-   - `gotcha`: Concurrency pitfalls, fragile mocks, subtle edge cases.
-   - `decision`: Architectural and design choices that govern future work.
-   - `rejected_path`: Approaches that were tried and discarded, preventing wasteful re-attempts.
-   - `general`: General repository knowledge.
-
-### Integrated "Agents" Dashboard
-The dashboard navigation tab features an integrated **`Agents`** center:
-- **4 Specialist Agent Cards**: Real-time status (`🟢 Active` vs `⚪ Idle`), live execution activity, active session model & duration, and direct links to active Kanban tasks.
-- **Sub-Tab Switcher**: Seamlessly switch between `💬 AI Sessions` (full execution history & chat resume links) and `🧠 Repository Memory` (knowledge cards with search, category filtering, and modal CRUD).
-
-### Memory CLI Commands
-```bash
-# List repository memories for a board
-hermes zerofactory memory list --board <slug> [--category <cat>] [-q <query>]
-
-# Record a new repository memory
-hermes zerofactory memory add --board <slug> "<content>" --category convention --tags "test,lint"
-
-# Delete a memory
-hermes zerofactory memory delete <memory_id>
-```
-
-### Automated Background Memory Recording
-Zero Factory automatically captures repository insights during developer and agent workflows **without creating separate manual Kanban tasks**:
-- **Task Completion & PR Merge (`Done`)**: When a pull request is merged on GitHub and the dispatcher marks the task as `Done`, key learnings, conventions, and architectural notes are extracted and recorded in the background automatically.
-- **Reviewer Feedback Extraction**: When `zf-reviewer` leaves PR comments, a task is moved to `blocked` with a review reason, or comments are posted to a task, lines prefixed with:
-  `GOTCHA:`, `CONVENTION:`, `RULE:`, `DECISION:`, `ARCH:`, `REJECTED_PATH:`, `LESSON:`, `LEARNING:`, or `TIP:`
-  are automatically extracted, tagged (`auto-recorded`, `from-<actor>`), deduplicated, and persisted.
-- **Noise Protection**: Routine approvals and chatter are excluded to keep vector memory high-signal.
-
-### Configuration & Settings Controls
-- **Global Settings (Dashboard Settings Modal / API)**:
-  - `mem0_enabled`: Toggle Mem0 memory engine globally (True/False).
-  - `mem0_embedder_provider`: Select `fastembed` (100% local ONNX CPU) or `openai` (Cloud API).
-  - `mem0_embedder_model`: Customize embedding model (`BAAI/bge-small-en-v1.5` default for FastEmbed, `text-embedding-3-small` default for OpenAI).
-  - `mem0_base_url` & `mem0_model`: Used when OpenAI / compatible endpoint mode is selected (defaults to `~/.hermes/config.yaml`). Hidden when FastEmbed is selected since FastEmbed runs 100% locally on CPU without needing an LLM or external base URL.
-  - `mem0_api_key`: Optional API key override for custom endpoints or OpenAI embeddings.
-- **Per-Board Override**: Board Edit modal checkbox, or the 1-click `⚡ Auto-Record: ON/OFF` button in the `Agents` -> `Repository Memory` sub-tab header (`PATCH /api/plugins/zerofactory/boards/<slug>`).
-
----
-
-## Built-in Automation & Token-Efficient Cron Architecture
-
-Zero Factory is architected to drastically minimize LLM token consumption (up to 95% token savings) across periodic automation cycles using Hermes Agent's **No-Agent Mode (`no_agent: true`)**, **Wake-Gate Change Detection (`{"wakeAgent": false}`)**, and **Chained LLM Jobs (`context_from`)**:
-
-- **Dispatcher Loop & Reaper** (every 30s in background thread, **0 Tokens when Idle**):
-  - Runs purely in Python (consuming 0 LLM tokens). Audits running workers, reaps stuck subprocesses, recovers orphaned tasks back to `Todo`, repairs any invalid `(status, assignee)` pairs, and claims queued `Todo` tasks.
-  - Routes 3× failure-exhausted tasks (worker crashes/timeouts, precommit failures, or merge conflicts) into the `recovery` stage (`status="todo"`, `assignee="zf-orchestrator"`, `triage_phase="recovery"`) for one autonomous diagnostic recovery attempt before escalating to `Human` (`blocked`).
-- **`zero-factory-improvement-scanner-{board_slug}`** (on idle when active workers < 2, **0 Tokens when Busy / Cooldown**):
-  - Exactly **1 cron job per board**, executed by **`zf-orchestrator`** with wake-gate change detection via `scripts/zf_scanner_gate.py` (`continuity: false`).
-  - Evaluates all peer repositories on the board in a single pass. If all repositories are unchanged, or if the board is busy (`running >= 2` or `todo >= 2`) or in cooldown, suppresses execution with `{"wakeAgent": false}` (0 LLM tokens).
-  - When updates exist (or on capacity-driven idle round-robin), wakes `zf-orchestrator` targeting the selected repository with pre-digested git context, diffstat, code markers, and instructions to file at most 1 actionable `Todo` task (`--board <slug> --repo <alias>`).
-- **`zero-factory-openwiki-update-{board_slug}`** (daily, **0 Tokens - No-Agent Mode**):
-  - Exactly **1 cron job per board** via `scripts/zf_openwiki_gate.py`.
-  - Synchronizes OpenWiki workspace links (`~/.openwiki/wiki-workspaces.json`) across all sibling repositories on the board and evaluates commit drift against `openwiki/` documentation across all board repositories in a single pass.
-  - If documentation is current or update tasks are already active, suppresses with `{"wakeAgent": false}` (0 LLM tokens).
-  - When non-doc code changes accumulate on any linked repository, automatically files a deterministic `todo` documentation refresh task on the board for `zf-builder`.
-
----
-
-## Deterministic Precommit Pipeline (`.zerofactory/precommit.sh`)
-
-Zero Factory enforces a strict, deterministic precommit quality gate for every task before git commits are authored or pull requests are opened. Rather than relying on speculative agent checks, the dispatcher executes `.zerofactory/precommit.sh` directly inside the task's isolated Git worktree:
-
-```bash
-.zerofactory/precommit.sh [all|format|build|test|install-hook]
-```
-
-### The 3-Phase Verification Sequence
-
-1. **`format` (Format & Lint)**:
-   - Enforces repository-wide code formatting and deterministic lint fixing (e.g., `ruff check --fix .` and `ruff format .` for Python, `prettier`/`eslint` for JS/TS, `gofmt` for Go, `cargo fmt` for Rust).
-   - **Self-bootstrapping**: If required linter binaries are missing from the environment, the script automatically installs them to the system (e.g., via `uv tool install ruff@latest` or `pip3 install --user ruff`). The test phase likewise auto-installs the pinned test stack (pytest + plugin runtime deps) and never falls back to `unittest` discovery — the suite is pytest-based.
-   - Any auto-formatted files are staged automatically by the dispatcher.
-2. **`build` (Static Compilation & Typecheck)**:
-   - Validates that all sources compile cleanly with zero syntax or packaging errors (e.g., `python3 -m compileall`, `tsc --noEmit`, `cargo check`, `go build ./...`).
-3. **`test` (Automated Test Execution)**:
-   - Runs the hermetic project test suite (e.g., `python3 -m pytest tests/ -q`).
-
-### Self-Healing Retry Loop
-If `.zerofactory/precommit.sh` encounters syntax errors or failing unit tests, the dispatcher does **not** abandon the task or open a broken PR. Instead, it captures the exact terminal stdout/stderr failure output and re-spawns `zf-builder` in an automated self-healing feedback loop (up to 3 retries) to fix regressions before proceeding to code review.
-
-### Setting Up Precommit for a Board
-- **Web Dashboard**: When viewing a board where repositories lack `.zerofactory/precommit.sh`, warning banners and per-repo cards in the Edit Board modal provide a 1-click **⚡ Setup Repo for Zero Factory** action for each repository.
-- **CLI**:
-  ```bash
-  hermes zerofactory setup-repo --board <slug> [--repo <alias>]
-  ```
-  This creates a `P0` ticket assigned to `zf-builder` targeting the specified repository (or the default repository if `--repo` is omitted) to inspect the project layout, auto-detect language tooling, and generate an executable `.zerofactory/precommit.sh`.
-
----
-
-## OpenWiki Context Optimization (`openwiki/`)
-
-To keep multi-agent software development token-efficient and prevent context degradation, Zero Factory integrates the **OpenWiki** architecture pattern:
-
-```text
-<repository_root>/
-├── AGENTS.md                  # High-level entrypoint pointing agents to openwiki/
-└── openwiki/
-    ├── index.md               # Master system index & navigational architectural map
-    ├── architecture.md        # Subsystem contracts, entrypoints & data flows
-    ├── components/            # Detailed module specifications & API schemas
-    └── conventions.md         # Repository patterns, error paradigms & test rules
-```
-
-### Why OpenWiki for Agent Workflows?
-- **30–40% Token Reduction**: Eliminates wasteful exploratory tool calls (repetitive `grep_search`, `list_dir`, and trial-and-error source file reads). Agents read `openwiki/index.md` first to locate exact modules and contracts.
-- **Context Window Hygiene**: Prevents loading hundreds of lines of implementation code into LLM prompts when only architectural contracts and APIs are required.
-- **Multi-Agent Alignment**: Ensures `zf-builder`, `zf-reviewer`, and `zf-orchestrator` share a uniform understanding of the codebase structure, naming conventions, and cross-module boundaries.
-
-### Setting Up OpenWiki for a Board
-- **Web Dashboard**: For any repository on a board without `openwiki/`, recommendation banners and per-repo cards in the Edit Board modal offer 1-click **📖 Setup OpenWiki** triggers for each repository.
-- **CLI**:
-  ```bash
-  hermes zerofactory setup-openwiki --board <slug> [--repo <alias>]
-  ```
-  This dispatches a `P0` setup ticket targeting the repository directing `zf-builder` to run the OpenWiki MCP lifecycle, generate the architectural taxonomy, create module specs, and link them directly into `AGENTS.md`.
-
-### Native MCP Architecture (Zero API Keys or ENV Setup)
-
-Rather than running an external standalone CLI that requires duplicate LLM API keys and manual `export` configurations, Zero Factory integrates OpenWiki as a **native Model Context Protocol (MCP) server**:
-
-- **Pre-configured in `zf-builder` and `zf-reviewer` (`config.yaml`)**:
-  ```yaml
-  mcp_servers:
-    openwiki:
-      command: npx
-      args:
-        - -y
-        - openwiki
-        - mcp
-        - --host=hermes
-      enabled: true
-  ```
-- **Zero Configuration**: OpenWiki runs locally over stdio as a deterministic queue, Claims validator, and manifest generator. Hermes provides the model intelligence, so **zero external LLM API keys or environment variables (`OPENWIKI_PROVIDER`, `OPENAI_API_KEY`) are needed**.
-- **10 Native MCP Tools Available**:
-  - `openwiki_begin`: Detects repository git diff & staleness; no-ops if already current.
-  - `openwiki_submit_plan`: Submits the canonical page taxonomy and seed paths.
-  - `openwiki_next_page` / `openwiki_submit_page`: Iteratively assigns and writes pages, validating OKF frontmatter and registering SHA256 hashes in `.page-manifest.json`.
-  - `openwiki_finish`: Finalizes the run, stamps `.last-update.json`, and links `AGENTS.md`.
-  - `openwiki_search` / `openwiki_read`: Fast, model-free architectural retrieval for agents mid-task.
-- **Skill Bundling**: The official OpenWiki skill is provided at `skills/openwiki/SKILL.md` and automatically synced into `~/.hermes/skills/` on `hermes zerofactory setup`.
-
-### OpenWiki Workspaces (`~/.openwiki/wiki-workspaces.json`) & Multi-Repo Linking
-
-For multi-repository boards, Zero Factory automatically links sibling repositories into an OpenWiki Workspace (`id={board_slug}`):
-- **Cross-Service Querying**: When `zf-builder` works on a feature in one repository, it can invoke `openwiki_search` to query data models, API schemas, and architecture specifications documented across all sibling repositories on that board without needing multiple open sessions.
-- **Automated Synchronization**: Every board creation, update, and gate check automatically synchronizes `~/.openwiki/wiki-workspaces.json` (`version: 1`), registering member wikis and setting the active workspace context so agents always have seamless cross-service visibility.
-
----
-
-## Repository Structure
-
-```text
-zerofactory/
-├── plugin.yaml                  # Hermes plugin metadata
-├── __init__.py                  # Plugin registration & CLI interface
-├── dispatcher/                  # Autonomous dispatch engine & worktree manager
-├── cron/                        # Periodic scanner & reporting engine
-├── profile_manager.py           # Auto-provisioning for zf-* profiles & scripts
-├── tests/                       # Modular test suite (unit, integration, e2e)
-│   ├── unit/                    # Unit tests for paths, settings, scripts, cron, dispatcher, etc.
-│   ├── integration/             # FastAPI dashboard REST API route integration tests
-│   └── e2e/                     # Hermetic end-to-end workflow & resilience tests (20 tests)
-├── scripts/                     # No-Agent Mode scripts & LLM context pre-processors
-│   ├── zf_queue_watchdog.py     # Autonomous worker reaper & queue monitor (0 tokens)
-│   ├── zf_scanner_gate.py       # Codebase diff pre-screen & wake-gate
-│   └── zf_daily_stats.py        # Deterministic 24h metrics & velocity calculator
-├── dashboard/                   # Embedded web dashboard UI (/zerofactory)
-│   ├── manifest.json            # Gateway route declaration
-│   ├── plugin_api.py            # FastAPI REST backend
-│   ├── build_css.mjs            # Regenerates dist/style.css (Tailwind v4, portable)
-│   ├── input.css                # Tailwind entry source (bare package imports)
-│   └── dist/
-│       ├── index.js             # React Kanban UI
-│       └── style.css            # Dark glassmorphic theme (committed build output)
-├── skills/
-│   ├── zerofactory-orchestration/  # Multi-agent coordination skill
-│   ├── ponytail/                   # Canonical Ladder of Laziness (LADDER.md)
-│   ├── zf-builder-ponytail/        # Code authoring playbook (surgical diffs, stdlib-first)
-│   ├── zf-orchestrator-ponytail/   # Codebase audit playbook (dead code & tech debt scan)
-│   └── zf-reviewer-ponytail/       # PR gatekeeping playbook (diff bloat & dependency veto)
-└── templates/                   # Version-controlled profile templates
-    ├── zf-orchestrator/
-    ├── zf-goldfish/
-    ├── zf-builder/
-    └── zf-reviewer/
-```
-
----
-
-## Testing
-
-Run the automated test suites using `pytest`:
-```bash
-# 1. Run all test suites
-pytest tests/
-
-# 2. Run specific test tiers
-pytest tests/unit/
-pytest tests/integration/
-pytest tests/e2e/
-```
-
-### Rebuilding the dashboard stylesheet
-
-The committed `dashboard/dist/style.css` is generated from `dashboard/input.css`
-by `dashboard/build_css.mjs` (Tailwind CSS v4). It is portable — no machine-
-specific paths — resolving `tailwindcss` from the project's `node_modules` or
-the `ZEROFACTORY_TAILWIND_DIR` env override. To regenerate after editing the UI:
-```bash
-npm install            # if node_modules is not present (fresh clone)
-node dashboard/build_css.mjs
-```
-`tests/unit/dashboard/test_dashboard_css.py` guards reproducibility and asserts
-the stylesheet carries selectors for every variant-prefixed class the UI references
-(hover/focus/active/disabled).
-
----
+* **[Architecture, Memory, Cron & Precommit Reference](docs/ARCHITECTURE.md)** — Session-per-handoff model, multi-repo boards, Mem0 vector memory, OpenWiki MCP, and test suites.
+* **[Workflow & State Machine Flows](docs/FLOWS.md)** — Step-by-step Mermaid diagrams of every deterministic and agentic path.
+* **[Debugging & Incident Playbook](docs/DEBUGGING.md)** — SQLite decision-trail queries, symptom routing, and gotchas.
+* **[Strategic Roadmap](ROADMAP.md)** — Multi-repo boards, standalone runtime plans, and enterprise gates.
+* **[Agent Instructions](AGENTS.md)** — Lean repository rules and OpenWiki retrieval contract for coding agents.
 
 ## License
 
 See [LICENSE](LICENSE).
-
-<!-- OPENWIKI:START -->
-
-## OpenWiki
-
-This repository has a generated `openwiki/` evidence index. It is optional just-in-time context, not required startup reading.
-
-- Do not enumerate, preload, or search wikis at task start. Use retrieval when the user asks for it, when unfamiliar architecture or dependency behavior materially affects the task, or when source inspection leaves an important uncertainty. Stop once the question is grounded.
-- When those conditions apply and OpenWiki retrieval tools are available, use `openwiki_search` for just-in-time context and `openwiki_read` for the relevant complete sections. If search returns `workspace_required`, ask which listed workspace to use and retry with its ID.
-- Use `openwiki_list_workspaces` or `openwiki_list_wikis` when workspace membership itself needs to be discovered.
-- If the retrieval tools are unavailable, read `openwiki/quickstart.md` and follow its links to the relevant pages.
-- Treat source code and tests as authoritative. A brief's unknowns and review items are verification gaps, not automatic requirements.
-- Prefer the narrowest quiet validation that proves the changed behavior. Preserve complete failure output.
-
-The scheduled OpenWiki GitHub Actions workflow refreshes the repository wiki. Do not hand-edit generated OpenWiki pages unless explicitly asked; prefer updating source code/docs and letting OpenWiki regenerate.
-
-<!-- OPENWIKI:END -->

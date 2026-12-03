@@ -9,6 +9,8 @@
 
 ## 1. Three-layer triage
 
+Before diving into SQLite, run `hermes zerofactory doctor` for a fast preflight check of `git`, `gh` auth, `zf-*` profile sync, LLM key detection, and `allow_unattended_approvals` (headless workers with `allow_unattended_approvals: false` can hang waiting for tool approval until `inactivity_timeout_seconds`; opt in via `hermes zerofactory setup --unattended`).
+
 Start cheap: **read the decision trail first** (Layer 0, ~30 seconds, pure SQLite), route the
 symptom to a layer (Layer 1), and only then verify physically in the worktree (Layer 2).
 

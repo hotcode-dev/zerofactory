@@ -264,7 +264,9 @@ def test_worker_spawner_ignores_dispatcher_retry_comments(tmp_path):
             {"ZEROFACTORY_DB": str(db_file), "ZEROFACTORY_SKIP_WORKER_SPAWN": ""},
             clear=False,
         ),
-        patch("dispatcher.check_unresolved_conflicts_safe", return_value=(True, [], "")),
+        patch(
+            "dispatcher.check_unresolved_conflicts_safe", return_value=(True, [], "")
+        ),
         patch("dispatcher.worker_spawner.shutil.which", return_value="/usr/bin/hermes"),
         patch("dispatcher.worker_spawner.subprocess.Popen", side_effect=fake_popen),
         patch("dispatcher.worker_spawner.cleanup_process_artifacts"),
@@ -323,7 +325,9 @@ def test_scheduler_called_process_error_includes_stdout_and_stderr(tmp_path):
         if cmd[:2] == ["git", "push"]:
             res = MagicMock()
             res.returncode = 1
-            res.stdout = "Pipeline triggered. Re-run the push after the task is completed."
+            res.stdout = (
+                "Pipeline triggered. Re-run the push after the task is completed."
+            )
             res.stderr = "error: failed to push some refs"
             return res
         res = MagicMock()
@@ -338,11 +342,22 @@ def test_scheduler_called_process_error_includes_stdout_and_stderr(tmp_path):
         ),
         patch("dispatcher.run_deterministic_precommit", return_value=(True, "", 0)),
         patch("dispatcher.run_deterministic_slop_gate", return_value=(True, "", 0)),
-        patch("dispatcher.check_unresolved_conflicts_safe", return_value=(True, [], "")),
+        patch(
+            "dispatcher.check_unresolved_conflicts_safe", return_value=(True, [], "")
+        ),
         patch("dispatcher.scheduler.subprocess.run", side_effect=fake_run),
     ):
         ok = _package_and_open_pr(
-            conn, conn.cursor(), row, {}, str(ws), repo, "b1", None, tmp_path / "zf.db", 200
+            conn,
+            conn.cursor(),
+            row,
+            {},
+            str(ws),
+            repo,
+            "b1",
+            None,
+            tmp_path / "zf.db",
+            200,
         )
 
     assert ok is False

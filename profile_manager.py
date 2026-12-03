@@ -787,3 +787,270 @@ def check_setup_status(*, use_cache: bool = True) -> dict[str, Any]:
         "gh_authenticated": check_gh_auth_status(use_cache=use_cache),
         **plugin_update,
     }
+
+
+def _env_file_has_llm_key(env_path: Path) -> bool:
+    """Return True if a .env file defines a non-empty LLM API key variable."""
+    if not env_path.is_file():
+        return False
+    try:
+        for line in env_path.read_text(encoding="utf-8").splitlines():
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#") or "=" not in stripped:
+                continue
+            k, _, v = stripped.partition("=")
+            key = k.strip()
+            val = v.strip().strip("'\"")
+            if not val:
+                continue
+            if key.endswith("_API_KEY") and not key.startswith("HERMES_LANGFUSE_"):
+                return True
+            if key in ("OPENROUTER_KEY", "NOUS_TOKEN", "LLM_API_KEY"):
+                return True
+    except OSError:
+        return False
+    return False
+
+
+def _detect_llm_config(hermes_home: Path) -> tuple[bool, str]:
+    """Detect whether an LLM provider/key appears configured in env, root config, or zf-* profiles."""
+    for k, v in os.environ.items():
+        if (
+            v
+            and k.endswith("_API_KEY")
+            and not k.startswith("HERMES_LANGFUSE_")
+            and not k.startswith("GITHUB_")
+        ):
+            return True, f"Detected {k} in environment"
+
+    root_env = hermes_home / ".env"
+    if _env_file_has_llm_key(root_env):
+        return True, f"Detected API key in {root_env}"
+
+    profiles_dir = hermes_home / "profiles"
+    for role in ZF_PROFILES:
+        env_path = profiles_dir / role / ".env"
+        if _env_file_has_llm_key(env_path):
+            return True, f"Detected API key in {env_path}"
+
+    root_cfg = hermes_home / "config.yaml"
+    if root_cfg.is_file() and yaml is not None:
+        try:
+            data = yaml.safe_load(root_cfg.read_text(encoding="utf-8")) or {}
+            if isinstance(data, dict) and data.get("model"):
+                return True, f"Model configured in {root_cfg}"
+        except Exception:
+            pass
+
+    return False, "No LLM API key or root Hermes model config detected"
+
+
+def _load_zerofactory_settings() -> dict[str, Any]:
+    """Read current Zero Factory settings from zerofactory.db (falls back to defaults)."""
+    try:
+        import sqlite3
+
+        try:
+            from .dashboard.db import get_db_path
+            from .settings import load_settings
+        except (ImportError, ValueError):
+            from dashboard.db import get_db_path  # type: ignore
+            from settings import load_settings  # type: ignore
+
+        db_path = get_db_path()
+        if db_path.exists():
+            with sqlite3.connect(str(db_path), timeout=2.0) as conn:
+                conn.row_factory = sqlite3.Row
+                return load_settings(conn)
+    except Exception:
+        pass
+    return {
+        "allow_unattended_approvals": False,
+        "auto_start_dispatcher": False,
+    }
+
+
+def run_doctor(*, use_cache: bool = False) -> dict[str, Any]:
+    """Run deterministic preflight diagnostics for Zero Factory onboarding and runtime."""
+    hermes_home = get_hermes_home()
+    profiles_dir = hermes_home / "profiles"
+    checks: list[dict[str, str]] = []
+
+    # 1. git
+    git_path = shutil.which("git")
+    checks.append(
+        {
+            "id": "git",
+            "label": "Git CLI",
+            "status": "ok" if git_path else "fail",
+            "detail": git_path or "git not found on PATH",
+            "hint": "" if git_path else "Install git and ensure it is on PATH.",
+        }
+    )
+
+    # 2. gh
+    gh_path = shutil.which("gh")
+    checks.append(
+        {
+            "id": "gh",
+            "label": "GitHub CLI (gh)",
+            "status": "ok" if gh_path else "fail",
+            "detail": gh_path or "gh not found on PATH",
+            "hint": ""
+            if gh_path
+            else "Install GitHub CLI (https://cli.github.com/) and run 'gh auth login'.",
+        }
+    )
+
+    # 3. GitHub auth
+    gh_env_token = bool(os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN"))
+    gh_zf_token = _has_gh_token_in_zf_envs(profiles_dir)
+    gh_authed = gh_env_token or check_gh_auth_status(use_cache=use_cache)
+    if gh_authed:
+        source = (
+            "GH_TOKEN/GITHUB_TOKEN in environment"
+            if gh_env_token
+            else (
+                "GH_TOKEN/GITHUB_TOKEN in zf-* .env"
+                if gh_zf_token
+                else "gh auth status"
+            )
+        )
+        checks.append(
+            {
+                "id": "gh_auth",
+                "label": "GitHub authentication",
+                "status": "ok",
+                "detail": f"GitHub CLI authentication verified. ({source})",
+                "hint": "",
+            }
+        )
+    else:
+        checks.append(
+            {
+                "id": "gh_auth",
+                "label": "GitHub authentication",
+                "status": "fail",
+                "detail": "Not authenticated",
+                "hint": f"Run 'gh auth login' or set GH_TOKEN in {profiles_dir}/zf-*/.env.",
+            }
+        )
+
+    # 4. Profiles readiness & sync
+    setup_status = check_setup_status(use_cache=use_cache)
+    missing = setup_status.get("missing_profiles") or []
+    outdated = setup_status.get("outdated_profiles") or []
+    if missing:
+        checks.append(
+            {
+                "id": "profiles",
+                "label": "Zero Factory profiles",
+                "status": "fail",
+                "detail": f"Missing: {', '.join(missing)}",
+                "hint": "Run 'hermes zerofactory setup'.",
+            }
+        )
+    elif outdated:
+        checks.append(
+            {
+                "id": "profiles",
+                "label": "Zero Factory profiles",
+                "status": "warn",
+                "detail": f"Out of sync with templates: {', '.join(outdated)}",
+                "hint": "Run 'hermes zerofactory sync-profiles'.",
+            }
+        )
+    else:
+        checks.append(
+            {
+                "id": "profiles",
+                "label": "Zero Factory profiles",
+                "status": "ok",
+                "detail": f"All {len(ZF_PROFILES)} profiles present and in sync ({profiles_dir})",
+                "hint": "",
+            }
+        )
+
+    # 5. LLM configuration
+    llm_ok, llm_detail = _detect_llm_config(hermes_home)
+    checks.append(
+        {
+            "id": "llm_config",
+            "label": "LLM provider / API key",
+            "status": "ok" if llm_ok else "warn",
+            "detail": llm_detail,
+            "hint": ""
+            if llm_ok
+            else f"Run 'hermes setup' or add an API key to {profiles_dir}/zf-*/.env.",
+        }
+    )
+
+    # 6. Unattended approvals setting
+    zf_settings = _load_zerofactory_settings()
+    unattended = bool(zf_settings.get("allow_unattended_approvals", False))
+    checks.append(
+        {
+            "id": "unattended_approvals",
+            "label": "Unattended worker approvals",
+            "status": "ok" if unattended else "warn",
+            "detail": (
+                "Enabled (--yolo passed to headless workers)"
+                if unattended
+                else "Disabled (headless workers may pause waiting for tool approval)"
+            ),
+            "hint": ""
+            if unattended
+            else "Run 'hermes zerofactory setup --unattended' or enable 'Allow Unattended Approvals' in Settings.",
+        }
+    )
+
+    # 7. Dispatcher auto-start setting
+    auto_start = bool(zf_settings.get("auto_start_dispatcher", False))
+    checks.append(
+        {
+            "id": "dispatcher_autostart",
+            "label": "Dispatcher startup mode",
+            "status": "ok",
+            "detail": (
+                "Auto-start enabled on plugin load"
+                if auto_start
+                else "Manual (start with 'hermes zerofactory start')"
+            ),
+            "hint": "",
+        }
+    )
+
+    # 8. Optional npx (OpenWiki MCP)
+    npx_path = shutil.which("npx")
+    checks.append(
+        {
+            "id": "npx",
+            "label": "Node.js / npx (optional OpenWiki MCP)",
+            "status": "ok" if npx_path else "warn",
+            "detail": npx_path or "npx not found on PATH",
+            "hint": ""
+            if npx_path
+            else "Optional: install Node.js (npx) if you want OpenWiki MCP enabled in zf-builder.",
+        }
+    )
+
+    ok = all(c["status"] != "fail" for c in checks)
+    return {"ok": ok, "checks": checks}
+
+
+def format_doctor_report(report: dict[str, Any]) -> str:
+    """Render a human-readable summary of run_doctor() output."""
+    icons = {"ok": "✓", "warn": "!", "fail": "✗"}
+    lines = ["\nZero Factory Doctor:"]
+    for c in report.get("checks", []):
+        icon = icons.get(c.get("status", "warn"), "!")
+        lines.append(f"  {icon} {c['label']}: {c['detail']}")
+        if c.get("hint"):
+            lines.append(f"      -> {c['hint']}")
+    if report.get("ok"):
+        lines.append("Preflight checks passed (review any '!' warnings above).\n")
+    else:
+        lines.append(
+            "Preflight checks failed: resolve '✗' items above before starting.\n"
+        )
+    return "\n".join(lines)

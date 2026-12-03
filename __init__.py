@@ -323,6 +323,17 @@ def register(ctx: Any):
             action="store_true",
             help="Force overwrite existing profiles with templates",
         )
+        p_setup.add_argument(
+            "--unattended",
+            action="store_true",
+            help="Opt in to unattended worker approvals (allow_unattended_approvals=true) for headless execution",
+        )
+
+        # doctor preflight checks
+        subparsers.add_parser(
+            "doctor",
+            help="Run preflight diagnostics for profiles, GitHub auth, LLM config, and dispatcher settings",
+        )
 
         # start dispatcher
         subparsers.add_parser(
@@ -888,11 +899,37 @@ def register(ctx: Any):
 
         if action == "setup":
             force = getattr(args, "force", False)
+            unattended = getattr(args, "unattended", False)
             res = ensure_zf_profiles(force=force)
             try:
-                from .profile_manager import check_gh_auth_status, get_hermes_home
+                from .profile_manager import (
+                    format_doctor_report,
+                    get_hermes_home,
+                    run_doctor,
+                )
             except (ImportError, ValueError):
-                from profile_manager import check_gh_auth_status, get_hermes_home  # type: ignore
+                from profile_manager import (  # type: ignore
+                    format_doctor_report,
+                    get_hermes_home,
+                    run_doctor,
+                )
+
+            if unattended:
+                import sqlite3
+                import time as _time
+
+                try:
+                    from .dashboard.db import get_db_path
+                except (ImportError, ValueError):
+                    from dashboard.db import get_db_path  # type: ignore
+
+                with sqlite3.connect(str(get_db_path()), timeout=5.0) as conn:
+                    conn.execute(
+                        "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) "
+                        "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+                        ("allow_unattended_approvals", "true", int(_time.time())),
+                    )
+                    conn.commit()
 
             profiles_dir = get_hermes_home() / "profiles"
             print("\nZero Factory Profiles Setup:")
@@ -903,21 +940,34 @@ def register(ctx: Any):
             if res["existing"]:
                 print(f"  ✓ Verified: {', '.join(res['existing'])}")
             print(f"All Zero Factory profiles are ready in {profiles_dir}/.")
-            if not check_gh_auth_status(use_cache=False):
+            if unattended:
                 print(
-                    "  ! GitHub CLI is not authenticated. Run 'gh auth login' or set GH_TOKEN in your zf-* profile .env files."
+                    "  ✓ Enabled allow_unattended_approvals=true (headless workers will run with --yolo)."
                 )
-            else:
-                print("  ✓ GitHub CLI authentication verified.")
-            print(
-                f"  (Configure LLM API keys in {profiles_dir}/zf-*/.env if not inherited globally.)\n"
-            )
+            print(format_doctor_report(run_doctor(use_cache=False)))
+
+        elif action == "doctor":
+            try:
+                from .profile_manager import format_doctor_report, run_doctor
+            except (ImportError, ValueError):
+                from profile_manager import format_doctor_report, run_doctor  # type: ignore
+
+            report = run_doctor(use_cache=False)
+            print(format_doctor_report(report))
+            if not report.get("ok"):
+                sys.exit(1)
 
         elif action == "start":
             try:
-                from .profile_manager import check_setup_status
+                from .profile_manager import (
+                    _load_zerofactory_settings,
+                    check_setup_status,
+                )
             except (ImportError, ValueError):
-                from profile_manager import check_setup_status  # type: ignore
+                from profile_manager import (  # type: ignore
+                    _load_zerofactory_settings,
+                    check_setup_status,
+                )
 
             status = check_setup_status(use_cache=False)
             if not status.get("profiles_ready"):
@@ -926,6 +976,16 @@ def register(ctx: Any):
                     f"Zero Factory profiles are not set up ({missing}). Run 'hermes zerofactory setup' first."
                 )
                 sys.exit(1)
+
+            if not _load_zerofactory_settings().get(
+                "allow_unattended_approvals", False
+            ):
+                print(
+                    "  ! Warning: allow_unattended_approvals is false. Headless workers may pause waiting for tool approval."
+                )
+                print(
+                    "    Run 'hermes zerofactory setup --unattended' or enable it in Dashboard Settings for unattended runs."
+                )
 
             import signal
             import time

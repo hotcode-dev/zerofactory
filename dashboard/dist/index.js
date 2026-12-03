@@ -2465,13 +2465,24 @@ var ZeroFactoryDashboard = (function(exports) {
 			return React.createElement("div", { className: "space-y-5" }, [
 				{
 					group: "Profile & System Setup",
-					cmds: [{
-						cmd: "hermes zerofactory setup",
-						desc: "Bootstrap or inspect zf-* profiles and script symlinks"
-					}, {
-						cmd: "hermes zerofactory sync-profiles",
-						desc: "Update profile system prompts from plugin templates"
-					}]
+					cmds: [
+						{
+							cmd: "hermes zerofactory setup [--unattended]",
+							desc: "Bootstrap zf-* profiles and optionally opt in to unattended headless approvals (--yolo)"
+						},
+						{
+							cmd: "hermes zerofactory doctor",
+							desc: "Run preflight diagnostics for git, gh auth, profiles, LLM keys, and dispatcher settings"
+						},
+						{
+							cmd: "hermes zerofactory sync-profiles",
+							desc: "Update profile system prompts from plugin templates"
+						},
+						{
+							cmd: "hermes zerofactory start",
+							desc: "Start the foreground dispatcher loop (requires setup)"
+						}
+					]
 				},
 				{
 					group: "Task Management",

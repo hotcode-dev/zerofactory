@@ -28,8 +28,10 @@
 #     by tests/conftest.py) — when missing, the pinned test stack (pytest +
 #     plugin runtime deps, see TEST_* versions below) is auto-installed.
 #     The suite is pytest-based and never falls back to unittest discovery.
-#   - Node.js: package.json defines only `build:css` (dashboard stylesheet
-#     regeneration, an optional tooling task) — nothing is wired here.
+#   - Node.js (dashboard): when files under `dashboard/src/` are modified in
+#     the working tree (compared to HEAD), `run_build` runs `npm run build`
+#     (`vite build && node dashboard/build_css.mjs`) so `dashboard/dist/`
+#     never drifts out of sync with source edits.
 
 set -e
 
@@ -83,9 +85,23 @@ run_build() {
   # Static compilation/typecheck of all Python sources (stdlib only).
   python3 -m compileall -q .
   echo "  Python sources compile cleanly."
-  # No build system (Makefile/Cargo/go.mod) defined for this repository;
-  # package.json build:css is an optional dashboard stylesheet regeneration.
-  echo "  (info) no further build step defined for this repository."
+
+  # Rebuild dashboard bundle whenever dashboard/src/ has uncommitted or branch changes.
+  dashboard_changed=""
+  if command -v git >/dev/null 2>&1 && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    dashboard_changed="$(git status --porcelain -- dashboard/src/ 2>/dev/null || true)"
+  fi
+  if [ -n "$dashboard_changed" ]; then
+    echo "  Detected changes in dashboard/src/ — running npm run build..."
+    if ! command -v npm >/dev/null 2>&1; then
+      echo "  (error) npm is required to rebuild dashboard/dist/ after editing dashboard/src/."
+      exit 1
+    fi
+    npm run build
+    echo "  Dashboard bundle rebuilt cleanly."
+  else
+    echo "  (info) dashboard/src/ unchanged — skipping npm run build."
+  fi
 }
 
 run_test() {
