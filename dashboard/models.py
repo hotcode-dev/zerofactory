@@ -70,9 +70,6 @@ ACTIVITY_ACTORS: list[str] = [
 ]
 
 
-VALID_REPO_ROLES = {"library", "gateway", "service", "worker", "docs", "other"}
-
-
 class BoardRepoCreate(BaseModel):
     repo_alias: str = Field(
         ...,
