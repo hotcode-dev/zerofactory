@@ -84,6 +84,15 @@ def _get_cron_helpers():
     )
 
 
+def _ok_or_raise(res: dict, status_code: int, default_detail: str) -> dict:
+    """Return the service result, or raise HTTPException with its error (or default)."""
+    if not res.get("ok"):
+        raise HTTPException(
+            status_code=status_code, detail=res.get("error", default_detail)
+        )
+    return res
+
+
 @router.get("/boards")
 @router.get("/boards")
 def list_boards():
@@ -892,12 +901,11 @@ def get_board_precommit_status_endpoint(slug: str, repo_alias: str | None = None
     except (ImportError, ValueError):
         from precommit_service import check_board_precommit_status  # type: ignore
 
-    res = check_board_precommit_status(slug, repo_alias=repo_alias)
-    if not res.get("ok"):
-        raise HTTPException(
-            status_code=404, detail=res.get("error", f"Board '{slug}' not found")
-        )
-    return res
+    return _ok_or_raise(
+        check_board_precommit_status(slug, repo_alias=repo_alias),
+        404,
+        f"Board '{slug}' not found",
+    )
 
 
 @router.post("/boards/{slug}/setup-precommit")
@@ -909,13 +917,11 @@ def setup_board_precommit_endpoint(slug: str, repo_alias: str | None = None):
     except (ImportError, ValueError):
         from precommit_service import create_precommit_setup_task  # type: ignore
 
-    res = create_precommit_setup_task(slug, repo_alias=repo_alias)
-    if not res.get("ok"):
-        raise HTTPException(
-            status_code=400,
-            detail=res.get("error", "Failed to initiate precommit setup task"),
-        )
-    return res
+    return _ok_or_raise(
+        create_precommit_setup_task(slug, repo_alias=repo_alias),
+        400,
+        "Failed to initiate precommit setup task",
+    )
 
 
 @router.get("/boards/{slug}/openwiki-status")
@@ -927,12 +933,11 @@ def get_board_openwiki_status_endpoint(slug: str, repo_alias: str | None = None)
     except (ImportError, ValueError):
         from openwiki_service import check_board_openwiki_status  # type: ignore
 
-    res = check_board_openwiki_status(slug, repo_alias=repo_alias)
-    if not res.get("ok"):
-        raise HTTPException(
-            status_code=404, detail=res.get("error", f"Board '{slug}' not found")
-        )
-    return res
+    return _ok_or_raise(
+        check_board_openwiki_status(slug, repo_alias=repo_alias),
+        404,
+        f"Board '{slug}' not found",
+    )
 
 
 @router.post("/boards/{slug}/setup-openwiki")
@@ -944,13 +949,11 @@ def setup_board_openwiki_endpoint(slug: str, repo_alias: str | None = None):
     except (ImportError, ValueError):
         from openwiki_service import create_openwiki_setup_task  # type: ignore
 
-    res = create_openwiki_setup_task(slug, repo_alias=repo_alias)
-    if not res.get("ok"):
-        raise HTTPException(
-            status_code=400,
-            detail=res.get("error", "Failed to initiate OpenWiki setup task"),
-        )
-    return res
+    return _ok_or_raise(
+        create_openwiki_setup_task(slug, repo_alias=repo_alias),
+        400,
+        "Failed to initiate OpenWiki setup task",
+    )
 
 
 @router.get("/boards/{slug}/gh-issues-status")
@@ -962,12 +965,11 @@ def get_board_gh_issues_status_endpoint(slug: str, repo_alias: str | None = None
     except (ImportError, ValueError):
         from gh_issues_service import check_board_gh_issues_status  # type: ignore
 
-    res = check_board_gh_issues_status(slug, repo_alias=repo_alias)
-    if not res.get("ok"):
-        raise HTTPException(
-            status_code=404, detail=res.get("error", f"Board '{slug}' not found")
-        )
-    return res
+    return _ok_or_raise(
+        check_board_gh_issues_status(slug, repo_alias=repo_alias),
+        404,
+        f"Board '{slug}' not found",
+    )
 
 
 @router.post("/boards/{slug}/setup-gh-issues")
@@ -979,14 +981,11 @@ def setup_board_gh_issues_endpoint(slug: str, repo_alias: str | None = None):
     except (ImportError, ValueError):
         from gh_issues_service import create_gh_issues_setup_task  # type: ignore
 
-    res = create_gh_issues_setup_task(slug, repo_alias=repo_alias)
-
-    if not res.get("ok"):
-        raise HTTPException(
-            status_code=400,
-            detail=res.get("error", "Failed to setup GitHub issues"),
-        )
-    return res
+    return _ok_or_raise(
+        create_gh_issues_setup_task(slug, repo_alias=repo_alias),
+        400,
+        "Failed to setup GitHub issues",
+    )
 
 
 @router.get("/boards/{slug}/sync-gh-issues")
