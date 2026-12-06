@@ -61,7 +61,7 @@ Reading the `metadata` blob is the fastest "why" check:
 | `last_precommit_error` | the gate's captured output (truncated) — what the builder was asked to fix |
 | `last_worker_failure` | worker crash/timeout detail (retcode, reason, time) |
 | `precommit_retries` / `worker_failure_retries` / `conflict_retries` | which budget is exhausted, and how much is left |
-| `sessions[]` | every LLM handoff: agent, PID, start/end, outcome (`finished`/`aborted`/`timed_out`/`failed`) |
+| `sessions[]` | every LLM handoff: agent, PID, start/end, `quality_mode`, `reasoning_override`, `max_turns_override`, outcome (`finished`/`aborted`/`timed_out`/`failed`) |
 | `awaiting_pr` / `close_pr` / `packaged_by` | pending system intent (see FLOWS.md §2.2) |
 | `spawning_at` | claim-time spawn-in-flight marker (Unix epoch). The reaper refuses to orphan-recover a `running` task within `ZEROFACTORY_SPAWN_GRACE_SECONDS` (default 180s) of this stamp — the window where `worker_pid`/`sessions[]` are not yet written. |
 
@@ -165,8 +165,9 @@ gh pr view task/<task_id> --json state,reviewDecision,mergeable
 4. **Polling lag is normal.** GitHub-side changes (merge, close, comments) are picked up by
    the 30s dispatch cycle — a few cycles of delay is expected, not a bug.
 5. **Retry budgets are small by design** (`3` for precommit / worker / conflict,
-   `2` review rounds per PR). A task that exhausts one moves to `blocked` — that is the
+   `2` review rounds per PR on `default` boards or `3` on `thorough` boards). A task that exhausts one moves to `blocked` — that is the
    system asking for a human, not a hang.
+6. **`thorough` mode timeouts & non-reasoning endpoints.** Enabling `quality_mode: thorough` bumps reasoning effort to at least `high` and raises turn floors (`150/120/80/45`). If a non-reasoning endpoint rejects `--reasoning high` with HTTP 400, set `agent.reasoning_effort: none` (or a per-model entry in `agent.reasoning_overrides`) in `~/.hermes/config.yaml` and run `hermes zerofactory sync-profiles`. If a slow local model hits `inactivity_timeout_seconds` (default 900s) or `task_timeout_seconds` (default 3600s) during long reasoning turns, raise those timeouts in Dashboard Settings. Run `hermes zerofactory doctor` to spot `profile_llm_config` drift between `~/.hermes/config.yaml` and `zf-*/config.yaml`.
 
 ---
 

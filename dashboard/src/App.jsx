@@ -151,6 +151,7 @@ export function ZeroFactoryKanbanApp() {
       max_concurrent_running: 1,
       auto_record_memory: true,
       automerge: false,
+      quality_mode: "default",
       additional_reviewer_usernames: "",
       auto_setup_precommit: true
     });
@@ -165,6 +166,7 @@ export function ZeroFactoryKanbanApp() {
       max_concurrent_running: 1,
       auto_record_memory: true,
       automerge: false,
+      quality_mode: "default",
       additional_reviewer_usernames: ""
     });
 
@@ -211,6 +213,7 @@ export function ZeroFactoryKanbanApp() {
         max_concurrent_running: 1,
         auto_record_memory: true,
         automerge: false,
+        quality_mode: "default",
         additional_reviewer_usernames: "",
         auto_setup_precommit: true
       });
@@ -1591,6 +1594,7 @@ export function ZeroFactoryKanbanApp() {
             max_concurrent_running: Math.max(1, parseInt(newBoardForm.max_concurrent_running, 10) || 1),
             auto_record_memory: Boolean(newBoardForm.auto_record_memory !== false),
             automerge: Boolean(newBoardForm.automerge),
+            quality_mode: newBoardForm.quality_mode === "thorough" ? "thorough" : "default",
             auto_setup_precommit: Boolean(newBoardForm.auto_setup_precommit !== false),
             repositories: formattedRepos.length > 0 ? formattedRepos : [{
               repo_alias: targetSlug,
@@ -1615,6 +1619,7 @@ export function ZeroFactoryKanbanApp() {
           max_concurrent_running: 1,
           auto_record_memory: true,
           automerge: false,
+          quality_mode: "default",
           additional_reviewer_usernames: "",
           auto_setup_precommit: true
         });
@@ -1674,6 +1679,7 @@ export function ZeroFactoryKanbanApp() {
           max_concurrent_running: (typeof curr.max_concurrent_running === "number" && curr.max_concurrent_running >= 1) ? curr.max_concurrent_running : 1,
           auto_record_memory: curr.auto_record_memory !== false,
           automerge: Boolean(curr.automerge),
+          quality_mode: curr.quality_mode === "thorough" ? "thorough" : "default",
           additional_reviewer_usernames: Array.isArray(curr.additional_reviewer_usernames) ? curr.additional_reviewer_usernames.join(", ") : ""
         });
         (curr.repositories || []).forEach((r) => {
@@ -1712,6 +1718,7 @@ export function ZeroFactoryKanbanApp() {
             max_concurrent_running: Math.max(1, parseInt(editBoardForm.max_concurrent_running, 10) || 1),
             auto_record_memory: Boolean(editBoardForm.auto_record_memory !== false),
             automerge: Boolean(editBoardForm.automerge),
+            quality_mode: editBoardForm.quality_mode === "thorough" ? "thorough" : "default",
             repositories: formattedRepos
           })
         });

@@ -44,6 +44,11 @@ except (ImportError, ValueError):
     )
     from setup_common import get_repo_resolver  # type: ignore
 
+try:
+    from ...paths import normalize_quality_mode  # type: ignore
+except (ImportError, ValueError):
+    from paths import normalize_quality_mode  # type: ignore
+
 _log = logging.getLogger(__name__)
 
 router = APIRouter()
@@ -98,6 +103,7 @@ def list_boards():
             b["architecture"] = (b.get("architecture") or "").strip()
             b["auto_record_memory"] = bool(b.get("auto_record_memory", 1))
             b["automerge"] = bool(b.get("automerge", 0))
+            b["quality_mode"] = normalize_quality_mode(b.get("quality_mode"))
             cursor.execute(
                 "SELECT id, board_slug, repo_alias, git_url, target_branch, additional_reviewer_usernames, created_at, updated_at "
                 "FROM board_repositories WHERE board_slug = ? ORDER BY id ASC",
@@ -149,6 +155,7 @@ def get_board(slug: str):
         b["architecture"] = (b.get("architecture") or "").strip()
         b["auto_record_memory"] = bool(b.get("auto_record_memory", 1))
         b["automerge"] = bool(b.get("automerge", 0))
+        b["quality_mode"] = normalize_quality_mode(b.get("quality_mode"))
         cursor.execute(
             "SELECT id, board_slug, repo_alias, git_url, target_branch, additional_reviewer_usernames, created_at, updated_at "
             "FROM board_repositories WHERE board_slug = ? ORDER BY id ASC",
@@ -265,6 +272,7 @@ def create_board(req: BoardCreate):
     mcr = max(1, req.max_concurrent_running or 1)
     arm = 1 if (req.auto_record_memory is None or req.auto_record_memory) else 0
     am = 1 if req.automerge else 0
+    qm = normalize_quality_mode(req.quality_mode)
 
     with get_db_conn() as conn:
         cursor = conn.cursor()
@@ -277,9 +285,9 @@ def create_board(req: BoardCreate):
         cursor.execute(
             """INSERT INTO boards (
                 slug, description, max_concurrent_running, 
-                auto_record_memory, automerge, architecture, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-            (slug, desc, mcr, arm, am, architecture, now, now),
+                auto_record_memory, automerge, quality_mode, architecture, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (slug, desc, mcr, arm, am, qm, architecture, now, now),
         )
 
         for r in repos_to_add:
@@ -373,7 +381,7 @@ def create_board(req: BoardCreate):
                 "Failed to auto-trigger precommit setup for board %s: %s", slug, e
             )
 
-    resp = {"ok": True, "slug": slug}
+    resp = {"ok": True, "slug": slug, "quality_mode": qm}
     if setup_task_id:
         resp["setup_task_id"] = setup_task_id
     return resp
@@ -529,6 +537,10 @@ def update_board(slug: str, req: BoardUpdate):
             am = 1 if req.automerge else 0
             updates.append("automerge = ?")
             params.append(am)
+        if req.quality_mode is not None:
+            qm = normalize_quality_mode(req.quality_mode)
+            updates.append("quality_mode = ?")
+            params.append(qm)
         if req.architecture is not None:
             updates.append("architecture = ?")
             params.append(req.architecture.strip())
@@ -611,6 +623,9 @@ def update_board(slug: str, req: BoardUpdate):
         board_data["architecture"] = (board_data.get("architecture") or "").strip()
         board_data["auto_record_memory"] = bool(board_data.get("auto_record_memory", 1))
         board_data["automerge"] = bool(board_data.get("automerge", 0))
+        board_data["quality_mode"] = normalize_quality_mode(
+            board_data.get("quality_mode")
+        )
 
         cursor.execute(
             """SELECT id, board_slug, repo_alias, git_url, target_branch, additional_reviewer_usernames, created_at, updated_at

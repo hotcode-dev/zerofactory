@@ -17,10 +17,15 @@ from .config import (
     _d,
     _log,
     StepTracker,
+    get_board_quality_mode,
     get_db_path,
     load_settings,
     normalize_assignee,
+    normalize_quality_mode,
+    resolve_max_review_rounds,
     resolve_profile_state_db,
+    resolve_worker_max_turns,
+    resolve_worker_reasoning_override,
 )
 from .process_manager import build_shell_wrapper, cleanup_process_artifacts
 
@@ -126,6 +131,10 @@ def spawn_agent_worker(
     board_slug: str | None = None,
     metadata: str | None = None,
     repo_alias: str | None = None,
+    *,
+    quality_mode: str | None = None,
+    reasoning_override: str | None = None,
+    max_turns_override: int | None = None,
 ) -> tuple[int | None, str | None]:
     """Spawn an isolated hermes worker subprocess for the assigned specialist agent."""
     steps = StepTracker(task_id)
@@ -195,6 +204,11 @@ def spawn_agent_worker(
     deps_block = f"{deps_digest}\n\n" if deps_digest else ""
 
     automerge_enabled = False
+    resolved_quality_mode: str | None = (
+        normalize_quality_mode(quality_mode) if quality_mode is not None else None
+    )
+    resolved_reasoning_override = reasoning_override
+    resolved_max_turns_override = max_turns_override
     try:
         _db = Path(os.environ.get("ZEROFACTORY_DB") or get_db_path())
         if _db.exists():
@@ -222,8 +236,36 @@ def spawn_agent_worker(
                     automerge_enabled = _d().is_task_automerge_enabled(
                         task_dict, board_dict
                     )
+                if resolved_quality_mode is None:
+                    resolved_quality_mode = get_board_quality_mode(_c, board_slug)
     except Exception:
         pass
+
+    if resolved_quality_mode is None:
+        resolved_quality_mode = "default"
+    if quality_mode is None and resolved_quality_mode == "thorough":
+        try:
+            try:
+                from ..profile_manager import read_profile_config
+            except (ImportError, ValueError):
+                from profile_manager import read_profile_config  # type: ignore
+
+            _prof_cfg = read_profile_config(assignee)
+        except Exception:
+            _prof_cfg = {}
+        if resolved_reasoning_override is None:
+            resolved_reasoning_override = resolve_worker_reasoning_override(
+                resolved_quality_mode, _prof_cfg
+            )
+        if resolved_max_turns_override is None:
+            _prof_agent = (
+                _prof_cfg.get("agent")
+                if isinstance(_prof_cfg.get("agent"), dict)
+                else {}
+            )
+            resolved_max_turns_override = resolve_worker_max_turns(
+                resolved_quality_mode, assignee, _prof_agent.get("max_turns")
+            )
 
     task_meta: dict = {}
     try:
@@ -263,7 +305,7 @@ def spawn_agent_worker(
             int(task_meta.get("review_round", task_meta.get("commit_review_count", 0)))
             + 1
         )
-        max_review_rounds = int(os.environ.get("ZEROFACTORY_MAX_REVIEW_ROUNDS", "2"))
+        max_review_rounds = resolve_max_review_rounds(resolved_quality_mode)
         spec_text = str(task_meta.get("specification") or description or "")
         skip_untested = bool(task_meta.get("skip_untested_check"))
         pre_digested_git = _d().digest_reviewer_git_context(
@@ -321,7 +363,7 @@ def spawn_agent_worker(
             f'   - Or run: `hermes zerofactory memory add --board {board_slug or "default"} "<rule>" --category <gotcha|convention>`.\n'
             f"6. When finished:\n"
             f"   - If approved: {reviewer_approved_action}\n"
-            f"   - If changes are requested (in ANY round, including Round {max_review_rounds}): run `hermes zerofactory block {task_id} --reason 'changes-requested'` (never use `--reason 'approved'` when defects remain; the dispatcher routes Round 1 back to the builder and escalates Round {max_review_rounds} to Human blocked).\n"
+            f"   - If changes are requested (in ANY round, including Round {max_review_rounds}): run `hermes zerofactory block {task_id} --reason 'changes-requested'` (never use `--reason 'approved'` when defects remain; the dispatcher routes rounds prior to Round {max_review_rounds} back to the builder and escalates Round {max_review_rounds} to Human blocked).\n"
             f"7. Provide a clear review summary.\n"
         )
     elif assignee == "zf-orchestrator":
@@ -766,7 +808,12 @@ def spawn_agent_worker(
     cmd = [hermes_bin, "-p", assignee]
     if is_unattended_approvals_enabled():
         cmd.extend(["--yolo", "--accept-hooks"])
-    cmd.extend(["--cli", "chat", "-q", prompt])
+    cmd.extend(["--cli", "chat"])
+    if resolved_reasoning_override:
+        cmd.extend(["--reasoning", resolved_reasoning_override])
+    if resolved_max_turns_override is not None:
+        cmd.extend(["--max-turns", str(resolved_max_turns_override)])
+    cmd.extend(["-q", prompt])
 
     log_dir = get_hermes_home() / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -857,7 +904,13 @@ def spawn_agent_worker(
                     break
                 time.sleep(0.5)
 
-        steps.end("ok", f"pid={proc.pid} session={session_id or 'auto'}")
+        steps.end(
+            "ok",
+            f"pid={proc.pid} session={session_id or 'auto'} "
+            f"quality_mode={resolved_quality_mode} "
+            f"reasoning={resolved_reasoning_override or 'inherit'} "
+            f"max_turns={resolved_max_turns_override or 'default'}",
+        )
         return proc.pid, session_id
     except Exception as e:
         steps.end("error", f"{type(e).__name__}: {e}")

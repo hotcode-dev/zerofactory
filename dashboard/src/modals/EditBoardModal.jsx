@@ -477,6 +477,24 @@ export function EditBoardModal(props) {
           React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Caps how many of this board's tasks the dispatcher can run at once.")
         ),
 
+        // Quality Mode
+        React.createElement(
+          "div",
+          { className: "space-y-1.5" },
+          React.createElement("label", { className: "block text-xs font-semibold text-slate-400 tracking-wide" }, "Quality Mode"),
+          React.createElement(
+            "select",
+            {
+              className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors cursor-pointer",
+              value: editBoardForm.quality_mode === "thorough" ? "thorough" : "default",
+              onChange: (e) => setEditBoardForm({ ...editBoardForm, quality_mode: e.target.value })
+            },
+            React.createElement("option", { value: "default" }, "Default (profile reasoning, 120/90/60/30 turns, 2 review rounds)"),
+            React.createElement("option", { value: "thorough" }, "Thorough (reasoning floor high, 150/120/80/45 turns, 3 review rounds)")
+          ),
+          React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Thorough bumps below-high reasoning to high (respecting none and preserving high/xhigh/max/ultra), increases turn floors, and allows 3 PR review rounds.")
+        ),
+
         // Auto-Record Memory
         React.createElement(
           "div",

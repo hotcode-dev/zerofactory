@@ -49,7 +49,7 @@ Project Boards link one or more equal Git repositories side-by-side:
 
 ```text
 Project Board: checkout-platform
-├── Board Settings: slug, architecture notes, max_concurrent_running
+├── Board Settings: slug, architecture notes, max_concurrent_running, quality_mode ('default' | 'thorough')
 └── Equal Linked Repositories:
     ├── backend (target: main, .zerofactory/precommit.sh, openwiki/)
     ├── frontend (target: main, .zerofactory/precommit.sh, openwiki/)
@@ -58,6 +58,8 @@ Project Board: checkout-platform
 
 - **Explicit Board Slugs**: Decoupled from any individual repository name.
 - **Equal Peer Repositories**: Each repo has its own Git URL, target branch, trusted reviewers, `.zerofactory/precommit.sh`, `openwiki/`, and GitHub issue templates.
+- **Per-Board Quality Mode (`default` | `thorough`)**: Boards default to `default` (profile reasoning, template turn limits `120/90/60/30`, 2 PR review rounds). Setting `quality_mode: thorough` passes per-run Hermes CLI flags (`--reasoning high` only as a floor—respecting `none`/`off`/`false` and per-model `agent.reasoning_overrides`, and never downgrading `high`/`xhigh`/`max`/`ultra`—plus elevated turn floors `150/120/80/45` and 3 PR review rounds) without mutating shared `zf-*/config.yaml` files. Background idle scans (`dispatcher/scanner.py`) stay on the `default` budget.
+- **Selective One-Way Root Config Sync**: Running `hermes zerofactory setup`, `hermes zerofactory sync-profiles`, or `POST /api/plugins/zerofactory/settings/profiles/sync` copies root-present `model`, `providers` (including `extra_body` sampling parameters), and `agent.reasoning_effort` / `agent.reasoning_overrides` from `~/.hermes/config.yaml` into all four `zf-*/config.yaml` files atomically (`0o600`), removes legacy `default.temperature` keys, and preserves profile-owned `plugins`, `mcp_servers`, `toolsets`, and `agent.max_turns`. `hermes zerofactory doctor` reports drift via the `profile_llm_config` check without printing raw provider credentials.
 - **Cross-Service Architecture & Contracts**: `boards.architecture` is injected into agent prompts (`## System Architecture & Inter-Service Contracts`).
 - **Side-by-Side Worktree Isolation**: Task worktrees live at `~/.zerofactory/workspaces/<board>/worktrees/<task_id>/<repo_alias>` with sibling repos checked out side-by-side for cross-service inspection.
 

@@ -116,14 +116,15 @@ Watch the task move through **Todo ➔ Running (`building` ➔ `packaging` ➔ `
 
 ```bash
 # Setup & Diagnostics
-hermes zerofactory setup [--unattended] [--force]   # Provision zf-* profiles (optional --unattended opt-in)
-hermes zerofactory doctor                           # Check git, gh auth, profiles, LLM keys & settings
-hermes zerofactory sync-profiles                    # Sync SOUL.md prompts from plugin templates
+hermes zerofactory setup [--unattended] [--force]   # Provision zf-* profiles and sync root LLM config
+hermes zerofactory doctor                           # Check git, gh auth, profiles, LLM sync drift & settings
+hermes zerofactory sync-profiles                    # Sync SOUL.md prompts and root model/providers/reasoning config
 hermes zerofactory start                            # Start foreground dispatcher loop
 
 # Boards & Tooling
 hermes zerofactory board list
-hermes zerofactory board create <git_url> [--slug <slug>] [--target-branch <branch>]
+hermes zerofactory board create <git_url> [--slug <slug>] [--target-branch <branch>] [--quality-mode default|thorough]
+hermes zerofactory board update <slug> [--quality-mode default|thorough]
 hermes zerofactory setup-repo --board <slug>        # Generate .zerofactory/precommit.sh
 hermes zerofactory setup-openwiki --board <slug>    # Generate openwiki/ agent docs
 

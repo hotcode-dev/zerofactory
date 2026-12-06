@@ -1065,6 +1065,12 @@
     border-color: color-mix(in oklab, var(--color-indigo-700) 60%, transparent);
   }
 }
+.border-indigo-700\/70 {
+  border-color: color-mix(in srgb, oklch(45.7% 0.24 277.023) 70%, transparent);
+  @supports (color: color-mix(in lab, red, red)) {
+    border-color: color-mix(in oklab, var(--color-indigo-700) 70%, transparent);
+  }
+}
 .border-indigo-800\/60 {
   border-color: color-mix(in srgb, oklch(39.8% 0.195 277.366) 60%, transparent);
   @supports (color: color-mix(in lab, red, red)) {

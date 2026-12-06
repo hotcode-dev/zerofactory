@@ -42,6 +42,7 @@ except (ImportError, ValueError):
 
 try:
     from ..paths import (  # type: ignore
+        DEFAULT_QUALITY_MODE,
         HUMAN,
         PROFILE_MAP,
         UNASSIGNED,
@@ -50,11 +51,13 @@ try:
         get_board_worktrees_dir,
         get_workspaces_root,
         normalize_assignee,
+        normalize_quality_mode,
         resolve_profile_state_db,
         resolve_status_assignee,
     )
 except (ImportError, ValueError):
     from paths import (  # type: ignore
+        DEFAULT_QUALITY_MODE,
         HUMAN,
         PROFILE_MAP,
         UNASSIGNED,
@@ -63,6 +66,7 @@ except (ImportError, ValueError):
         get_board_worktrees_dir,
         get_workspaces_root,
         normalize_assignee,
+        normalize_quality_mode,
         resolve_profile_state_db,
         resolve_status_assignee,
     )
@@ -106,6 +110,130 @@ _WORKTREE_ADD_TIMEOUT = 30
 _REMOTE_BRANCH_DELETE_TIMEOUT = 30
 
 VALID_PROFILES = tuple(PROFILE_MAP)
+
+# Per-board quality_mode dispatch policy constants.
+THOROUGH_MAX_TURNS: dict[str, int] = {
+    "zf-orchestrator": 150,
+    "zf-builder": 120,
+    "zf-reviewer": 80,
+    "zf-goldfish": 45,
+}
+QUALITY_MODE_REVIEW_ROUNDS: dict[str, int] = {
+    "default": 2,
+    "thorough": 3,
+}
+_REASONING_DISABLED_VALUES = frozenset({"none", "off", "disabled"})
+_REASONING_BELOW_HIGH_VALUES = frozenset({"", "minimal", "low", "medium"})
+
+
+def get_board_quality_mode(conn_or_cursor: Any, board_slug: str | None) -> str:
+    """Safely look up ``boards.quality_mode`` with minimal-DB fallback to ``"default"``."""
+    if not board_slug or conn_or_cursor is None:
+        return DEFAULT_QUALITY_MODE
+    try:
+        row = conn_or_cursor.execute(
+            "SELECT quality_mode FROM boards WHERE slug = ?",
+            (board_slug,),
+        ).fetchone()
+        if row is not None:
+            try:
+                val = row["quality_mode"]
+            except Exception:
+                val = row[0]
+            return normalize_quality_mode(val)
+    except Exception:
+        pass
+    return DEFAULT_QUALITY_MODE
+
+
+def resolve_max_review_rounds(quality_mode: Any) -> int:
+    """Resolve PR review round cap (valid positive env override beats board quality_mode)."""
+    raw_env = os.environ.get("ZEROFACTORY_MAX_REVIEW_ROUNDS")
+    if raw_env is not None:
+        stripped = raw_env.strip()
+        if stripped:
+            try:
+                parsed = int(stripped)
+                if parsed >= 1:
+                    return parsed
+            except (ValueError, TypeError):
+                pass
+    mode = normalize_quality_mode(quality_mode)
+    return QUALITY_MODE_REVIEW_ROUNDS[mode]
+
+
+def resolve_worker_max_turns(
+    quality_mode: Any, role: str, profile_max_turns: Any = None
+) -> int | None:
+    """Resolve per-run ``--max-turns`` floor override for a worker role.
+
+    Returns ``None`` for ``"default"`` mode, unknown roles, or when the profile's
+    configured ``agent.max_turns`` is already ``>=`` the ``thorough`` floor.
+    """
+    if normalize_quality_mode(quality_mode) != "thorough":
+        return None
+    role_key = (role or "").strip().lower()
+    target = THOROUGH_MAX_TURNS.get(role_key)
+    if target is None:
+        return None
+    if isinstance(profile_max_turns, int) and not isinstance(profile_max_turns, bool):
+        if profile_max_turns >= target:
+            return None
+    return target
+
+
+def resolve_worker_reasoning_override(
+    quality_mode: Any, profile_cfg: dict[str, Any] | None
+) -> str | None:
+    """Resolve per-run ``--reasoning`` floor override for ``thorough`` boards.
+
+    Uses an explicit below-high allowlist so disabled endpoints (``none``/``off``/
+    ``disabled``/``False``/dict ``enabled: false``) and user-configured ``high`` /
+    ``xhigh`` / ``max`` / ``ultra`` / unknown future tiers are never overridden.
+    Exact-key ``agent.reasoning_overrides[model.default]`` takes precedence over
+    ``agent.reasoning_effort``.
+    """
+    if normalize_quality_mode(quality_mode) != "thorough":
+        return None
+
+    cfg = profile_cfg if isinstance(profile_cfg, dict) else {}
+    agent_sec = cfg.get("agent") if isinstance(cfg.get("agent"), dict) else {}
+    model_sec = cfg.get("model") if isinstance(cfg.get("model"), dict) else {}
+    model_default = model_sec.get("default")
+    overrides = (
+        agent_sec.get("reasoning_overrides")
+        if isinstance(agent_sec.get("reasoning_overrides"), dict)
+        else {}
+    )
+
+    if isinstance(model_default, str) and model_default in overrides:
+        effective = overrides[model_default]
+    else:
+        effective = agent_sec.get("reasoning_effort")
+
+    # Handle Hermes dict form: {"enabled": bool, "effort": str}
+    if isinstance(effective, dict):
+        if effective.get("enabled") is False:
+            return None
+        effort_val = effective.get("effort")
+        if effort_val is None:
+            # {"enabled": True} without explicit effort -> bump to high
+            return "high"
+        effective = effort_val
+
+    if effective is False:
+        return None
+    if effective is True or effective is None:
+        return "high"
+    if isinstance(effective, str):
+        norm = effective.strip().lower()
+        if norm in _REASONING_DISABLED_VALUES:
+            return None
+        if norm in _REASONING_BELOW_HIGH_VALUES:
+            return "high"
+        # "high", "xhigh", "max", "ultra", or any unrecognized future tier -> do not override
+        return None
+    return None
 
 
 def _d():

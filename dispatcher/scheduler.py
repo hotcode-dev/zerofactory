@@ -27,11 +27,15 @@ from .config import (
     _dispatcher_thread,
     _last_idle_scan_times,
     _log,
+    get_board_quality_mode,
     is_worker_or_child_process,
     load_settings,
     StepTracker,
     log_step_state,
     normalize_assignee,
+    resolve_max_review_rounds,
+    resolve_worker_max_turns,
+    resolve_worker_reasoning_override,
 )
 from .process_manager import is_pid_alive
 from .state_machine import transition_task
@@ -392,6 +396,37 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                             continue
                         conn.commit()
 
+                        board_quality_mode = get_board_quality_mode(
+                            cursor, row["board_slug"]
+                        )
+                        reasoning_override: str | None = None
+                        max_turns_override: int | None = None
+                        if board_quality_mode == "thorough":
+                            try:
+                                try:
+                                    from ..profile_manager import read_profile_config
+                                except (ImportError, ValueError):
+                                    from profile_manager import (  # type: ignore
+                                        read_profile_config,
+                                    )
+
+                                _prof_cfg = read_profile_config(assignee)
+                            except Exception:
+                                _prof_cfg = {}
+                            reasoning_override = resolve_worker_reasoning_override(
+                                board_quality_mode, _prof_cfg
+                            )
+                            _prof_agent = (
+                                _prof_cfg.get("agent")
+                                if isinstance(_prof_cfg.get("agent"), dict)
+                                else {}
+                            )
+                            max_turns_override = resolve_worker_max_turns(
+                                board_quality_mode,
+                                assignee,
+                                _prof_agent.get("max_turns"),
+                            )
+
                         try:
                             pid, session_id = _disp.spawn_agent_worker(
                                 task_id,
@@ -404,6 +439,9 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                                 board_slug=row["board_slug"],
                                 metadata=row["metadata"],
                                 repo_alias=repo_alias,
+                                quality_mode=board_quality_mode,
+                                reasoning_override=reasoning_override,
+                                max_turns_override=max_turns_override,
                             )
                         except Exception as e:
                             _log.error(
@@ -435,6 +473,9 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                                 "started_at": now,
                                 "ended_at": None,
                                 "pid": pid,
+                                "quality_mode": board_quality_mode,
+                                "reasoning_override": reasoning_override,
+                                "max_turns_override": max_turns_override,
                             }
                         )
                         meta["sessions"] = sessions_list
@@ -459,7 +500,13 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                             "INSERT INTO task_activity (task_id, actor, action, details, created_at) VALUES (?, 'dispatcher', 'start', ?, ?)",
                             (
                                 task_id,
-                                f"Agent {assignee} dispatched to work on task (PID: {pid or 'skipped'}, Session: {session_id or 'auto'})",
+                                (
+                                    f"Agent {assignee} dispatched to work on task "
+                                    f"(PID: {pid or 'skipped'}, Session: {session_id or 'auto'}, "
+                                    f"Mode: {board_quality_mode}, "
+                                    f"Reasoning: {reasoning_override or 'inherit'}, "
+                                    f"MaxTurns: {max_turns_override or 'default'})"
+                                ),
                                 now,
                             ),
                         )
@@ -1448,8 +1495,8 @@ def _poll_pr_and_route_review(
             task_meta["review_round"] = review_round
             task_meta["commit_review_count"] = review_round
 
-            max_review_rounds = int(
-                os.environ.get("ZEROFACTORY_MAX_REVIEW_ROUNDS", "2")
+            max_review_rounds = resolve_max_review_rounds(
+                get_board_quality_mode(cursor, board_slug)
             )
 
             _disp.stop_task_worker(task_id, cursor)

@@ -238,6 +238,129 @@ class TestProfileManagerUnit(unittest.TestCase):
             self.assertNotIn("langfuse", loaded_after["plugins"]["enabled"])
             self.assertIn("zerofactory", loaded_after["plugins"]["enabled"])
 
+    def test_selective_root_llm_sync_on_setup_and_sync_profiles(self):
+        """Both setup (update_prompts=False) and sync-profiles sync root model/providers/reasoning, strip default.temperature, set 0o600, and preserve profile keys."""
+        with tempfile.TemporaryDirectory() as td:
+            fake_home = Path(td) / "hermes"
+            fake_home.mkdir()
+            root_cfg = fake_home / "config.yaml"
+            root_cfg.write_text(
+                yaml.dump(
+                    {
+                        "model": {
+                            "default": "Qwen4-35B-A3B-NVFP4",
+                            "provider": "custom",
+                            "base_url": "https://spark.example.com/v1",
+                        },
+                        "providers": {
+                            "spark": {
+                                "api": "https://spark.example.com/v1",
+                                "default_model": "Qwen4-35B-A3B-NVFP4",
+                                "extra_body": {
+                                    "preserve_thinking": True,
+                                    "temperature": 1.0,
+                                    "top_p": 0.95,
+                                    "top_k": 20,
+                                },
+                            }
+                        },
+                        "agent": {
+                            "reasoning_effort": "xhigh",
+                            "reasoning_overrides": {"fast-model": "none"},
+                        },
+                    },
+                    sort_keys=False,
+                ),
+                encoding="utf-8",
+            )
+
+            with (
+                patch("profile_manager.get_hermes_home", return_value=fake_home),
+                patch(
+                    "profile_manager.sync_langfuse_profiles",
+                    return_value={"synced": []},
+                ),
+            ):
+                # 1. Initial setup creates profiles with synced LLM config and no default.temperature
+                res1 = PM.ensure_zf_profiles(force=False, update_prompts=False)
+                self.assertEqual(set(res1["created"]), set(PM.ZF_PROFILES))
+
+                builder_cfg_path = fake_home / "profiles" / "zf-builder" / "config.yaml"
+                builder_cfg = yaml.safe_load(
+                    builder_cfg_path.read_text(encoding="utf-8")
+                )
+                self.assertEqual(builder_cfg["model"]["default"], "Qwen4-35B-A3B-NVFP4")
+                self.assertEqual(
+                    builder_cfg["providers"]["spark"]["extra_body"][
+                        "preserve_thinking"
+                    ],
+                    True,
+                )
+                self.assertEqual(builder_cfg["agent"]["reasoning_effort"], "xhigh")
+                self.assertEqual(
+                    builder_cfg["agent"]["reasoning_overrides"], {"fast-model": "none"}
+                )
+                self.assertNotIn("default", builder_cfg)
+                self.assertEqual(builder_cfg_path.stat().st_mode & 0o777, 0o600)
+
+                # Customize profile-owned keys and re-insert legacy default.temperature
+                builder_cfg["plugins"]["enabled"].append("langfuse")
+                builder_cfg["agent"]["max_turns"] = 140
+                builder_cfg["default"] = {"temperature": 0.1}
+                builder_cfg_path.write_text(
+                    yaml.dump(builder_cfg, sort_keys=False), encoding="utf-8"
+                )
+
+                # Update root config (including explicit empty providers: {} clearing stale provider)
+                root_cfg.write_text(
+                    yaml.dump(
+                        {
+                            "model": {"default": "new-model", "provider": "openrouter"},
+                            "providers": {},
+                            "agent": {"reasoning_effort": "high"},
+                        },
+                        sort_keys=False,
+                    ),
+                    encoding="utf-8",
+                )
+
+                # 2. Re-running setup (update_prompts=False) MUST sync existing profiles & mark updated
+                res2 = PM.ensure_zf_profiles(force=False, update_prompts=False)
+                self.assertIn("zf-builder", res2["updated"])
+                updated_cfg = yaml.safe_load(
+                    builder_cfg_path.read_text(encoding="utf-8")
+                )
+                self.assertEqual(updated_cfg["model"]["default"], "new-model")
+                self.assertEqual(updated_cfg["providers"], {})
+                self.assertEqual(updated_cfg["agent"]["reasoning_effort"], "high")
+                self.assertNotIn("default", updated_cfg)
+                # Profile-owned keys preserved
+                self.assertIn("langfuse", updated_cfg["plugins"]["enabled"])
+                self.assertEqual(updated_cfg["agent"]["max_turns"], 140)
+                self.assertIn("openwiki", updated_cfg["mcp_servers"])
+
+                # 3. Idempotent re-run reports existing (no needless rewrite)
+                res3 = PM.ensure_zf_profiles(force=False, update_prompts=False)
+                self.assertEqual(set(res3["existing"]), set(PM.ZF_PROFILES))
+                self.assertEqual(res3["updated"], [])
+
+                # 4. Missing root config still strips legacy default.temperature
+                root_cfg.unlink()
+                updated_cfg["default"] = {"temperature": 0.0}
+                builder_cfg_path.write_text(
+                    yaml.dump(updated_cfg, sort_keys=False), encoding="utf-8"
+                )
+                res4 = PM.ensure_zf_profiles(force=False, update_prompts=True)
+                self.assertIn("zf-builder", res4["updated"])
+                stripped = yaml.safe_load(builder_cfg_path.read_text(encoding="utf-8"))
+                self.assertNotIn("default", stripped)
+
+                # 5. Malformed YAML in root or profile does not raise
+                root_cfg.write_text(":::invalid: [yaml", encoding="utf-8")
+                self.assertEqual(PM.get_root_llm_config(), {})
+                builder_cfg_path.write_text(":::invalid: [yaml", encoding="utf-8")
+                self.assertEqual(PM.read_profile_config("zf-builder"), {})
+
 
 if __name__ == "__main__":
     unittest.main()

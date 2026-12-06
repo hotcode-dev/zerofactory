@@ -197,7 +197,7 @@ export function SetupBanners(props) {
                           React.createElement(
                             "div",
                             { className: "text-slate-400 text-[11px]" },
-                            "Installed SOUL.md prompts in ~/.hermes/profiles/ differ from the latest plugin templates. Sync to apply updated rules (preserves config.yaml and .env)."
+                            "Installed SOUL.md prompts in ~/.hermes/profiles/ differ from the latest plugin templates. Sync refreshes SOUL.md and syncs root model/providers/reasoning settings (preserves profile plugins, MCP servers, toolsets, and .env)."
                           )
                         )
                       ),

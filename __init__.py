@@ -344,10 +344,10 @@ def register(ctx: Any):
         # sync-profiles
         p_sync_prof = subparsers.add_parser(
             "sync-profiles",
-            help="Update SOUL.md system prompts for zf-* profiles from templates",
+            help="Refresh SOUL.md prompts and sync root model/providers/reasoning settings into zf-* profiles (preserving plugins, MCPs, and toolsets)",
         )
         p_sync_prof.add_argument(
-            "--force", action="store_true", help="Also overwrite config.yaml"
+            "--force", action="store_true", help="Reset full config.yaml from templates"
         )
 
         # list
@@ -797,9 +797,15 @@ def register(ctx: Any):
             action="store_true",
             help="Automatically trigger setup task for .zerofactory/precommit.sh",
         )
+        p_bcreate.add_argument(
+            "--quality-mode",
+            choices=["default", "thorough"],
+            default="default",
+            help="Board quality mode: default or thorough (reasoning floor high, higher turn caps, 3 review rounds)",
+        )
         p_bupdate = board_subs.add_parser(
             "update",
-            help="Update board configuration (description, target-branch, architecture)",
+            help="Update board configuration (description, target-branch, architecture, quality-mode)",
         )
         p_bupdate.add_argument("slug", help="Board slug to update")
         p_bupdate.add_argument(
@@ -812,6 +818,12 @@ def register(ctx: Any):
             "--architecture",
             default=None,
             help="Inter-service architecture and contracts",
+        )
+        p_bupdate.add_argument(
+            "--quality-mode",
+            choices=["default", "thorough"],
+            default=None,
+            help="Board quality mode (default or thorough)",
         )
 
         p_bdelete = board_subs.add_parser(
@@ -1010,7 +1022,7 @@ def register(ctx: Any):
             res = ensure_zf_profiles(force=force, update_prompts=True)
             print("\nZero Factory Profiles Synced:")
             if res["updated"]:
-                print(f"  ✓ Updated SOUL/Prompts: {', '.join(res['updated'])}")
+                print(f"  ✓ Updated SOUL/Config: {', '.join(res['updated'])}")
             if res["created"]:
                 print(f"  ✓ Created: {', '.join(res['created'])}")
             if res["existing"]:
@@ -1561,12 +1573,12 @@ def register(ctx: Any):
                 boards = res.get("boards", [])
                 print(f"\nZero Factory Boards ({len(boards)}):")
                 print(
-                    f"{'SLUG':<32} {'TASKS':<8} {'RUNNING':<8} {'MAX RUN':<8} {'GIT URL'}"
+                    f"{'SLUG':<32} {'TASKS':<8} {'RUNNING':<8} {'MAX RUN':<8} {'QUALITY':<10} {'GIT URL'}"
                 )
-                print("-" * 96)
+                print("-" * 106)
                 for b in boards:
                     print(
-                        f"{b['slug']:<32} {b.get('task_count', 0):<8} {b.get('running_count', 0):<8} {b.get('max_concurrent_running', 1):<8} {b.get('git_url', '')}"
+                        f"{b['slug']:<32} {b.get('task_count', 0):<8} {b.get('running_count', 0):<8} {b.get('max_concurrent_running', 1):<8} {b.get('quality_mode', 'default'):<10} {b.get('git_url', '')}"
                     )
                 print()
             elif b_act == "create":
@@ -1577,6 +1589,7 @@ def register(ctx: Any):
                     architecture=getattr(args, "architecture", "") or "",
                     target_branch=getattr(args, "target_branch", "") or "",
                     auto_setup_precommit=getattr(args, "setup_precommit", False),
+                    quality_mode=getattr(args, "quality_mode", "default") or "default",
                 )
                 res = _create_board(req)
                 slug = res.get("slug")
@@ -1594,6 +1607,8 @@ def register(ctx: Any):
                     up_kwargs["target_branch"] = args.target_branch
                 if getattr(args, "architecture", None) is not None:
                     up_kwargs["architecture"] = args.architecture
+                if getattr(args, "quality_mode", None) is not None:
+                    up_kwargs["quality_mode"] = args.quality_mode
                 res = _update_board(args.slug, _BoardUpdate(**up_kwargs))
                 print(f"✓ Updated board '{args.slug}'.")
             elif b_act == "delete":

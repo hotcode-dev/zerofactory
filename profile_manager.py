@@ -17,6 +17,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 import urllib.request
 from pathlib import Path
@@ -119,8 +120,14 @@ def get_plugin_root() -> Path:
     return cur
 
 
-def get_root_model_config() -> dict[str, Any]:
-    """Inspect ~/.hermes/config.yaml for default model/provider settings to inherit."""
+def get_root_llm_config() -> dict[str, Any]:
+    """Inspect ~/.hermes/config.yaml for LLM model/provider/reasoning settings to sync.
+
+    Returns a dict containing only the keys explicitly present in root config:
+    ``model``, ``providers`` (including empty ``{}``), and ``agent`` (subset of
+    ``reasoning_effort`` and ``reasoning_overrides``). Returns ``{}`` if PyYAML
+    is unavailable, the file does not exist, or parsing fails.
+    """
     if not yaml:
         return {}
     root_cfg_path = get_hermes_home() / "config.yaml"
@@ -128,12 +135,126 @@ def get_root_model_config() -> dict[str, Any]:
         return {}
     try:
         data = yaml.safe_load(root_cfg_path.read_text(encoding="utf-8")) or {}
+        if not isinstance(data, dict):
+            return {}
+        out: dict[str, Any] = {}
         model_cfg = data.get("model")
         if isinstance(model_cfg, dict):
-            return {"model": model_cfg}
+            out["model"] = model_cfg
+        if "providers" in data and isinstance(data.get("providers"), dict):
+            out["providers"] = data["providers"]
+        agent_cfg = data.get("agent")
+        if isinstance(agent_cfg, dict):
+            agent_subset: dict[str, Any] = {}
+            if "reasoning_effort" in agent_cfg:
+                agent_subset["reasoning_effort"] = agent_cfg["reasoning_effort"]
+            if "reasoning_overrides" in agent_cfg and isinstance(
+                agent_cfg.get("reasoning_overrides"), dict
+            ):
+                agent_subset["reasoning_overrides"] = agent_cfg["reasoning_overrides"]
+            if agent_subset:
+                out["agent"] = agent_subset
+        return out
     except Exception as e:
-        _log.warning("Could not read root model config: %s", e)
+        _log.warning("Could not read root LLM config: %s", e)
     return {}
+
+
+def _write_yaml_atomic_0600(path: Path, data: dict[str, Any]) -> None:
+    """Atomically write YAML to ``path`` with ``0o600`` permissions."""
+    if not yaml:
+        return
+    serialized = yaml.dump(data, sort_keys=False)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent)
+    )
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(serialized)
+        try:
+            os.chmod(str(tmp_path), 0o600)
+        except OSError:
+            pass
+        os.replace(str(tmp_path), str(path))
+    except Exception:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
+def _sync_profile_llm_config(config_dst: Path, root_llm: dict[str, Any]) -> bool:
+    """Selectively sync root LLM settings into a profile ``config.yaml`` and strip unused keys.
+
+    Preserves profile-owned sections (``toolsets``, ``disabled_toolsets``,
+    ``mcp_servers``, ``plugins``, ``onboarding``, ``agent.max_turns``). Returns
+    ``True`` only when ``config_dst`` was modified on disk.
+    """
+    if not yaml or not config_dst.exists():
+        return False
+    try:
+        raw_text = config_dst.read_text(encoding="utf-8")
+        cfg = yaml.safe_load(raw_text)
+        if cfg is None:
+            cfg = {}
+        if not isinstance(cfg, dict):
+            return False
+    except Exception as e:
+        _log.warning("Could not parse %s for LLM config sync: %s", config_dst, e)
+        return False
+
+    before_dump = yaml.dump(cfg, sort_keys=False)
+
+    if "model" in root_llm:
+        cfg["model"] = root_llm["model"]
+    if "providers" in root_llm:
+        cfg["providers"] = root_llm["providers"]
+    root_agent = root_llm.get("agent")
+    if isinstance(root_agent, dict):
+        prof_agent = cfg.get("agent")
+        if not isinstance(prof_agent, dict):
+            prof_agent = {}
+            cfg["agent"] = prof_agent
+        if "reasoning_effort" in root_agent:
+            prof_agent["reasoning_effort"] = root_agent["reasoning_effort"]
+        if "reasoning_overrides" in root_agent:
+            prof_agent["reasoning_overrides"] = root_agent["reasoning_overrides"]
+
+    # Remove unused default.temperature key (and empty default section)
+    default_sec = cfg.get("default")
+    if isinstance(default_sec, dict) and "temperature" in default_sec:
+        default_sec.pop("temperature", None)
+        if not default_sec:
+            cfg.pop("default", None)
+
+    after_dump = yaml.dump(cfg, sort_keys=False)
+    if after_dump == before_dump:
+        return False
+
+    try:
+        _write_yaml_atomic_0600(config_dst, cfg)
+        return True
+    except Exception as e:
+        _log.warning("Could not write synced config %s: %s", config_dst, e)
+        return False
+
+
+def read_profile_config(role: str) -> dict[str, Any]:
+    """Read a single ``zf-*`` profile's ``config.yaml`` as a dict, returning ``{}`` on error."""
+    if not yaml or not role:
+        return {}
+    cfg_path = get_hermes_home() / "profiles" / role / "config.yaml"
+    if not cfg_path.is_file():
+        return {}
+    try:
+        data = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception as e:
+        _log.warning("Could not read profile config %s: %s", cfg_path, e)
+        return {}
 
 
 def ensure_zf_profiles(
@@ -165,7 +286,7 @@ def ensure_zf_profiles(
     plugin_root = get_plugin_root()
     templates_dir = plugin_root / "templates"
 
-    root_model = get_root_model_config()
+    root_llm = get_root_llm_config()
     skills_dir = plugin_root / "skills"
     res = {"created": [], "updated": [], "existing": []}
 
@@ -190,24 +311,17 @@ def ensure_zf_profiles(
             if not soul_dst.exists() or is_new or force or update_prompts:
                 shutil.copy2(soul_src, soul_dst)
 
-        # 2. Seed config.yaml
+        # 2. Seed config.yaml (if missing/new/force) and selectively sync root LLM settings
+        config_synced = False
         if config_src.exists():
             if not config_dst.exists() or is_new or force:
-                if yaml and root_model:
-                    try:
-                        base_cfg = (
-                            yaml.safe_load(config_src.read_text(encoding="utf-8")) or {}
-                        )
-                        # Merge inherited model config if profile doesn't define a model
-                        if "model" not in base_cfg and "model" in root_model:
-                            base_cfg["model"] = root_model["model"]
-                        config_dst.write_text(
-                            yaml.dump(base_cfg, sort_keys=False), encoding="utf-8"
-                        )
-                    except Exception:
-                        shutil.copy2(config_src, config_dst)
-                else:
-                    shutil.copy2(config_src, config_dst)
+                shutil.copy2(config_src, config_dst)
+                try:
+                    os.chmod(str(config_dst), 0o600)
+                except OSError:
+                    pass
+            if config_dst.exists():
+                config_synced = _sync_profile_llm_config(config_dst, root_llm)
 
         # 3. Seed .env if missing
         if not env_dst.exists():
@@ -270,15 +384,13 @@ def ensure_zf_profiles(
                     enabled_list.append("zerofactory")
                     cfg_modified = True
                 if cfg_modified:
-                    config_dst.write_text(
-                        yaml.dump(cfg_data, sort_keys=False), encoding="utf-8"
-                    )
+                    _write_yaml_atomic_0600(config_dst, cfg_data)
             except Exception as e:
                 _log.warning("Could not ensure plugins in %s: %s", config_dst, e)
 
         if is_new:
             res["created"].append(role)
-        elif force or update_prompts:
+        elif force or update_prompts or config_synced:
             res["updated"].append(role)
         else:
             res["existing"].append(role)
@@ -870,6 +982,63 @@ def _load_zerofactory_settings() -> dict[str, Any]:
     }
 
 
+def _check_profile_llm_config_drift(hermes_home: Path) -> tuple[bool, str]:
+    """Compare existing ``zf-*/config.yaml`` files against root LLM config keys.
+
+    Checks only keys explicitly present in root ``config.yaml`` (``model``,
+    ``providers``, ``agent.reasoning_effort``, ``agent.reasoning_overrides``)
+    plus unused ``default.temperature``. Never emits raw provider values or
+    credentials.
+    """
+    if not yaml:
+        return True, "PyYAML unavailable (skipped config drift check)"
+    profiles_dir = hermes_home / "profiles"
+    root_llm = get_root_llm_config()
+    drifted: list[str] = []
+
+    for role in ZF_PROFILES:
+        cfg_path = profiles_dir / role / "config.yaml"
+        if not cfg_path.is_file():
+            continue
+        try:
+            cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+            if not isinstance(cfg, dict):
+                continue
+        except Exception:
+            drifted.append(f"{role} (invalid YAML)")
+            continue
+
+        reasons: list[str] = []
+        default_sec = cfg.get("default")
+        if isinstance(default_sec, dict) and "temperature" in default_sec:
+            reasons.append("default.temperature")
+        if "model" in root_llm and cfg.get("model") != root_llm["model"]:
+            reasons.append("model")
+        if "providers" in root_llm and cfg.get("providers") != root_llm["providers"]:
+            reasons.append("providers")
+        root_agent = root_llm.get("agent")
+        if isinstance(root_agent, dict):
+            prof_agent = cfg.get("agent") if isinstance(cfg.get("agent"), dict) else {}
+            if (
+                "reasoning_effort" in root_agent
+                and prof_agent.get("reasoning_effort") != root_agent["reasoning_effort"]
+            ):
+                reasons.append("agent.reasoning_effort")
+            if (
+                "reasoning_overrides" in root_agent
+                and prof_agent.get("reasoning_overrides")
+                != root_agent["reasoning_overrides"]
+            ):
+                reasons.append("agent.reasoning_overrides")
+
+        if reasons:
+            drifted.append(f"{role} ({', '.join(reasons)})")
+
+    if drifted:
+        return False, f"Out of sync with root config: {'; '.join(drifted)}"
+    return True, "All profile LLM configs match root config"
+
+
 def run_doctor(*, use_cache: bool = False) -> dict[str, Any]:
     """Run deterministic preflight diagnostics for Zero Factory onboarding and runtime."""
     hermes_home = get_hermes_home()
@@ -971,7 +1140,21 @@ def run_doctor(*, use_cache: bool = False) -> dict[str, Any]:
             }
         )
 
-    # 5. LLM configuration
+    # 5. Profile LLM config drift check
+    llm_sync_ok, llm_sync_detail = _check_profile_llm_config_drift(hermes_home)
+    checks.append(
+        {
+            "id": "profile_llm_config",
+            "label": "Profile LLM config sync",
+            "status": "ok" if llm_sync_ok else "warn",
+            "detail": llm_sync_detail,
+            "hint": ""
+            if llm_sync_ok
+            else "Run 'hermes zerofactory sync-profiles' to sync root LLM settings.",
+        }
+    )
+
+    # 6. LLM configuration
     llm_ok, llm_detail = _detect_llm_config(hermes_home)
     checks.append(
         {
