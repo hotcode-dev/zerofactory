@@ -136,6 +136,18 @@ def _trigger_async_dispatch(log_context: str) -> None:
         _log.debug("Async dispatch trigger after %s failed: %s", log_context, disp_err)
 
 
+def _parse_task_meta(task: dict[str, Any]) -> dict[str, Any]:
+    """Parse a task row's `metadata` column into a fresh mutable dict.
+
+    Tolerates JSON-string metadata, dict metadata, and None/invalid values.
+    """
+    raw_meta = task.get("metadata") or "{}"
+    try:
+        return json.loads(raw_meta) if isinstance(raw_meta, str) else dict(raw_meta)
+    except Exception:
+        return {}
+
+
 @router.get("/tasks")
 def list_tasks(
     board: str | None = Query(None, description="Board slug filter"),
@@ -540,25 +552,6 @@ def get_task_session(task_id: str):
         }
 
 
-@router.get("/tasks/{task_id}/sessions")
-def get_task_sessions(task_id: str):
-    """Get all historical and ongoing execution sessions for a task across all agents."""
-    init_db()
-    with get_db_conn() as conn:
-        cursor = conn.cursor()
-        cursor.execute("SELECT * FROM tasks WHERE id = ?", (task_id,))
-        task_row = cursor.fetchone()
-        if not task_row:
-            raise HTTPException(status_code=404, detail=f"Task '{task_id}' not found")
-        task = row_to_dict(task_row)
-        prog = resolve_task_session_progress(task, backfill=True)
-        return {
-            "ok": True,
-            "sessions": prog.get("sessions", []),
-            "session_progress": prog,
-        }
-
-
 @router.post("/tasks/{task_id}/stop")
 def stop_task_session(task_id: str, to_status: str | None = "blocked"):
     """Safely terminate any running AI session / worker for the task and update status."""
@@ -572,11 +565,7 @@ def stop_task_session(task_id: str, to_status: str | None = "blocked"):
             raise HTTPException(status_code=404, detail=f"Task '{task_id}' not found")
         task = row_to_dict(task_row)
 
-        raw_meta = task.get("metadata") or "{}"
-        try:
-            meta = json.loads(raw_meta) if isinstance(raw_meta, str) else dict(raw_meta)
-        except Exception:
-            meta = {}
+        meta = _parse_task_meta(task)
 
         # Safely terminate active worker process group via dispatcher
         try:
@@ -1341,11 +1330,7 @@ def triage_task(
             raise HTTPException(status_code=404, detail=f"Task '{task_id}' not found")
         task = row_to_dict(task_row)
 
-        raw_meta = task.get("metadata") or "{}"
-        try:
-            meta = json.loads(raw_meta) if isinstance(raw_meta, str) else dict(raw_meta)
-        except Exception:
-            meta = {}
+        meta = _parse_task_meta(task)
 
         meta.pop("blocked_reason", None)
         target_status = "triage"
@@ -1638,11 +1623,7 @@ def reply_interview(task_id: str, req: InterviewReply):
             f"Submitted interview response: {req.selection[:60]}",
         )
 
-        raw_meta = task.get("metadata") or "{}"
-        try:
-            meta = json.loads(raw_meta) if isinstance(raw_meta, str) else dict(raw_meta)
-        except Exception:
-            meta = {}
+        meta = _parse_task_meta(task)
 
         meta["last_interview_reply"] = {
             "selection": req.selection.strip(),
@@ -1694,11 +1675,7 @@ def recover_task(task_id: str, req: TaskRecoverRequest | None = None):
             raise HTTPException(status_code=404, detail=f"Task '{task_id}' not found")
         task = row_to_dict(task_row)
 
-        raw_meta = task.get("metadata") or "{}"
-        try:
-            meta = json.loads(raw_meta) if isinstance(raw_meta, str) else dict(raw_meta)
-        except Exception:
-            meta = {}
+        meta = _parse_task_meta(task)
 
         # Guardrail: Limit orchestrator autonomous recovery to 1 attempt
         if is_agent:
@@ -1811,11 +1788,7 @@ def report_task_bug(task_id: str, req: TaskReportBugRequest):
             raise HTTPException(status_code=404, detail=f"Task '{task_id}' not found")
         task = row_to_dict(task_row)
 
-        raw_meta = task.get("metadata") or "{}"
-        try:
-            meta = json.loads(raw_meta) if isinstance(raw_meta, str) else dict(raw_meta)
-        except Exception:
-            meta = {}
+        meta = _parse_task_meta(task)
         meta.pop("triage_phase", None)
         meta["orchestrator_recovery_count"] = max(
             1, int(meta.get("orchestrator_recovery_count", 0))
@@ -2132,11 +2105,7 @@ def approve_task(task_id: str, req: TaskApproveRequest | None = None):
             raise HTTPException(status_code=404, detail=f"Task '{task_id}' not found")
         task = row_to_dict(task_row)
 
-        raw_meta = task.get("metadata") or "{}"
-        try:
-            meta = json.loads(raw_meta) if isinstance(raw_meta, str) else dict(raw_meta)
-        except Exception:
-            meta = {}
+        meta = _parse_task_meta(task)
 
         meta.pop("awaiting_approval", None)
         meta["approved_at"] = now
@@ -2204,11 +2173,7 @@ def reject_task(task_id: str, req: TaskRejectRequest):
             raise HTTPException(status_code=404, detail=f"Task '{task_id}' not found")
         task = row_to_dict(task_row)
 
-        raw_meta = task.get("metadata") or "{}"
-        try:
-            meta = json.loads(raw_meta) if isinstance(raw_meta, str) else dict(raw_meta)
-        except Exception:
-            meta = {}
+        meta = _parse_task_meta(task)
 
         meta.pop("awaiting_approval", None)
         revision_count = int(meta.get("revision_count", 0)) + 1

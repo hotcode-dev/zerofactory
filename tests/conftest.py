@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -55,37 +54,6 @@ def initialized_db(test_db_path: Path, isolated_env: dict) -> Path:
     os.environ["ZEROFACTORY_DB"] = str(test_db_path)
     init_db(force=True)
     return test_db_path
-
-
-@pytest.fixture
-def git_repo(tmp_path: Path) -> Path:
-    """Create and initialize a clean local git repository."""
-    repo = tmp_path / "test_repo"
-    repo.mkdir(parents=True)
-    subprocess.run(
-        ["git", "init", "-b", "main"], cwd=str(repo), check=True, capture_output=True
-    )
-    subprocess.run(
-        ["git", "config", "user.name", "Test User"],
-        cwd=str(repo),
-        check=True,
-        capture_output=True,
-    )
-    subprocess.run(
-        ["git", "config", "user.email", "test@example.com"],
-        cwd=str(repo),
-        check=True,
-        capture_output=True,
-    )
-    (repo / "README.md").write_text("# Test Repo\n", encoding="utf-8")
-    subprocess.run(["git", "add", "."], cwd=str(repo), check=True, capture_output=True)
-    subprocess.run(
-        ["git", "commit", "-m", "chore: initial commit"],
-        cwd=str(repo),
-        check=True,
-        capture_output=True,
-    )
-    return repo
 
 
 @pytest.fixture
