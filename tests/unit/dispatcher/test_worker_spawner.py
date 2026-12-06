@@ -85,6 +85,10 @@ def test_spawn_agent_worker_cmd_and_session_isolation():
             patch.object(
                 dispatcher, "resolve_profile_state_db", return_value=Path(tmp_db.name)
             ),
+            patch(
+                "dispatcher.worker_spawner.is_unattended_approvals_enabled",
+                return_value=False,
+            ),
             patch("subprocess.Popen") as mock_popen,
             patch.dict(os.environ, {}, clear=False),
         ):
