@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:6771b376b3ea0320983dc0e2a5969223f5cf05a2e723691cf1dcf686f12aa17b",
+  "pageVersion": "sha256:1c47d7223789f87b8b004c98cbff4b2b41ef5714cd68d4ec70b8c3190d395eb4",
   "claims": [
     {
       "id": "claim_f5049d3391c7479baf38776d89ce8a5a",
@@ -78,7 +78,7 @@
       "evidence": [
         {
           "resource": "repo://.zerofactory/precommit.sh",
-          "version": "repo-file-v1:sha256:8d9eab249bc1a6ac3c0c3e9a41fd8a65282bc1c0f33fb1a847c796658a27c646"
+          "version": "repo-file-v1:sha256:3041c0ac689f7068561fa8054d0ff784ce01852e235353331e530d2e17589719"
         }
       ]
     },
@@ -94,11 +94,11 @@
     },
     {
       "id": "claim_d1007d46866044ccad499264fd65c089",
-      "statement": "tests/conftest.py provides shared fixtures (test_db_path/initialized_db, git_repo, api_client, default_board); the suite is organized in three tiers — tests/unit (per-subsystem), tests/integration (FastAPI REST via api_client), and tests/e2e (hermetic multi-agent workflow and resilience simulations).",
+      "statement": "tests/conftest.py provides shared fixtures (isolated_env, test_db_path/initialized_db, api_client, default_board); the suite is organized in three tiers — tests/unit (per-subsystem), tests/integration (FastAPI REST via api_client), and tests/e2e (hermetic multi-agent workflow and resilience simulations).",
       "evidence": [
         {
-          "resource": "repo://tests/conftest.py#L32-L113",
-          "version": "repo-lines-v1:sha256:837c467b9566755d9bcf4082e27e8148ddfb71d859df15ebe63d8e9130470165:eyJzZWxlY3RlZExpbmVDb3VudCI6ODIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIzZjM2NmI5YmQ5YThkMGYzNDBhMmJjMGJlMWUyMmVlYTIwNTY4ZGQ3OGE0NTI4MWI3MjFiMzBmMjJkMDg3ZjAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYwYjA4NzgzMjUyMDUwNmU4NzkyNjJjMzBlNzM1ZGE2MWU2YzBiMzE4NDVmNWFjMjZkYzA1NjFhZWRkYzA0OTAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI4NThlYmY5YzYxZWZhYzVlNWIwODhiYWQzOTE1M2ZkMGRmNzA3OWY0NmZjZTM2YjE2YjJmNzQwNDY3Nzk2OWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+          "resource": "repo://tests/conftest.py#L32-L82",
+          "version": "repo-lines-v1:sha256:1b7f9954cc1a6fee173c6827410da4a72d211f2d70fe71ff44745459dfe66dfd:eyJzZWxlY3RlZExpbmVDb3VudCI6NTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIzZjM2NmI5YmQ5YThkMGYzNDBhMmJjMGJlMWUyMmVlYTIwNTY4ZGQ3OGE0NTI4MWI3MjFiMzBmMjJkMDg3ZjAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYwYjA4NzgzMjUyMDUwNmU4NzkyNjJjMzBlNzM1ZGE2MWU2YzBiMzE4NDVmNWFjMjZkYzA1NjFhZWRkYzA0OTAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFkMTQyYmNiYzE4NzgzYjA5ZDk1ZjJjOGI3ZGY0ODQ2OTllNTNjZTYyNmRjODYxYWExYzMyNDZlNjY4MGU1ZGIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
         }
       ]
     },
@@ -157,6 +157,6 @@
   ],
   "verification": {
     "by": "openwiki/0.6.0",
-    "at": "2026-11-22T15:24:22.005Z"
+    "at": "2026-12-06T15:25:38.467Z"
   }
 }

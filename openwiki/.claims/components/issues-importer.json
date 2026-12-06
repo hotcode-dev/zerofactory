@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:97ca41d42c473ff316c0e1337bf34f4f3de8c1ee56fc86c4ae04b13595583117",
+  "pageVersion": "sha256:070925133ae7806b4a0dfe6d487515983387adc359b41df1c1d53d3f87312613",
   "claims": [
     {
       "id": "claim_be552b6d7ec04f239ee42608bf0f568d",
@@ -31,8 +31,8 @@
       "statement": "GitHubIssueClient fetches GitHub issues via the authenticated gh CLI and accepts a bare number, owner/repo#N, or a full issue URL via parse_github_issue_ref; fetch_investigation_issues lists all open issues carrying the AI-investigation label for bulk synchronization.",
       "evidence": [
         {
-          "resource": "repo://issues/github.py#L64-L215",
-          "version": "repo-lines-v1:sha256:a54140925f4a97f9bdab532d5df3161a2a2ee070842f016cde9178789a3c8cc0:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUyLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI3YTMzMmY1NDdkNTAwYjU3MzM4ODYwNjAxZTIxNDk2MTgwZjY1N2E1ZWU2NmQ4NzVjYjYxY2RhMDUxMGE3MDMwIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI1NTAzMmU5NjRkMDkzMjM1MWU1ZDE4NTI2OTI4MWIxNzFhM2EwOWIwOGIyODZlNjYxZWE0NzAzMjNjODJlYjRkIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI4Y2M0YTdkMWNjNzk2YWJhM2U0NjcyMzMyN2Y1MTdlOWY4MTE5ODJkMjUwZjA3MDI5ODZlNGI1NzY0YWQ5NTg5IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiIzYTRkMjgyYTBiYjk4ZjI1YjcyZGNlMjQyODI3MzEzYzMwNmJkZDhkM2E0ZGRjNzMwNzAyMTZmNDk3ODczNGQ2In0"
+          "resource": "repo://issues/github.py#L22-L261",
+          "version": "repo-lines-v1:sha256:48cfed0003aa82cc8a4967a0df97a057ecc8b20935a3040fad888f8313ef3b09:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQwLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiIxZTc3ZWY4MGVhZTMwYjY1YWE0ZGFmNjlmZmNlZjk1N2U3MGNiMmZlZjMxY2M2MmQzMTI1NDk3NjViYmYxZjMwIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJjZjkwMmE0YzkyNGM0YWVmYzYwZDg2OGRkN2Y0ODQxYjM3Zjg5ZmRlN2Y2ZmE3NDE2Y2YxMjNmMDc3ODExYjI3IiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIyOGM3Yjc0NWUwODZhODQ2YmJiMmU1ZTQ4MzRhZTAxMTk0NDQyNzRlZDVlMzJiNzA0MDYwZDQzNzg4NWExMmZlIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MCwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0"
         }
       ]
     },
@@ -127,6 +127,6 @@
   ],
   "verification": {
     "by": "openwiki/0.6.0",
-    "at": "2026-11-20T15:20:57.003Z"
+    "at": "2026-12-06T15:25:38.467Z"
   }
 }

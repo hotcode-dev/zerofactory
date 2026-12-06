@@ -66,10 +66,10 @@ sources:
     resource: repo://settings.py
   - id: openwiki-source-96922648a7db59a14c0a3b60
     resource: repo://templates/zf-orchestrator/SOUL.md
-generated: { by: "hermes", at: "2026-11-21T15:11:19.395Z" }
+generated: { by: "hermes", at: "2026-12-06T15:25:38.467Z" }
 verified:
   - by: openwiki/0.6.0
-    at: 2026-11-21T15:11:19.395Z
+    at: 2026-12-06T15:25:38.467Z
 ---
 
 # Dashboard & Automation
@@ -105,19 +105,19 @@ memories, and agents — wired up in
   import, `GET /boards/{slug}/gh-issues-status` plus
   `POST /boards/{slug}/setup-gh-issues` for the GitHub issues setup flow
   (files or deduplicates a P0 `zf-builder` setup task instead of writing
-  templates directly; `repo://dashboard/routes/boards.py#L956-L1092`).
+  templates directly; `repo://dashboard/routes/boards.py#L971-L1107`).
 - **tasks** — Kanban card lifecycle (create, update, move, block, comment).
   Task creation accepts an optional explicit `task_id` and `metadata`
   (`repo://dashboard/models.py#L219-L240`): an existing task id returns a
   `duplicate` response with the current status instead of inserting, and
   provided metadata is merged into the stored task metadata — this supports
   deterministic external issue imports
-  (`repo://dashboard/routes/tasks.py#L286-L330`). `PATCH /tasks/{task_id}`
+  (`repo://dashboard/routes/tasks.py#L300-L380`). `PATCH /tasks/{task_id}`
   edits fields in one call but **refuses status changes** — status is a
   lifecycle transition with side effects owned by a single code path,
   `POST /tasks/{task_id}/move` (`move_task`), which classifies
   `blocked_reason_type` and manages the `awaiting_pr` / `close_pr` packaging
-  flags (`repo://dashboard/routes/tasks.py#L844-L845`,
+  flags (`repo://dashboard/routes/tasks.py#L835-L836`,
   `repo://paths.py#L93-L112`). The Grill-with-Docs protocol adds
   `POST /tasks/{task_id}/triage` (dispatches to `zf-orchestrator` for
   triage, `grill` or `egm` mode) and
@@ -147,8 +147,8 @@ memories, and agents — wired up in
   human with `blocked_reason_type = "human-gate"`). Rejection also auto-records
   the human's feedback as a `rejected_path` board memory via
   `memory_service.record_rejection_memory`, so future runs on that board avoid
-  the rejected approach (`repo://dashboard/routes/tasks.py#L2225`,
-  `repo://dashboard/memory_service.py#L619`); the UI shows a
+  the rejected approach (`repo://dashboard/routes/tasks.py#L2193`,
+  `repo://dashboard/memory_service.py#L527`); the UI shows a
   "Spec & Audit Ready • Awaiting Approval" badge on cards whose metadata
   carries `awaiting_approval` and one-click approve/reject buttons in the
   task detail modal
@@ -156,7 +156,7 @@ memories, and agents — wired up in
   `repo://dashboard/routes/tasks.py#L2187`). Query params and metadata fields
   are type-guarded with `isinstance` checks so non-string values never break
   grill/conflict status handling
-  (`repo://dashboard/routes/tasks.py#L150-L160`).
+  (`repo://dashboard/routes/tasks.py#L164-L174`).
 - **stats** — board velocity/column metrics (`get_stats`).
 - **settings** — global + per-board settings, now including Mem0 memory keys
   (`mem0_enabled`, `mem0_embedder_provider` fastembed/openai,
@@ -191,7 +191,7 @@ background loop: `POST /dispatch/run` triggers one `run_dispatch_cycle`;
 (`check_setup_status`, answering with a 400 pointing at
 `hermes zerofactory setup` when profiles are missing), ensures the built-in
 cron jobs are registered, then starts the in-process loop
-(`start_background_dispatcher`, `repo://dispatcher/scheduler.py#L2406`);
+(`start_background_dispatcher`, `repo://dispatcher/scheduler.py#L2499`);
 `POST /dispatch/stop` stops it; `GET /dispatch/status` lists in-flight
 (running/blocked) tasks; and `GET /health/stuck-tasks`,
 `POST /health/reap-stuck`, and `POST /tasks/{task_id}/reap` expose the
@@ -205,20 +205,26 @@ when `ZEROFACTORY_SKIP_DISPATCHER` / `ZEROFACTORY_DISABLE_DISPATCHER` are
 unset, `zerofactory.db` exists, and the `auto_start_dispatcher` setting
 (default **false**) is enabled; it then runs `init_db()`,
 `ensure_builtin_cron_jobs()`, and `start_background_dispatcher()`
-(`repo://__init__.py#L252-L288`). The `on_kanban_dispatch_tick` hook skips
+(`repo://__init__.py#L257-L291`). The `on_kanban_dispatch_tick` hook skips
 with `dispatcher_disabled` when the gate fails.
 
 ### Web UI: 4 columns, 13-stage badges
 
 The React dashboard groups cards into four actor columns — **Human, Todo,
-Running, Done** (`repo://dashboard/src/constants.js#L7-L44`) — while each
+Running, Done** (`repo://dashboard/src/constants.js#L3-L40`) — while each
 card renders a stage badge from `STAGE_META`, which maps all 13 canonical
 stages (`triage`, `grill`, `interview`, `spec_draft`, `spec_audit`,
 `spec_approval`, `building`, `packaging`, `review`, `recovery`,
 `awaiting_merge`, `blocked`, `done`) to an owner, icon, and urgency
-(`repo://dashboard/src/constants.js#L55-L69`);
+(`repo://dashboard/src/constants.js#L51-L65`);
 `KanbanBoard.jsx` renders the columns and cards
-(`repo://dashboard/src/components/KanbanBoard.jsx#L33`). In the `done`
+(`repo://dashboard/src/components/KanbanBoard.jsx#L33`). All dashboard modals
+compose the shared `Modal.jsx` primitive — uniform responsive sizing, backdrop,
+and Escape-key close, rendered through the host SDK Dialog portal when
+available so overlays sit above the Hermes menubar/sidebar stacking contexts
+(`repo://dashboard/src/components/Modal.jsx`) — and task descriptions / issue
+bodies render through the zero-dependency `MarkdownView.jsx`
+(`repo://dashboard/src/components/MarkdownView.jsx`). In the `done`
 column, tasks whose timestamp is older than the `done_archive_days` window
 (default 7 days; 0 disables) are collapsed behind a "📦 Show/Hide N archived
 (>Nd)" toggle (`repo://dashboard/src/components/KanbanBoard.jsx#L42-L58`,
@@ -226,11 +232,11 @@ column, tasks whose timestamp is older than the `done_archive_days` window
 purely presentational — task rows, comments, and PR links are kept intact —
 and the window is bound to the `Archive Done Tasks (Days)` field in the
 settings modal (`repo://dashboard/src/modals/SettingsModal.jsx#L115-L128`,
-`repo://dashboard/src/App.jsx#L2079`).
+`repo://dashboard/src/App.jsx#L2086`).
 
 The setup-status data from `GET /dispatch/setup/status`
 (`repo://dashboard/routes/dispatch.py#L105-L150`, which wraps
-`profile_manager.check_setup_status`, `repo://profile_manager.py#L756-L788`)
+`profile_manager.check_setup_status`, `repo://profile_manager.py#L868-L903`)
 also drives the dashboard's readiness banners
 (`repo://dashboard/src/components/SetupBanners.jsx`): a "Zero Factory Setup
 Checklist" banner lists the missing one-shot steps (profiles not initialized,
@@ -240,7 +246,7 @@ of Sync" banner appears when `outdated_profiles` is non-empty (the installed
 SOUL.md prompts differ from the plugin templates) with a one-click "🔄 Sync
 Profiles" button; and an indigo "Zero Factory Plugin Update Available" banner
 (driven by `plugin_update_available` / `latest_plugin_version` from
-`check_plugin_update`, `repo://profile_manager.py#L634-L709`) shows the current
+`check_plugin_update`, `repo://profile_manager.py#L746-L866`) shows the current
 → latest version, the `hermes plugins update zerofactory` command, a link to
 the Hermes Marketplace, and a per-session dismiss (✕) button.
 
@@ -263,11 +269,11 @@ scanner). The families (`repo://dashboard/routes/cron.py#L77-L231`):
   when the board's `cron_enabled_zero-factory-improvement-scanner-<slug>` /
   `scan_on_idle_<slug>` (or global `scan_on_idle`, or the
   `ZEROFACTORY_SCAN_ON_IDLE` env var) setting is true
-  (`repo://dispatcher/scanner.py#L130-L187`). When the dashboard
+  (`repo://dispatcher/scanner.py#L128-L185`). When the dashboard
   triggers it, `spawn_board_scanner` launches a `zf-orchestrator` worker with
   pre-digested git context, or skips when busy/cooldown-active
   (`repo://dashboard/routes/cron.py#L261-L284`,
-  `repo://dispatcher/scanner.py#L188-L296`).
+  `repo://dispatcher/scanner.py#L250-L361`).
 - **`zero-factory-openwiki-update-<slug>`** (category `openwiki`, per-board) —
   the OpenWiki doc-sync schedule driven by the `zf_openwiki_gate.py` wake-gate
   (below).
@@ -280,7 +286,7 @@ any live scanner process on disable
 `enable_cron_scheduler` master switch
 (`repo://dashboard/routes/cron.py#L386-L405`); the CLI mirrors this via
 `hermes zerofactory cron list | sync | run <job_id>`
-(`repo://__init__.py#L731-L748`).
+(`repo://__init__.py#L749-L765`).
 
 ### Idle improvement scans (in the dispatch cycle)
 
@@ -290,16 +296,18 @@ for each board whose running count dropped below the idle threshold with a
 checks the active-scanner PID map and the per-board cooldown
 (`idle_scan_cooldown_minutes`, default 15) and, when due, calls
 `spawn_board_scanner` for the board — so scans ride the 30s loop with zero
-extra infrastructure (`repo://dispatcher/scheduler.py#L810-L835`). Tasks the
+extra infrastructure (`repo://dispatcher/scheduler.py#L807-L855`). Tasks the
 scanner files queue directly into `todo` assigned to `zf-builder`
 (`hermes zerofactory create … --status todo --assignee zf-builder`), so the
 dispatcher claims them on a subsequent cycle rather than parking them in
-`triage` for a human to vet (`repo://dispatcher/scanner.py#L225-L227`,
-`repo://templates/zf-orchestrator/SOUL.md#L20`). `reap_active_scanners` and
-`reset_idle_scanner_state` keep the scanner table and in-memory cooldown map
-honest across restarts
-(`repo://dispatcher/scanner.py#L86-L118`,
-`repo://dispatcher/scanner.py#L299-L310`).
+`triage` for a human to vet (`repo://dispatcher/scanner.py#L290-L292`,
+`repo://templates/zf-orchestrator/SOUL.md#L20`). The scanner prompt also
+carries a deduplication context — active board tasks and open PRs collected
+by `_build_scanner_dedup_context` — and an explicit rule never to file a task
+that duplicates or overlaps an open PR or non-done task
+(`repo://dispatcher/scanner.py#L186-L248`). `reap_active_scanners` keeps the
+scanner PID table honest across restarts by reaping dead PID files
+(`repo://dispatcher/scanner.py#L89-L120`).
 
 ## No-Agent Mode scripts (0-token automation)
 
@@ -322,7 +330,7 @@ to skip the LLM run entirely:
   for completed tasks in the last 24h, and pre-formats cycle-time, column
   distribution, throughput, and bottleneck tables for injection into the LLM
   prompt (`repo://scripts/zf_daily_stats.py#L20-L24`,
-  `repo://paths.py#L304`).
+  `repo://paths.py#L318`).
 
 This design is what lets Zero Factory run 24/7 while spending near-zero tokens
 on the background checks that fire every fifteen minutes.
@@ -346,7 +354,7 @@ Factory artifacts and file a **P0 setup task** for `zf-builder`:
   mode always regenerates `config.yml` repo-aware and rewrites
   `bug_report.yml` / `feature_request.yml` only when missing or when they
   lack the expected `zerofactory` label, so repository-customized templates
-  are preserved (`repo://dashboard/gh_issues_service.py#L100-L118`).
+  are preserved (`repo://dashboard/gh_issues_service.py#L33-L118`).
 
 All three route through the shared `setup_common.py` helpers
 (`check_board_setup_status` at `repo://dashboard/setup_common.py#L96`,
@@ -362,7 +370,7 @@ finished-but-unmerged setup task must not dedup or it permanently wedges
 regenerate/retry flows; `check_board_setup_status` therefore reports a
 `pending_task_id` (any non-done, for the UI "Setup in Progress" badge)
 alongside a `dedup_task_id` (active only, for `create_setup_task`)
-(`repo://dashboard/setup_common.py#L52-L95`).
+(`repo://dashboard/setup_common.py#L146-L212`).
 
 > **Native-cron, not GitHub Actions.** These setup services file a `zf-builder`
 > task that runs natively through the Zero Factory dispatcher + built-in cron.

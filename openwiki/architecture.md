@@ -5,7 +5,7 @@ description: High-level map of the Zero Factory Hermes plugin — subsystem cont
 tags: [architecture, system-design, kanban, dispatcher, state-machine, persistence, hermes-plugin]
 verified:
   - by: openwiki/0.6.0
-    at: 2026-11-22T16:47:58.699Z
+    at: 2026-12-06T15:25:38.467Z
 sources:
   - id: openwiki-source-4942bcbe129130ccad2b7e2a
     resource: repo://__init__.py
@@ -21,6 +21,8 @@ sources:
     resource: repo://dashboard/routes/cron.py
   - id: openwiki-source-c705147b9966f3d6f300034a
     resource: repo://dashboard/routes/tasks.py
+  - id: openwiki-source-78d773f851580c376cac002d
+    resource: repo://dispatcher/config.py
   - id: openwiki-source-e9d50a52581348b013457083
     resource: repo://dispatcher/context_builder.py
   - id: openwiki-source-e7a6784a6e1f7f421dd572ed
@@ -37,6 +39,8 @@ sources:
     resource: repo://issues/importer.py
   - id: openwiki-source-73f3b62839035304ececba97
     resource: repo://migrations/0001_initial_schema.sql
+  - id: openwiki-source-8e0fdf7a8e14a569f33ebb72
+    resource: repo://migrations/0002_board_quality_mode.sql
   - id: openwiki-source-2feae2067f9a49cc4d8f2150
     resource: repo://migrations/runner.py
   - id: openwiki-source-0d153fd68e7210eb5d3be49d
@@ -45,7 +49,7 @@ sources:
     resource: repo://plugin.yaml
   - id: openwiki-source-57b14ecc6ef51ae6212b15f0
     resource: repo://settings.py
-generated: { by: "hermes", at: "2026-11-23T15:15:28.452Z" }
+generated: { by: "hermes", at: "2026-12-06T15:25:38.467Z" }
 ---
 
 # Zero Factory Architecture
@@ -102,20 +106,20 @@ links the source issue (`Fixes #42`). See
 ## The 13-stage state machine
 
 The Kanban UI shows four actor columns — Human, Todo, Running, Done
-(`repo://dashboard/src/constants.js#L7-L12`) — but each card carries a
+(`repo://dashboard/src/constants.js#L3-L40`) — but each card carries a
 finer-grained **13-stage** classification (`triage`, `interview`,
 `spec_approval`, `awaiting_merge`, `blocked`, `grill`, `spec_draft`,
 `spec_audit`, `building`, `review`, `recovery`, `packaging`, `done`; the
 five Human-column stages are `HUMAN_STAGES`) that maps to the five storage
 statuses (`triage`, `todo`, `running`, `blocked`, `done`)
-(`repo://paths.py#L117-L134`).
+(`repo://paths.py#L131-L148`).
 
 `resolve_status_assignee` deterministically derives the canonical assignee
 for a target status (e.g. `blocked` goes to `zf-builder` only when
 `blocked_reason_type = "changes-requested"`, otherwise `human`; `todo` is
 restricted to `zf-builder` / `zf-reviewer` / `zf-goldfish`), and
 `derive_task_stage` computes the stage from status + assignee +
-`pr_url` + metadata (`repo://paths.py#L137-L278`).
+`pr_url` + metadata (`repo://paths.py#L151-L291`).
 
 Every status change funnels through **one** primitive: `transition_task`
 (`repo://dispatcher/state_machine.py#L30-L286`). It (1) validates the
@@ -123,8 +127,11 @@ transition against the `VALID_TRANSITIONS` graph — notably `done` only
 transitions back to `triage` (rework), and non-human agents are rejected
 from any edge outside the graph (`InvalidStateTransitionError`) — and
 (2) runs a two-phase commit: **Phase 1** tears down OS resources *outside*
-the DB transaction (terminate the old worker when exiting `running` or
-switching workers; clear process artifacts otherwise), and **Phase 2**
+the DB transaction (terminate the old worker when a human/system actor exits
+`running` or when switching workers within `running`, and clear process
+artifacts otherwise — an agent actor (`zf-*`) exiting `running` deliberately
+leaves the worker process alive so it can finish its own packaging handoff),
+and **Phase 2**
 atomically updates status, assignee, `worker_pid`, `started_at`,
 `blocked_reason`, and metadata (clearing failure counters, `awaiting_pr`,
 `triage_phase`, etc. as the target state requires), then logs a
@@ -148,11 +155,15 @@ workers.
 
 Worker spawning is deliberately isolated: `spawn_agent_worker` launches
 `hermes -p <assignee> ... --cli chat -q <prompt>` as a detached
-subprocess with the worker's `HERMES_HOME` pinned to the profile's home
-directory (`--yolo --accept-hooks` are appended only when the
-`allow_unattended_approvals` setting is enabled), then correlates the new
-`session_id` against the profile's `state.db`
-(`repo://dispatcher/worker_spawner.py#L787-L856`). The prompt is pre-digested in Python before the agent wakes —
+subprocess with the child env's `HERMES_HOME` pinned to the active Hermes
+home (`--yolo --accept-hooks` are appended only when the
+`allow_unattended_approvals` setting is enabled, and `quality_mode = "thorough"`
+boards additionally get per-role `--reasoning` / `--max-turns` floor overrides
+resolved by `resolve_thorough_worker_overrides`,
+`repo://dispatcher/config.py#L239`), then correlates the new `session_id`
+against the profile's `state.db` through the shared
+`resolve_profile_state_db` helper
+(`repo://dispatcher/worker_spawner.py#L793-L901`). The prompt is pre-digested in Python before the agent wakes —
 `digest_reviewer_git_context` pre-computes the git log, diffstat, and a bounded
 diff (default 400 lines / 24000 chars via `max_diff_lines` / `max_diff_chars`)
 so the reviewer does not burn turns on exploratory `git` calls; its
@@ -174,7 +185,7 @@ not `zf-orchestrator`, the reaper routes it to `todo` with
 `zf-orchestrator` (gated on `orchestrator_recovery_count < 1`); a second
 exhaustion — or any exhaustion of the orchestrator itself — parks the task in
 `blocked` with `blocked_reason_type = "stuck"` and `permanently_blocked` for
-a human (`repo://dispatcher/reaper.py#L359-L560`). A clean `zf-reviewer`
+a human (`repo://dispatcher/reaper.py#L395-L660`). A clean `zf-reviewer`
 exit that recorded no verdict (no `block --reason approved|changes-requested|
 human-gate`) is not retried: the reaper parks the task in `blocked` with
 `blocked_reason_type = "human-gate"` and the reason *"Reviewer exited without
@@ -185,23 +196,29 @@ via `hermes zerofactory recover <task_id> [--guidance ...]` (back to
 `zf-builder`), `report-bug` (internal defect → GitHub issue + `blocked`), or
 `block` (human gate) — all surfaced through the dashboard's `recover` /
 `report-bug` endpoints
-(`repo://dashboard/routes/tasks.py#L1678`, `repo://dashboard/routes/tasks.py#L1791`).
+(`repo://dashboard/routes/tasks.py#L1659`, `repo://dashboard/routes/tasks.py#L1773`). Exits that happen *after* a handoff are preserved: when a worker
+process exits after the task has already moved on (`todo`/`done`/`blocked`/`triage`, or `running` with `awaiting_pr` set — the packaging phase), the reaper only clears the process artifacts (`worker_pid`, `session_id`, `started_at`) instead of re-routing, so an exit-130 handoff never clobbers packaging state (`repo://dispatcher/reaper.py#L339-L364`).
 
 ## Durable persistence (the substrate)
 
 All durable state is an embedded SQLite database in **WAL mode** (set during
 `init_db`) with `foreign_keys=ON` enabled on every connection
-(`repo://dashboard/db.py#L122-L141`, WAL at `repo://dashboard/db.py#L221`):
+(`repo://dashboard/db.py#L119-L138`, WAL at `repo://dashboard/db.py#L217`):
 the main `get_db_conn` connection uses a 15s `busy_timeout` and a 30s
 connect timeout. The schema is created by numbered migrations tracked in
-`schema_migrations` (`repo://migrations/runner.py`); a single migration,
-`0001_initial_schema.sql`, currently defines the whole schema.
+`schema_migrations` (`repo://migrations/runner.py`); `0001_initial_schema.sql` defines the base
+schema and `0002_board_quality_mode.sql` adds the per-board `quality_mode`
+column. `init_db` short-circuits on repeat calls for the same DB path and
+skips migrations entirely when none are pending
+(`repo://dashboard/db.py#L199-L215`).
 
 The core schema defines:
 
 - **`boards`** — one row per project board (the explicit user-defined slug)
-  with an `automerge` flag (`repo://migrations/0001_initial_schema.sql#L4-L13`)
-  and per-board settings. Boards no longer carry a single repository `git_url`:
+  with an `automerge` flag (`repo://migrations/0001_initial_schema.sql#L4-L13`),
+  a per-board `quality_mode` (`'default' | 'thorough'`,
+  `repo://migrations/0002_board_quality_mode.sql`) that raises the worker
+  reasoning/turn floors and the PR review round cap, and per-board settings. Boards no longer carry a single repository `git_url`:
   repositories are first-class peers linked one-to-many via
   `board_repositories` (`repo://migrations/0001_initial_schema.sql#L15-L26`).
 - **`board_repositories`** — the multi-repository linkage: `board_slug`,
@@ -249,8 +266,8 @@ The task status is strictly **`triage`, `todo`, `running`, `blocked`,
 `done`** — the legacy `ready` column was retired (its migration, which folded
 stranded `ready` rows into `todo`, was itself removed as dead code
 (`repo://migrations/0001_initial_schema.sql#L28-L51`,
-`repo://dashboard/models.py#L23`)). Status changes have exactly one code path:
-`move_task` on the dashboard (`repo://dashboard/routes/tasks.py#L845`),
+`repo://dashboard/models.py#L47`)). Status changes have exactly one code path:
+`move_task` on the dashboard (`repo://dashboard/routes/tasks.py#L835`),
 reached by `POST /tasks/{id}/move` and `hermes zerofactory move`; `PATCH
 /tasks/{id}` refuses a status change with a 400 pointing the caller back to the
 move endpoint. `move_task` (and every other transition) applies through the
@@ -261,9 +278,9 @@ reports completion the task deliberately stays `running` and is marked
 `metadata["awaiting_pr"] = true` — the *packaging phase* — during which the
 dispatcher runs the deterministic pipeline (precommit → anti-slop gate →
 commit → push → PR → route to reviewer) via `_package_and_open_pr`
-(`repo://dispatcher/scheduler.py#L1784`). After the precommit check, a
+(`repo://dispatcher/scheduler.py#L1808`). After the precommit check, a
 zero-token deterministic **anti-slop gate** (`run_deterministic_slop_gate` in
-`repo://dispatcher/slop_gate.py#L733`, wired in at
+`repo://dispatcher/slop_gate.py#L732`, wired in at
 `repo://dispatcher/scheduler.py#L1962-L1993`) blocks leftover debuggers,
 placeholder `TODO`/`FIXME`/`XXX`/`HACK` comments, and skipped tests; it also
 raises an error on assertion-free newly added test functions, on production
@@ -280,11 +297,11 @@ invoked with the resolved board target branch plus the task's spec/description
 text so spec boundaries are enforced even on paths excluded from the diff. A
 failure routes back through `_handle_precommit_failure`, and the gate's
 `build_diff_hygiene_scorecard`
-(`repo://dispatcher/slop_gate.py#L775`) is pre-digested into the `zf-reviewer`
+(`repo://dispatcher/slop_gate.py#L774`) is pre-digested into the `zf-reviewer`
 prompt. Only a terminal event (a human closing the task, a merged PR, an
 auto-merge, or a PR archive via `close_pr`) clears the flag and finalizes the
 task through `_finalize_terminal_done`, which never commits, pushes, or
-re-opens review (`repo://dispatcher/scheduler.py#L2390`). Blocked tasks carry a
+re-opens review (`repo://dispatcher/scheduler.py#L2420`). Blocked tasks carry a
 canonical `metadata["blocked_reason_type"]` classified by
 `normalize_blocked_reason_type` into `changes-requested`, `approved`,
 `human-gate`, or `stuck` (stamped by the dispatcher when a retry budget is
@@ -295,9 +312,9 @@ carries its own retry budget: repeated git/PR failures during
 `_package_and_open_pr` increment `metadata["packaging_retries"]` and store
 `metadata["last_packaging_error"]`; after 3 attempts the task is parked in
 `blocked` with `blocked_reason_type = "stuck"` and assignee `human`
-(`repo://dispatcher/scheduler.py#L1721`), and the `recover` endpoint
+(`repo://dispatcher/scheduler.py#L1766`), and the `recover` endpoint
 resets both fields alongside the other failure counters
-(`repo://dashboard/routes/tasks.py#L1678`).
+(`repo://dashboard/routes/tasks.py#L1659`).
 
 ## Sequential EGM triage pipeline
 
@@ -316,21 +333,21 @@ to `todo` assigned to `zf-goldfish` with `triage_phase = "goldfish_auditing"`,
 and when the `zf-goldfish` audit worker exits it parks the task back in
 `triage` assigned to `human` with `triage_phase = "human_approval"` and
 `awaiting_approval = true`
-(`repo://dispatcher/reaper.py#L215-L260`). Each phase runs in a brand-new
+(`repo://dispatcher/reaper.py#L232-L283`). Each phase runs in a brand-new
 zero-context session (the goldfish audit prompt carries no drafting
 conversation).
 
 The release gate is human-only. `POST /tasks/{id}/approve` (or `hermes
 zerofactory approve <task_id> [--split]`) promotes a single-repo task to
 `todo` or splits a multi-repo one into linked `todo` children
-(`repo://dashboard/routes/tasks.py#L2118-L2119`); `POST /tasks/{id}/reject`
+(`repo://dashboard/routes/tasks.py#L2091-L2092`); `POST /tasks/{id}/reject`
 (or `hermes zerofactory reject <task_id> --feedback "..."`) bumps
 `revision_count` and routes the spec back to `zf-orchestrator` in
 `elephant_drafting` — at most 2 revision rounds, after which the task is
 blocked for a human with `blocked_reason_type = "human-gate"`
-(`repo://dashboard/routes/tasks.py#L2192-L2193`); rejecting also auto-records the
+(`repo://dashboard/routes/tasks.py#L2179-L2204`); rejecting also auto-records the
 human's feedback as a `rejected_path` board memory so future runs avoid the
-same mistake (`repo://dashboard/routes/tasks.py#L2226-L2227`). The full protocol is
+same mistake (`repo://dashboard/routes/tasks.py#L2193`). The full protocol is
 documented in `repo://docs/designs/sequential_egm_triage.md`.
 
 ## Session-per-handoff model
