@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import time
 from pathlib import Path
@@ -17,6 +19,7 @@ from .config import (
     _active_scanners,
     _last_idle_scan_times,
     _log,
+    get_db_path,
 )
 from .git_ops import sync_repo_main
 from .process_manager import (
@@ -180,6 +183,70 @@ def get_scanner_cron_config(board_slug: str, cursor: Any = None) -> dict[str, An
     }
 
 
+def _build_scanner_dedup_context(board_slug: str, workdir: str) -> str:
+    """Collect active board tasks and open PRs so the idle scanner skips duplicates."""
+    lines: list[str] = []
+
+    try:
+        db_p = get_db_path()
+        if db_p.exists():
+            with sqlite3.connect(str(db_p), timeout=2.0) as conn:
+                rows = conn.execute(
+                    "SELECT status, title FROM tasks "
+                    "WHERE board_slug = ? AND status NOT IN ('done', 'cancelled') "
+                    "ORDER BY updated_at DESC LIMIT 40",
+                    (board_slug,),
+                ).fetchall()
+            if rows:
+                lines.append("Active/open board tasks:")
+                lines.extend(f"- [{status}] {title}" for status, title in rows)
+    except Exception as e:
+        _log.debug("Scanner dedup task lookup failed for '%s': %s", board_slug, e)
+
+    if not os.environ.get("ZEROFACTORY_SKIP_GIT") and shutil.which("gh"):
+        try:
+            res = subprocess.run(
+                [
+                    "gh",
+                    "pr",
+                    "list",
+                    "--state",
+                    "open",
+                    "--limit",
+                    "30",
+                    "--json",
+                    "number,title,files",
+                ],
+                cwd=workdir,
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                prs = json.loads(res.stdout)
+                if prs:
+                    lines.append("Open GitHub PRs:")
+                    for pr in prs:
+                        paths = [
+                            f.get("path", "")
+                            for f in (pr.get("files") or [])[:5]
+                            if isinstance(f, dict) and f.get("path")
+                        ]
+                        suffix = f" (files: {', '.join(paths)})" if paths else ""
+                        lines.append(
+                            f"- #{pr.get('number')}: {pr.get('title')}{suffix}"
+                        )
+        except Exception as e:
+            _log.debug("Scanner dedup PR lookup failed for '%s': %s", board_slug, e)
+
+    if not lines:
+        return ""
+    return (
+        "\n\nAlready tracked (DO NOT file duplicate or overlapping tasks for these):\n"
+        + "\n".join(lines)
+    )
+
+
 def spawn_board_scanner(board_slug: str, repo_path: Path | None = None) -> int | None:
     """Spawn an improvement scanner agent worker process for a specific board."""
     if os.environ.get("ZEROFACTORY_SKIP_WORKER_SPAWN") or os.environ.get(
@@ -211,6 +278,9 @@ def spawn_board_scanner(board_slug: str, repo_path: Path | None = None) -> int |
         or (str(local_hermes) if local_hermes.exists() else "hermes")
     )
 
+    workdir = str(repo_path) if repo_path and repo_path.exists() else os.getcwd()
+    dedup_ctx = _build_scanner_dedup_context(board_slug, workdir)
+
     prompt = (
         f"Scan repository for board '{board_slug}' for high-signal improvements and "
         "technical debt following the Ponytail 7-Rung Ladder of Laziness. "
@@ -219,7 +289,9 @@ def spawn_board_scanner(board_slug: str, repo_path: Path | None = None) -> int |
         "speculative rewrites). (2) Cite exact file/line references and the Ponytail rung. "
         "(3) Queue newly filed tasks in `todo` assigned to `zf-builder` "
         "(`--status todo --assignee zf-builder`) so the dispatcher can pick them up "
-        "(respecting the board's `idle_scan_max_todo` cap)."
+        "(respecting the board's `idle_scan_max_todo` cap). "
+        "(4) Never file a task that duplicates or overlaps an open PR or non-done task listed below."
+        f"{dedup_ctx}"
     )
     cmd = [hermes_bin, "-p", "zf-orchestrator"]
     if is_unattended_approvals_enabled():
@@ -243,8 +315,6 @@ def spawn_board_scanner(board_slug: str, repo_path: Path | None = None) -> int |
             "ZEROFACTORY_DISABLE_DISPATCHER": "1",
         }
     )
-
-    workdir = str(repo_path) if repo_path and repo_path.exists() else os.getcwd()
 
     if repo_path and repo_path.is_dir():
         try:
