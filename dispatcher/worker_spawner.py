@@ -24,8 +24,7 @@ from .config import (
     normalize_quality_mode,
     resolve_max_review_rounds,
     resolve_profile_state_db,
-    resolve_worker_max_turns,
-    resolve_worker_reasoning_override,
+    resolve_thorough_worker_overrides,
 )
 from .process_manager import build_shell_wrapper, cleanup_process_artifacts
 
@@ -243,29 +242,17 @@ def spawn_agent_worker(
 
     if resolved_quality_mode is None:
         resolved_quality_mode = "default"
-    if quality_mode is None and resolved_quality_mode == "thorough":
-        try:
-            try:
-                from ..profile_manager import read_profile_config
-            except (ImportError, ValueError):
-                from profile_manager import read_profile_config  # type: ignore
-
-            _prof_cfg = read_profile_config(assignee)
-        except Exception:
-            _prof_cfg = {}
-        if resolved_reasoning_override is None:
-            resolved_reasoning_override = resolve_worker_reasoning_override(
-                resolved_quality_mode, _prof_cfg
+    # Design doc (board_quality_mode_and_config_sync.md): only self-resolve
+    # overrides when the caller did NOT pass an explicit quality_mode.
+    if quality_mode is None:
+        resolved_reasoning_override, resolved_max_turns_override = (
+            resolve_thorough_worker_overrides(
+                resolved_quality_mode,
+                assignee,
+                resolved_reasoning_override,
+                resolved_max_turns_override,
             )
-        if resolved_max_turns_override is None:
-            _prof_agent = (
-                _prof_cfg.get("agent")
-                if isinstance(_prof_cfg.get("agent"), dict)
-                else {}
-            )
-            resolved_max_turns_override = resolve_worker_max_turns(
-                resolved_quality_mode, assignee, _prof_agent.get("max_turns")
-            )
+        )
 
     task_meta: dict = {}
     try:
