@@ -11,7 +11,6 @@
 
 ## See It in Action
 
-* **Kanban + Review Loop Demo:** [zerofactory_demo.mp4](docs/zerofactory_demo.mp4) *(download or host via GitHub release/issue asset URL for inline playback)*
 * **4-Column Actor Workflow:** Everything requiring a human decision (`awaiting_merge`, `spec_approval`, `interview`, `blocked`, `triage`) lands in **Human** (0 LLM tokens). Queued AI work runs through **Todo** ➔ **Running** (`zf-orchestrator` ➔ `zf-goldfish` ➔ `zf-builder` ➔ `.zerofactory/precommit.sh` + anti-slop gate ➔ `zf-reviewer`) ➔ **Done**.
 
 ```text
