@@ -86,7 +86,16 @@ def test_spawn_agent_worker_cmd_and_session_isolation():
                 dispatcher, "resolve_profile_state_db", return_value=Path(tmp_db.name)
             ),
             patch("subprocess.Popen") as mock_popen,
-            patch.dict(os.environ, {}, clear=False),
+            # Hermetic: is_unattended_approvals_enabled() reads the live DB via
+            # ZEROFACTORY_DB/get_db_path(), NOT the mocked resolve_profile_state_db.
+            # Point it at a nonexistent path so the default (no --yolo) is asserted
+            # regardless of host settings. Same pattern as
+            # tests/unit/test_listing_compliance.py::test_minimal_child_env_and_default_no_yolo.
+            patch.dict(
+                os.environ,
+                {"ZEROFACTORY_DB": str(Path(tmp_ws) / "nonexistent.db")},
+                clear=False,
+            ),
         ):
             os.environ.pop("ZEROFACTORY_SKIP_WORKER_SPAWN", None)
             mock_proc = MagicMock()
