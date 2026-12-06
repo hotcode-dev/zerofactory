@@ -20,13 +20,6 @@ PR_URL = "https://github.com/foo/bar/pull/100"
 MARKER = f"<!-- zf-task:{TASK_ID} -->"
 
 
-class _NoneCursor:
-    """Cursor stand-in whose queries fail (no such table)."""
-
-    def execute(self, sql, params=None):
-        raise sqlite3.OperationalError("no such table")
-
-
 class _BoardGitUrlCursor:
     """Cursor stand-in answering the boards.git_url lookup only."""
 
