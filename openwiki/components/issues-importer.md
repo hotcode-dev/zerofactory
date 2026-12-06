@@ -22,10 +22,10 @@ sources:
     resource: repo://issues/importer.py
   - id: openwiki-source-6b26d87a1c92fff15057316c
     resource: repo://tests/unit/issues/test_issues.py
-generated: { by: "hermes", at: "2026-11-19T06:27:25.202Z" }
+generated: { by: "hermes", at: "2026-12-06T15:25:38.467Z" }
 verified:
   - by: openwiki/0.6.0
-    at: 2026-11-20T15:20:57.003Z
+    at: 2026-12-06T15:25:38.467Z
 ---
 
 # External Issue Import (GitHub)
@@ -77,9 +77,9 @@ at import time.
 
 ## The GitHub client
 
-`GitHubIssueClient` (`repo://issues/github.py#L64-L277`) implements
-`BaseIssueClient` (`repo://issues/base.py#L237-L248`: `fetch_issue`,
-`test_connection`):
+`GitHubIssueClient` (`repo://issues/github.py#L63-L261`) implements
+`BaseIssueClient` (`repo://issues/base.py#L237-L243`:
+`fetch_issue`):
 
 - **`parse_github_issue_ref`** (`repo://issues/github.py#L23`) accepts a bare
   number, `#42`, a full issue URL, or `owner/repo#42`.
@@ -123,13 +123,13 @@ The dashboard wires the same import machinery into the operator UI
 - **Synchronization** — `GET/POST /boards/{slug}/sync-gh-issues` (per-repo
   variant included) scans the board's repository for open issues flagged with
   the AI-investigation label and imports each via the same deterministic path
-  (`repo://dashboard/routes/boards.py#L992-L1091`).
+  (`repo://dashboard/routes/boards.py#L1007-L1106`).
 - **Single import** — `POST /boards/{slug}/import-gh-issue` imports one issue by
   number/URL, resolving the board's `git_url` from `board_repositories`
-  (`repo://dashboard/routes/boards.py#L1092-L1152`).
+  (`repo://dashboard/routes/boards.py#L1107-L1165`).
 - **Task-based setup** — `GET /boards/{slug}/gh-issues-status` reports whether
   the repo has the standard `.github/ISSUE_TEMPLATE` configuration
-  (`repo://dashboard/routes/boards.py#L956-L972`,
+  (`repo://dashboard/routes/boards.py#L971-L987`,
   `repo://dashboard/gh_issues_service.py#L86-L103`); `POST
   /boards/{slug}/setup-gh-issues` no longer writes templates in place — it
   routes through the shared setup-task helper
@@ -140,20 +140,20 @@ The dashboard wires the same import machinery into the operator UI
   `feature_request.yml` are rewritten only when missing or lacking the expected
   `zerofactory` label, so repository-customized templates are preserved; labels
   are provisioned via the `gh` CLI when authenticated
-  (`repo://dashboard/routes/boards.py#L973-L991`). The CLI `setup-gh-issues`
+  (`repo://dashboard/routes/boards.py#L988-L1006`). The CLI `setup-gh-issues`
   reports the created/already-active task id instead of inline template
   output.
 
 ## CLI surface
 
 `hermes zerofactory import-gh-issue <issue>` is registered in the plugin shell
-(`repo://__init__.py#L412-L473`): `<issue>` may be a number, `#42`, a full
+(`repo://__init__.py#L424-L488`): `<issue>` may be a number, `#42`, a full
 GitHub URL, or `owner/repo#42` (or omitted when using `--sync`); flags include
 `--repo` (inferred from board `git_url` or git remote when omitted), `--board`,
 `--status` (default `triage`), `--priority`, `--assignee` (default `human`),
 `--label` (default `zerofactory`), `--force`, `--sync` (bulk-import all labeled
 open issues), `--type` (`bug`/`feature` override), and `--actor`. The handler
-(`repo://__init__.py#L1031-L1154`) fetches via `GitHubIssueClient` and prints
+(`repo://__init__.py#L1105-L1228`) fetches via `GitHubIssueClient` and prints
 the imported task id, board, status, priority, and URL.
 
 ## Downstream: PR linkage
@@ -161,11 +161,11 @@ the imported task id, board, status, priority, and URL.
 Tasks carrying `external_issue` metadata close the loop on the source tracker:
 when the dispatcher opens the PR, the body appends `Fixes #<n>` (GitHub) so
 merging the PR closes the original issue
-(`repo://dispatcher/scheduler.py#L2157-L2175`), and for GitHub issues the
+(`repo://dispatcher/scheduler.py#L2247-L2261`), and for GitHub issues the
 dispatcher posts a single idempotent "PR opened" status reply on the source
 issue via `post_issue_pr_comment` (gated on `has_ai_request`, marker-deduped
 with `<!-- zf-task:<task_id> -->`)
-(`repo://dispatcher/scheduler.py#L961-L1049`).
+(`repo://dispatcher/scheduler.py#L985-L1073`).
 
 ## Tests
 

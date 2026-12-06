@@ -24,10 +24,10 @@ sources:
     resource: repo://README.md
   - id: openwiki-source-f0a6e7dc03522b2682f88655
     resource: repo://tests/conftest.py
-generated: { by: "hermes", at: "2026-11-23T15:15:28.452Z" }
+generated: { by: "hermes", at: "2026-12-06T15:25:38.467Z" }
 verified:
   - by: openwiki/0.6.0
-    at: 2026-11-22T15:24:22.005Z
+    at: 2026-12-06T15:25:38.467Z
 ---
 
 # Quickstart
@@ -49,7 +49,8 @@ Zero Factory is a self-contained **Hermes Agent plugin** that runs a 24/7
 multi-agent software factory. Four specialist profiles — `zf-orchestrator`
 (decomposes goals, audits specs, and scans for tech debt), `zf-goldfish`
 (adversarial spec gatekeeper), `zf-builder` (writes code + tests), and
-`zf-reviewer` (thematic PR review, up to 2 rounds) — operate on a durable
+`zf-reviewer` (thematic PR review, up to 2 rounds — 3 on `thorough`
+boards) — operate on a durable
 Kanban board, each in an isolated Git worktree. No external Node.js daemon or
 profile-manager is required.
 
@@ -75,10 +76,11 @@ standard artifacts (the deterministic precommit gate and the `openwiki/`
 agent docs):
 
 ```bash
-# Add a board (a custom --slug, cross-service --architecture notes, and
-# --target-branch for a non-main base are optional; sibling repositories are
-# linked side-by-side via the dashboard / POST /boards/{slug}/repositories)
-hermes zerofactory board create <git_url> [--slug <slug>] [--target-branch <branch>] [--architecture <arch>]
+# Add a board (a custom --slug, cross-service --architecture notes, --target-branch
+# for a non-main base, and --quality-mode default|thorough are optional; sibling
+# repositories are linked side-by-side via the dashboard /
+# POST /boards/{slug}/repositories)
+hermes zerofactory board create <git_url> [--slug <slug>] [--target-branch <branch>] [--architecture <arch>] [--quality-mode default|thorough]
 
 # File a P0 task that generates .zerofactory/precommit.sh for the board
 hermes zerofactory setup-repo --board <slug> [--repo <alias>]
@@ -117,12 +119,12 @@ blocks leftover debugger statements (`breakpoint()`, `pdb.set_trace()`,
 comments, skipped tests, assertion-free newly added test functions, production
 diffs that add more than 20 net lines with zero test lines, and modifications of
 files named in the task spec's "Do Not Touch" / "Non-Goals" section
-(`repo://dispatcher/slop_gate.py#L733-L773`); enforces a net-line budget that
+(`repo://dispatcher/slop_gate.py#L732-L773`); enforces a net-line budget that
 defaults to 800 lines (`DEFAULT_MAX_DIFF_LINES`, overridable via
 `ZEROFACTORY_MAX_DIFF_LINES`, ≤ 0 disables); and flags large diffs, net
 test-line deletions, dependency-manifest changes, new lint/type suppressors, and
 mock-heavy test additions as warnings. Its compact diff-hygiene scorecard
-(`repo://dispatcher/slop_gate.py#L775`) is pre-digested into the `zf-reviewer`
+(`repo://dispatcher/slop_gate.py#L774`) is pre-digested into the `zf-reviewer`
 prompt so review starts from a quantitative diff summary. Violations re-spawn
 `zf-builder` within the same 3-retry budget before any commit or PR is
 authored.
@@ -166,7 +168,7 @@ hermes zerofactory report-bug --task <task_id> --title "..." [--body "..."] [--c
 
 # Boards
 hermes zerofactory board list
-hermes zerofactory board update <slug> [--description "..."] [--target-branch <branch>] [--architecture <arch>]
+hermes zerofactory board update <slug> [--description "..."] [--target-branch <branch>] [--architecture <arch>] [--quality-mode default|thorough]
 hermes zerofactory board delete <slug>
 hermes zerofactory setup-gh-issues --board <slug>   # file a P0 zf-builder task that ships the issue templates + labels
 
@@ -201,8 +203,8 @@ reassign ownership while transitioning columns
 ([External Issue Import](/openwiki/components/issues-importer.md)). `reject`
 records the revision request as a task comment and, as a side effect,
 auto-records the human feedback as a `rejected_path` board memory
-(`repo://dashboard/routes/tasks.py#L2225`,
-`repo://dashboard/memory_service.py#L619`) so future triage runs on the board
+(`repo://dashboard/routes/tasks.py#L2193`,
+`repo://dashboard/memory_service.py#L527`) so future triage runs on the board
 avoid repeating the rejected approach.
 
 OpenWiki architecture docs stay in sync automatically: the per-board

@@ -32,10 +32,10 @@ sources:
     resource: repo://tests/conftest.py
   - id: openwiki-source-b4194cdb1aee8e18787b21d6
     resource: repo://tests/unit/dashboard/test_dashboard_css.py
-generated: { by: "hermes", at: "2026-11-23T15:15:28.452Z" }
+generated: { by: "hermes", at: "2026-12-06T15:25:38.467Z" }
 verified:
   - by: openwiki/0.6.0
-    at: 2026-11-22T15:24:22.005Z
+    at: 2026-12-06T15:25:38.467Z
 ---
 
 # Conventions
@@ -68,7 +68,7 @@ Modules that may be loaded directly (the No-Agent Mode pre-run scripts, e.g.
 root onto `sys.path` **before** importing internal modules, e.g.
 `repo://scripts/zf_daily_stats.py#L20-L24`; the No-Agent scripts then resolve
 the kanban DB through the shared `paths.get_zerofactory_db_path` helper rather
-than re-deriving the path (`repo://paths.py#L304-L322`). Ruff ignores
+than re-deriving the path (`repo://paths.py#L318-L335`). Ruff ignores
 `E402` specifically so this required ordering is legal
 (`repo://ruff.toml#L14-L14`). The test suite does the same in
 `repo://tests/conftest.py#L13-L16`, and **pins** the repository's own `tests`
@@ -85,7 +85,7 @@ Loggers are namespaced under `zerofactory.*` per subsystem
 (`zerofactory.kanban.dispatcher`, `zerofactory.migrations`,
 `zerofactory.issues.importer`, ...), created with
 `logging.getLogger("zerofactory.<subsystem>")`
-(`repo://dispatcher/config.py#L70-L70`, `repo://migrations/runner.py#L23-L23`).
+(`repo://dispatcher/config.py#L74-L74`, `repo://migrations/runner.py#L23-L23`).
 Use the matching namespace for new modules rather than the root logger.
 
 ## Error handling
@@ -121,8 +121,8 @@ the **hermetic environment defaults** that make every test safe to run without a
 real factory: it sets `ZEROFACTORY_SKIP_GIT`, `ZEROFACTORY_SKIP_CRON_SYNC`,
 `ZEROFACTORY_DISABLE_DISPATCHER`, and `ZEROFACTORY_SKIP_WORKER_SPAWN`
 (`repo://tests/conftest.py#L25-L29`) and provides the `isolated_env`,
-`test_db_path` / `initialized_db`, `git_repo`, `api_client`, and `default_board`
-fixtures (`repo://tests/conftest.py#L32-L113`).
+`test_db_path` / `initialized_db`, `api_client`, and `default_board` fixtures
+(`repo://tests/conftest.py#L32-L82`).
 
 Test tiers (mirrored on disk):
 
@@ -169,7 +169,7 @@ already carrying a role-tagged marker is returned unchanged, making re-writes
 idempotent and never double-prefix. The reviewer submits verdicts
 as `gh pr review --comment` (not `--approve` / `--request-changes`, which GitHub
 blocks for the PR author's own token) with `[AI:zf-reviewer]`-tagged bodies
-(`repo://dispatcher/worker_spawner.py#L316-L317` — the attribution example now
+(`repo://dispatcher/worker_spawner.py#L346-L346` — the attribution example
 interpolates the live review round number). The reviewer playbook
 (`repo://skills/zf-reviewer-ponytail/SKILL.md#L68-L71`) tightens this: post
 the verdict with `gh pr review <n> --comment --body-file <file>` — never
