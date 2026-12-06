@@ -16,9 +16,10 @@ Inspect `gh pr view` and existing comments on the PR:
 1. **Round 1 (Initial Review on PR)**: Focus on **Correctness, Tests, Security & Ponytail Gatekeeping**:
    - Verify test coverage, edge cases, type-safety, and security.
    - **Apply Ponytail Rubric**:
-     - *Rung 7 (Diff Scope)*: Veto drive-by reformatting, unrelated file churn, and leftover debug code.
+     - *Rung 7 (Diff Scope)*: Veto drive-by reformatting, unrelated file churn, leftover debug code, and edits to tests unrelated to the task's target module (if a pre-existing unrelated test fails, block and file a separate bug instead of patching it inside a refactor PR).
      - *Rung 3 & 5 (Dependency Veto)*: Reject newly added external packages if standard library or existing dependencies suffice.
-     - *Rung 1 & 6 (Simplicity)*: Flag premature abstractions, unnecessary wrappers, or single-caller factories before the builder invests further in them.
+     - *Rung 1 & 6 (Simplicity & Refactor Net-Value)*: Reject premature abstractions, unnecessary wrappers, single-caller factories, `refactor`/`dedupe`/`cleanup` PRs that increase net LOC or add a helper for negligible savings, and new cross-module imports of private `_`-prefixed symbols.
+     - *Duplicate PR Check*: Check `gh pr list --state open` and reject PRs that duplicate or substantially overlap an already-open PR.
    - If clean: Submit approval comment: `gh pr review --comment -b "[AI:zf-reviewer] [Reviewer Feedback] Round 1: Approved for human review."` and run `hermes zerofactory block <task_id> --reason "approved"`.
    - If changes needed: Submit structured review comment: `gh pr review --comment -b "[AI:zf-reviewer] [Reviewer Feedback] Round 1: ..."` and block task with `hermes zerofactory block <task_id> --reason "changes-requested"`.
 2. **Round 2 (Re-Verification after Builder Fixes)**: Focus on **Verification & Ponytail Polish**:
