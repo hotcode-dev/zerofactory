@@ -20,12 +20,10 @@ if _DASHBOARD_ROOT not in sys.path:
 from fastapi import APIRouter, HTTPException
 
 try:
-    from ..db import get_db_conn, init_db
-    from ..memory_service import _insert_board_memory
+    from ..db import get_db_conn, init_db, insert_board_memory
     from ..models import VALID_MEMORY_CATEGORIES, MemoryCreate, MemoryUpdate
 except (ImportError, ValueError):
-    from db import get_db_conn, init_db  # type: ignore
-    from memory_service import _insert_board_memory  # type: ignore
+    from db import get_db_conn, init_db, insert_board_memory  # type: ignore
     from models import (  # type: ignore
         VALID_MEMORY_CATEGORIES,
         MemoryCreate,
@@ -138,16 +136,16 @@ def create_board_memory(slug: str, req: MemoryCreate):
             if not cursor.fetchone():
                 raise HTTPException(status_code=404, detail=f"Board '{slug}' not found")
 
-        _insert_board_memory(
+        insert_board_memory(
             conn,
-            mem_id=mem_id,
-            board_slug=slug,
-            task_id=req.task_id,
-            category=cat,
-            content=stripped_content,
-            tags_json=tags_json,
-            author=author,
-            now=now,
+            mem_id,
+            slug,
+            req.task_id,
+            cat,
+            stripped_content,
+            tags_json,
+            author,
+            now,
         )
         conn.commit()
 

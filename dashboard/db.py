@@ -267,6 +267,16 @@ def log_activity(
     )
 
 
+def insert_board_memory(
+    conn, mem_id, board_slug, task_id, category, content, tags_json, author, now
+):
+    # Callers own commit/transaction handling; never commit here.
+    conn.execute(
+        "INSERT INTO board_memories (id, board_slug, task_id, category, content, tags, author, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (mem_id, board_slug, task_id, category, content, tags_json, author, now, now),
+    )
+
+
 def row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
     d = dict(row)
     if "tags" in d and isinstance(d["tags"], str):

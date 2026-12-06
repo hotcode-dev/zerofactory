@@ -30,9 +30,9 @@ except (ImportError, ValueError):
     from settings import load_settings  # type: ignore
 
 try:
-    from .db import get_db_conn, log_activity
+    from .db import get_db_conn, insert_board_memory, log_activity
 except (ImportError, ValueError):
-    from db import get_db_conn, log_activity  # type: ignore
+    from db import get_db_conn, insert_board_memory, log_activity  # type: ignore
 
 _log = logging.getLogger(__name__)
 
@@ -43,38 +43,6 @@ AUTO_MEMORY_PREFIX_REGEX = re.compile(
 
 _mem0_client = None
 _mem0_client_config = None
-
-
-def _insert_board_memory(
-    conn: sqlite3.Connection,
-    *,
-    mem_id: str,
-    board_slug: str,
-    task_id: str | None,
-    category: str,
-    content: str,
-    tags_json: str,
-    author: str,
-    now: int,
-) -> None:
-    """Insert one board_memories row. Commit/transaction handling stays at the call site."""
-    conn.execute(
-        """
-        INSERT INTO board_memories (id, board_slug, task_id, category, content, tags, author, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            mem_id,
-            board_slug,
-            task_id,
-            category,
-            content,
-            tags_json,
-            author,
-            now,
-            now,
-        ),
-    )
 
 
 def get_mem0_dir() -> Path:
@@ -515,16 +483,16 @@ def extract_and_record_memory(
             _log.debug("Mem0 auto-record index failed: %s", _me)
 
         # 2. Store in SQLite table
-        _insert_board_memory(
+        insert_board_memory(
             conn,
-            mem_id=mem_id,
-            board_slug=board_slug,
-            task_id=task_id,
-            category=cat,
-            content=clean_content,
-            tags_json=tags_json,
-            author=author,
-            now=now,
+            mem_id,
+            board_slug,
+            task_id,
+            cat,
+            clean_content,
+            tags_json,
+            author,
+            now,
         )
 
         if task_id:
@@ -647,16 +615,16 @@ def record_rejection_memory(
     except Exception as _me:
         _log.debug("Mem0 rejection-memory index failed: %s", _me)
 
-    _insert_board_memory(
+    insert_board_memory(
         conn,
-        mem_id=mem_id,
-        board_slug=board_slug,
-        task_id=task_id,
-        category="rejected_path",
-        content=clean_content,
-        tags_json=tags_json,
-        author=author,
-        now=now,
+        mem_id,
+        board_slug,
+        task_id,
+        "rejected_path",
+        clean_content,
+        tags_json,
+        author,
+        now,
     )
 
     if task_id:
