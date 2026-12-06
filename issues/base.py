@@ -241,8 +241,3 @@ class BaseIssueClient(ABC):
     def fetch_issue(self, issue_ref: str, **kwargs: Any) -> ExternalIssue:
         """Fetch and normalize an issue by its reference (number, key, or URL)."""
         pass
-
-    @abstractmethod
-    def test_connection(self) -> bool:
-        """Test whether the issue tracker CLI/API is available and authenticated."""
-        pass

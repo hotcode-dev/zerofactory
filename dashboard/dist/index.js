@@ -20,9 +20,6 @@ var ZeroFactoryDashboard = (function(exports) {
 	//#endregion
 	//#region dashboard/src/constants.js
 	var API_BASE = "/api/plugins/zerofactory";
-	var ZEROFACTORY_REPO = "hotcode-dev/zerofactory";
-	`${ZEROFACTORY_REPO}`;
-	`${ZEROFACTORY_REPO}`;
 	var COLUMNS = [
 		{
 			id: "human",

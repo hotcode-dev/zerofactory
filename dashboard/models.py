@@ -70,9 +70,6 @@ ACTIVITY_ACTORS: list[str] = [
 ]
 
 
-VALID_REPO_ROLES = {"library", "gateway", "service", "worker", "docs", "other"}
-
-
 class BoardRepoCreate(BaseModel):
     repo_alias: str = Field(
         ...,
@@ -99,17 +96,6 @@ class BoardRepoUpdate(BaseModel):
     additional_reviewer_usernames: list[str] | None = None
     role: str | None = None
     is_primary: bool | None = None
-
-
-class BoardRepoResponse(BaseModel):
-    id: int
-    board_slug: str
-    repo_alias: str
-    git_url: str
-    target_branch: str
-    additional_reviewer_usernames: list[str] = Field(default_factory=list)
-    created_at: int
-    updated_at: int
 
 
 class BoardArchitectureUpdate(BaseModel):

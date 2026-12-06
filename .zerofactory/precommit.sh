@@ -106,6 +106,14 @@ run_build() {
 
 run_test() {
   echo "▶ Zero Factory precommit: test"
+  # Hermetic test env: strip any leaked PYTHONPATH (e.g. a Hermes tooling venv).
+  # A foreign-version site-packages on PYTHONPATH can shadow this interpreter's
+  # own packages with incompatible binary wheels (e.g. a Python 3.14 pydantic /
+  # pydantic_core under a 3.11 interpreter), which breaks every test module that
+  # imports the plugin runtime deps at collection time. The suite is
+  # self-contained (tests/conftest.py inserts the repo root into sys.path), so
+  # PYTHONPATH is never required and is discarded to keep the gate deterministic.
+  unset PYTHONPATH
   # pytest is the test framework defined by tests/conftest.py (fixtures +
   # hermetic env defaults) and the suite imports the plugin runtime deps.
   # It CANNOT run under plain unittest discovery (module-level `import pytest`
