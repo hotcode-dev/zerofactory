@@ -11,7 +11,7 @@
 
 ## See It in Action
 
-* **Kanban + Review Loop Demo:** [zerofactory_demo.mp4](zerofactory_demo.mp4) *(download or host via GitHub release/issue asset URL for inline playback)*
+* **Kanban + Review Loop Demo:** [zerofactory_demo.mp4](docs/zerofactory_demo.mp4) *(download or host via GitHub release/issue asset URL for inline playback)*
 * **4-Column Actor Workflow:** Everything requiring a human decision (`awaiting_merge`, `spec_approval`, `interview`, `blocked`, `triage`) lands in **Human** (0 LLM tokens). Queued AI work runs through **Todo** ➔ **Running** (`zf-orchestrator` ➔ `zf-goldfish` ➔ `zf-builder` ➔ `.zerofactory/precommit.sh` + anti-slop gate ➔ `zf-reviewer`) ➔ **Done**.
 
 ```text
@@ -26,54 +26,17 @@ Human (triage / spec_approval) ──► Todo (AI Queue) ──► Running (Work
 
 ## Dashboard Screenshots
 
-### Pages
+> See the **[Full Dashboard UI Gallery](docs/SCREENSHOTS.md)** for screenshots of all views (Kanban Board, Activities, Specialist Agents, Instructions) and modals (Task Detail, New Task, Board Configuration, Cron Automation, Global Settings).
 
 #### Kanban Board
 4-column actor workflow (`Human`, `Todo`, `Running`, `Done`) with priority/role filters, GitHub issue sync, and live polling.
 
 ![Zero Factory Kanban Board](docs/screenshots/board.png)
 
-#### Activities & Telemetry
-Real-time execution feed across `zf-orchestrator`, `zf-builder`, `zf-reviewer`, and the background dispatcher.
-
-![Zero Factory Activities](docs/screenshots/activities.png)
-
-#### Specialist Agents & Memory
-Live status of the 4 specialist profiles, AI session history, and persistent Mem0 repository memory.
-
-![Zero Factory Specialist Agents](docs/screenshots/agents.png)
-
-#### Architecture & Instructions
-Built-in reference guide covering architecture, agent roles, lifecycle stages, Git worktrees, and CLI commands.
-
-![Zero Factory Instructions](docs/screenshots/instructions.png)
-
-### Modals
-
-#### Task Detail
+#### Task Detail Modal
 Inspect task stage, priority, target repository, linked Pull Request, acceptance criteria, and advance or manage tasks.
 
 ![Task Detail Modal](docs/screenshots/modal-task-detail.png)
-
-#### Create New Task
-Create tasks directly on any board and target repository with initial stage, priority, and acceptance criteria.
-
-![New Task Modal](docs/screenshots/modal-new-task.png)
-
-#### Board Configuration
-Manage linked repositories, target branches, trusted reviewers, `.zerofactory/precommit.sh`, OpenWiki, and issue templates.
-
-![Edit Board Modal](docs/screenshots/modal-board-config.png)
-
-#### Cron Automation
-Configure and trigger the task queue watchdog, daily stats, per-board improvement scanners, and OpenWiki sync jobs.
-
-![Cron Automation Modal](docs/screenshots/modal-cron.png)
-
-#### Global Settings
-Control WIP limits, max concurrent LLM workers, task timeouts, archive retention, and Mem0 / auto-dispatch toggles.
-
-![Global Settings Modal](docs/screenshots/modal-settings.png)
 
 ---
 
@@ -173,7 +136,7 @@ hermes zerofactory block <task_id> --reason "..."
 * **[Architecture, Memory, Cron & Precommit Reference](docs/ARCHITECTURE.md)** — Session-per-handoff model, multi-repo boards, Mem0 vector memory, OpenWiki MCP, and test suites.
 * **[Workflow & State Machine Flows](docs/FLOWS.md)** — Step-by-step Mermaid diagrams of every deterministic and agentic path.
 * **[Debugging & Incident Playbook](docs/DEBUGGING.md)** — SQLite decision-trail queries, symptom routing, and gotchas.
-* **[Strategic Roadmap](ROADMAP.md)** — Multi-repo boards, standalone runtime plans, and enterprise gates.
+* **[Strategic Roadmap](docs/ROADMAP.md)** — Multi-repo boards, standalone runtime plans, and enterprise gates.
 * **[Agent Instructions](AGENTS.md)** — Lean repository rules and OpenWiki retrieval contract for coding agents.
 
 ## License

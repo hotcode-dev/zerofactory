@@ -14,7 +14,7 @@ Zero Factory is a native **Hermes Agent Plugin** (`requires_hermes: >=0.23.0`) i
 - **Architecture, Memory, Cron & Precommit:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - **Step-by-step Workflow & State Machine:** [docs/FLOWS.md](docs/FLOWS.md)
 - **Incident & Debugging Playbook:** [docs/DEBUGGING.md](docs/DEBUGGING.md)
-- **Product Roadmap:** [ROADMAP.md](ROADMAP.md)
+- **Product Roadmap:** [docs/ROADMAP.md](docs/ROADMAP.md)
 - **Human Storefront & Quick Start:** [README.md](README.md)
 
 ## Repository Map

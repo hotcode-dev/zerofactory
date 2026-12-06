@@ -1,0 +1,58 @@
+# Zero Factory Dashboard UI Gallery
+
+Visual tour of the Zero Factory Kanban dashboard (`http://localhost:9119/zerofactory`) across all main views and configuration modals.
+
+[← Back to README](../README.md)
+
+---
+
+## Pages
+
+### Kanban Board
+4-column actor workflow (`Human`, `Todo`, `Running`, `Done`) with priority/role filters, GitHub issue sync, and live polling.
+
+![Zero Factory Kanban Board](screenshots/board.png)
+
+### Activities & Telemetry
+Real-time execution feed across `zf-orchestrator`, `zf-builder`, `zf-reviewer`, and the background dispatcher.
+
+![Zero Factory Activities](screenshots/activities.png)
+
+### Specialist Agents & Memory
+Live status of the 4 specialist profiles, AI session history, and persistent Mem0 repository memory.
+
+![Zero Factory Specialist Agents](screenshots/agents.png)
+
+### Architecture & Instructions
+Built-in reference guide covering architecture, agent roles, lifecycle stages, Git worktrees, and CLI commands.
+
+![Zero Factory Instructions](screenshots/instructions.png)
+
+---
+
+## Modals
+
+### Task Detail
+Inspect task stage, priority, target repository, linked Pull Request, acceptance criteria, and advance or manage tasks.
+
+![Task Detail Modal](screenshots/modal-task-detail.png)
+
+### Create New Task
+Create tasks directly on any board and target repository with initial stage, priority, and acceptance criteria.
+
+![New Task Modal](screenshots/modal-new-task.png)
+
+### Board Configuration
+Manage linked repositories, target branches, trusted reviewers, `.zerofactory/precommit.sh`, OpenWiki, and issue templates.
+
+![Edit Board Modal](screenshots/modal-board-config.png)
+
+### Cron Automation
+Configure and trigger the task queue watchdog, daily stats, per-board improvement scanners, and OpenWiki sync jobs.
+
+![Cron Automation Modal](screenshots/modal-cron.png)
+
+### Global Settings
+Control WIP limits, max concurrent LLM workers, task timeouts, archive retention, and Mem0 / auto-dispatch toggles.
+
+![Global Settings Modal](screenshots/modal-settings.png)
