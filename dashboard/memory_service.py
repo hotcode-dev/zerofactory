@@ -30,9 +30,9 @@ except (ImportError, ValueError):
     from settings import load_settings  # type: ignore
 
 try:
-    from .db import get_db_conn, log_activity
+    from .db import get_db_conn, insert_board_memory, log_activity
 except (ImportError, ValueError):
-    from db import get_db_conn, log_activity  # type: ignore
+    from db import get_db_conn, insert_board_memory, log_activity  # type: ignore
 
 _log = logging.getLogger(__name__)
 
@@ -483,22 +483,16 @@ def extract_and_record_memory(
             _log.debug("Mem0 auto-record index failed: %s", _me)
 
         # 2. Store in SQLite table
-        conn.execute(
-            """
-            INSERT INTO board_memories (id, board_slug, task_id, category, content, tags, author, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                mem_id,
-                board_slug,
-                task_id,
-                cat,
-                clean_content,
-                tags_json,
-                author,
-                now,
-                now,
-            ),
+        insert_board_memory(
+            conn,
+            mem_id,
+            board_slug,
+            task_id,
+            cat,
+            clean_content,
+            tags_json,
+            author,
+            now,
         )
 
         if task_id:
@@ -621,22 +615,16 @@ def record_rejection_memory(
     except Exception as _me:
         _log.debug("Mem0 rejection-memory index failed: %s", _me)
 
-    conn.execute(
-        """
-        INSERT INTO board_memories (id, board_slug, task_id, category, content, tags, author, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            mem_id,
-            board_slug,
-            task_id,
-            "rejected_path",
-            clean_content,
-            tags_json,
-            author,
-            now,
-            now,
-        ),
+    insert_board_memory(
+        conn,
+        mem_id,
+        board_slug,
+        task_id,
+        "rejected_path",
+        clean_content,
+        tags_json,
+        author,
+        now,
     )
 
     if task_id:
