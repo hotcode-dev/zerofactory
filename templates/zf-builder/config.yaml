@@ -39,5 +39,3 @@ mcp_servers:
       - mcp
       - --host=hermes
     enabled: true
-default:
-  temperature: 0.1

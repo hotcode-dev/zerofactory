@@ -204,11 +204,10 @@ def init_db(force: bool = False):
         return
     if not force and db_path.exists():
         try:
+            from migrations.runner import has_pending_migrations
+
             with get_db_conn() as check_conn:
-                row = check_conn.execute(
-                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='tasks'"
-                ).fetchone()
-                if row is not None:
+                if not has_pending_migrations(check_conn):
                     _DB_INITIALIZED_PATHS.add(db_path)
                     return
         except Exception:

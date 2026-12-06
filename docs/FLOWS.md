@@ -227,7 +227,7 @@ Polls tasks matching: `pr_url` set and not `done`, OR `blocked` with a builder a
    - **`changes-requested` verdict (`blocked_reason_type`), `reviewDecision == CHANGES_REQUESTED`, or actionable PR review comments (`is_actionable_review_comment`)** → record comments (memory
      auto-extraction runs here), increment cumulative `review_round` across PR rework commits,
      remove worktree, clear `blocked_reason` / `blocked_reason_type`, route back to builder on Round 1: `todo` + `assignee=<PR author>` + review-comment
-     prompt block. Actionable review feedback from reviewers/humans overrides any prior `approved` status and unparks tasks back to `todo`. When `review_round >= ZEROFACTORY_MAX_REVIEW_ROUNDS` (default **2**)
+     prompt block. Actionable review feedback from reviewers/humans overrides any prior `approved` status and unparks tasks back to `todo`. When `review_round >= max_review_rounds` (**2** on `default` boards, **3** on `thorough` boards; overridable via `ZEROFACTORY_MAX_REVIEW_ROUNDS`)
      → escalate: `blocked` + `assignee=human` + `review_cap_reached` (short-circuiting idempotently on subsequent poll cycles until recovered).
    - **`approved` verdict or `reviewDecision == APPROVED` (with no actionable comments)** → `blocked` +
      `assignee=human` ("Reviewer approved; awaiting human merge"). If late non-actionable comments arrive while already parked, they are forwarded to task comments idempotently without re-parking side effects.
@@ -407,7 +407,7 @@ are recorded as content without triggering a reroute; substantive critique immed
 |---|---|
 | `blocked_reason_type == changes-requested`, `reviewDecision == CHANGES_REQUESTED`, or actionable PR review comment(s) | `todo` + builder + 🚨 review-comment block (round counter++; unparks approved tasks) |
 | `blocked_reason_type == approved` or `reviewDecision == APPROVED` (no actionable comments) | `blocked` + `human` (awaiting merge; idempotent parking) |
-| `review_round >= 2` (cumulative per PR across rework commits) | escalate `blocked` + `human` + `review_cap_reached` |
+| `review_round >= max_review_rounds` (2 on `default`, 3 on `thorough`, cumulative per PR) | escalate `blocked` + `human` + `review_cap_reached` |
 | Non-actionable comments only (approval notes, builder notes, automated bot messages) | record comments only; no reroute |
 
 Review rounds are **themed** (round 1: correctness/tests/security/Ponytail gatekeeping;
@@ -539,14 +539,14 @@ the pinned test stack — the dispatcher's bare `python3` may lack project depen
 
 ## 14. Agentic Roles (summary)
 
-| Profile | Does | Never does | Config highlights |
+| Profile | Does | Never does | Config highlights (`default` / `thorough`) |
 |---|---|---|---|
-| `zf-orchestrator` | triage, decomposition, grill-with-docs interviews, improvement scans | write/review code, mark tasks done | temp 0.0, 120 turns |
-| `zf-builder` | implementation, tests, conflict resolution, precommit fixes | git push/PR, review | temp 0.1, 90 turns, OpenWiki MCP |
-| `zf-reviewer` | themed PR review (≤2 rounds/PR), Ponytail gatekeeping, memory tips | merge, `--approve`, open PRs | temp 0.0, 60 turns |
+| `zf-orchestrator` | triage, decomposition, grill-with-docs interviews, improvement scans | write/review code, mark tasks done | 120 / 150 turns, root-synced LLM config |
+| `zf-builder` | implementation, tests, conflict resolution, precommit fixes | git push/PR, review | 90 / 120 turns, OpenWiki MCP |
+| `zf-reviewer` | themed PR review (2 rounds `default` / 3 rounds `thorough`), Ponytail gatekeeping, memory tips | merge, `--approve`, open PRs | 60 / 80 turns |
+| `zf-goldfish` | EGM spec audit before implementation | write code, terminal/web tools | 30 / 45 turns, read-only `file` toolset |
 
-All three share the **Ponytail Ladder of Laziness** (7 rungs: YAGNI → reuse → stdlib → native
-runtime → installed deps → simple functions → minimum viable diff) via bundled skills.
+On `thorough` boards, workers also receive `--reasoning high` as a floor (omitted when profile reasoning is disabled via `none`/`off`/`false` or per-model `agent.reasoning_overrides`, and never downgrading `high`/`xhigh`/`max`/`ultra`). All roles share the **Ponytail Ladder of Laziness** (7 rungs: YAGNI → reuse → stdlib → native runtime → installed deps → simple functions → minimum viable diff) via bundled skills.
 
 ---
 
@@ -562,7 +562,7 @@ runtime → installed deps → simple functions → minimum viable diff) via bun
 | `ZEROFACTORY_SKIP_PRECOMMIT` | unset | gate returns pass without running |
 | `ZEROFACTORY_PRECOMMIT_TIMEOUT_SECONDS` | `300` | gate hard timeout |
 | `ZEROFACTORY_MAX_PRECOMMIT_RETRIES` | `3` | self-heal retries before blocking |
-| `ZEROFACTORY_MAX_REVIEW_ROUNDS` | `2` | cumulative per-PR review rounds before human escalation |
+| `ZEROFACTORY_MAX_REVIEW_ROUNDS` | board policy (`2` default / `3` thorough) | overrides cumulative per-PR review rounds before human escalation (integer >= 1) |
 | `ZEROFACTORY_MAX_CONFLICT_RETRIES` | `3` | merge-conflict resolution attempts |
 | `ZEROFACTORY_TASK_TIMEOUT_SECONDS` | `3600` | max worker runtime |
 | (inactivity) | `900` | max silence before stuck |

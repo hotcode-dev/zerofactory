@@ -70,5 +70,45 @@ def test_migration_0001_initial_schema(tmp_path: Path):
         cur.execute("PRAGMA table_info(task_links)")
         link_cols = {row[1] for row in cur.fetchall()}
         assert "link_type" in link_cols
+        assert "quality_mode" in board_cols
+        assert "0002_board_quality_mode" in applied
     finally:
         conn.close()
+
+
+def test_init_db_applies_pending_0002_migration_on_existing_0001_db(
+    tmp_path: Path, monkeypatch
+):
+    """Existing DBs with 0001_initial_schema applied automatically receive 0002_board_quality_mode on init_db()."""
+    import dashboard.db as db_mod
+    from migrations.runner import has_pending_migrations, _execute_sql_file
+
+    db_file = tmp_path / "existing.db"
+    # Build an existing DB that only has 0001_initial_schema applied
+    with sqlite3.connect(str(db_file)) as conn:
+        _execute_sql_file(
+            conn,
+            Path(__file__).resolve().parents[2]
+            / "migrations"
+            / "0001_initial_schema.sql",
+        )
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)"
+        )
+        conn.execute(
+            "INSERT INTO schema_migrations (version, applied_at) VALUES ('0001_initial_schema', 1000)"
+        )
+        conn.commit()
+        assert has_pending_migrations(conn) is True
+
+    monkeypatch.setenv("ZEROFACTORY_DB", str(db_file))
+    db_mod._DB_INITIALIZED_PATHS.discard(db_file)
+    db_mod.init_db(force=False)
+
+    with sqlite3.connect(str(db_file)) as conn:
+        cols = {row[1] for row in conn.execute("PRAGMA table_info(boards)").fetchall()}
+        assert "quality_mode" in cols
+        assert has_pending_migrations(conn) is False
+
+        # Re-running run_migrations is idempotent (no IntegrityError)
+        assert run_migrations(conn) == []

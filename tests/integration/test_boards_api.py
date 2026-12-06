@@ -485,3 +485,70 @@ def test_test_clone_board_success(api_client: TestClient, tmp_path, monkeypatch)
     assert data["ok"] is True
     assert data["cloned"] is True
     assert "Successfully cloned repository" in data["message"]
+
+
+def test_board_quality_mode_crud_and_validation(api_client: TestClient):
+    """Verify board quality_mode creation default, explicit thorough, PATCH/PUT updates, null no-op, and invalid value rejection."""
+    # 1. Invalid quality_mode rejected with 422
+    bad_res = api_client.post(
+        "/api/plugins/zerofactory/boards",
+        json={
+            "git_url": "https://github.com/qm/invalid.git",
+            "quality_mode": "fast",
+        },
+    )
+    assert bad_res.status_code == 422
+
+    # 2. Create with default (omitted)
+    c1 = api_client.post(
+        "/api/plugins/zerofactory/boards",
+        json={"git_url": "https://github.com/qm/default-repo.git"},
+    )
+    assert c1.status_code == 200
+    assert c1.json()["quality_mode"] == "default"
+    slug1 = c1.json()["slug"]
+
+    # 3. Create with explicit thorough
+    c2 = api_client.post(
+        "/api/plugins/zerofactory/boards",
+        json={
+            "git_url": "https://github.com/qm/thorough-repo.git",
+            "quality_mode": "thorough",
+        },
+    )
+    assert c2.status_code == 200
+    assert c2.json()["quality_mode"] == "thorough"
+    slug2 = c2.json()["slug"]
+
+    # 4. GET /boards and GET /boards/{slug} return quality_mode
+    list_res = api_client.get("/api/plugins/zerofactory/boards")
+    by_slug = {b["slug"]: b for b in list_res.json()["boards"]}
+    assert by_slug[slug1]["quality_mode"] == "default"
+    assert by_slug[slug2]["quality_mode"] == "thorough"
+
+    g2 = api_client.get(f"/api/plugins/zerofactory/boards/{slug2}")
+    assert g2.status_code == 200
+    assert g2.json()["board"]["quality_mode"] == "thorough"
+
+    # 5. PATCH to thorough, then explicit null is a no-op
+    p1 = api_client.patch(
+        f"/api/plugins/zerofactory/boards/{slug1}",
+        json={"quality_mode": "thorough"},
+    )
+    assert p1.status_code == 200
+    assert p1.json()["board"]["quality_mode"] == "thorough"
+
+    p_null = api_client.patch(
+        f"/api/plugins/zerofactory/boards/{slug1}",
+        json={"quality_mode": None, "description": "Updated"},
+    )
+    assert p_null.status_code == 200
+    assert p_null.json()["board"]["quality_mode"] == "thorough"
+
+    # 6. PUT back to default
+    put_res = api_client.put(
+        f"/api/plugins/zerofactory/boards/{slug1}",
+        json={"quality_mode": "default"},
+    )
+    assert put_res.status_code == 200
+    assert put_res.json()["board"]["quality_mode"] == "default"

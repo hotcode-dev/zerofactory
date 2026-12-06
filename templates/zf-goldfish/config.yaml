@@ -30,6 +30,4 @@ agent:
 plugins:
   enabled:
     - zerofactory
-default:
-  temperature: 0.0
 

@@ -365,7 +365,10 @@ var ZeroFactoryDashboard = (function(exports) {
 		}, isAll ? React.createElement("span", { className: "w-5 h-5 rounded-md bg-indigo-950/80 border border-indigo-700/60 text-indigo-400 flex items-center justify-center text-[10px] font-bold" }, "🌐") : React.createElement("span", { className: "w-5 h-5 rounded-md bg-purple-950/80 border border-purple-700/60 text-purple-300 flex items-center justify-center text-[10px] font-bold" }, currentBoard?.slug?.slice(0, 2).toUpperCase() || "BD"), React.createElement("div", { className: "flex items-center gap-1.5 text-left" }, React.createElement("span", { className: "font-semibold text-slate-100 max-w-[140px] truncate" }, isAll ? "All Boards" : currentBoard?.slug || selectedBoard), React.createElement("span", { className: "text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700/70 text-slate-400" }, isAll ? totalTasksAllBoards : currentBoard?.task_count || 0)), currentRunningWorkers > 0 && React.createElement("span", {
 			className: "inline-flex items-center gap-1 text-[10px] font-medium text-amber-300 bg-amber-950/60 border border-amber-800/60 px-1.5 py-0.5 rounded-full",
 			title: `${currentRunningWorkers} active worker(s) running`
-		}, React.createElement("span", { className: "w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" }), currentRunningWorkers), !isAll && currentBoard?.automerge && React.createElement("span", {
+		}, React.createElement("span", { className: "w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" }), currentRunningWorkers), !isAll && currentBoard?.quality_mode === "thorough" && React.createElement("span", {
+			className: "text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-950/80 border border-indigo-700/70 text-indigo-300",
+			title: "Thorough quality mode active (high reasoning floor, elevated turns, 3 review rounds)"
+		}, "THOROUGH"), !isAll && currentBoard?.automerge && React.createElement("span", {
 			className: "text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-950/80 border border-emerald-800/70 text-emerald-300",
 			title: "Auto-Merge is active on this board"
 		}, "⚡ Auto-Merge"), React.createElement("svg", {
@@ -407,7 +410,10 @@ var ZeroFactoryDashboard = (function(exports) {
 				type: "button",
 				onClick: () => handleSelect(b.slug),
 				className: "flex items-center gap-2.5 flex-1 min-w-0 text-left cursor-pointer"
-			}, React.createElement("span", { className: "w-6 h-6 rounded-lg bg-slate-800 border border-slate-700/80 text-slate-300 flex items-center justify-center text-[10px] font-bold font-mono shrink-0 " + (isSelected ? "border-indigo-500/50 text-indigo-300 bg-indigo-950/40" : "") }, b.slug.slice(0, 2).toUpperCase()), React.createElement("div", { className: "min-w-0 flex-1" }, React.createElement("div", { className: "flex items-center gap-1.5" }, React.createElement("span", { className: "font-semibold truncate " + (isSelected ? "text-indigo-200" : "text-slate-200 group-hover/item:text-white") }, b.slug), b.automerge && React.createElement("span", {
+			}, React.createElement("span", { className: "w-6 h-6 rounded-lg bg-slate-800 border border-slate-700/80 text-slate-300 flex items-center justify-center text-[10px] font-bold font-mono shrink-0 " + (isSelected ? "border-indigo-500/50 text-indigo-300 bg-indigo-950/40" : "") }, b.slug.slice(0, 2).toUpperCase()), React.createElement("div", { className: "min-w-0 flex-1" }, React.createElement("div", { className: "flex items-center gap-1.5" }, React.createElement("span", { className: "font-semibold truncate " + (isSelected ? "text-indigo-200" : "text-slate-200 group-hover/item:text-white") }, b.slug), b.quality_mode === "thorough" && React.createElement("span", {
+				className: "text-[9px] px-1 py-0.5 rounded font-bold bg-indigo-950/80 text-indigo-300 border border-indigo-700/60",
+				title: "Thorough quality mode enabled"
+			}, "THOROUGH"), b.automerge && React.createElement("span", {
 				className: "text-[9px] px-1 py-0.5 rounded font-bold bg-emerald-950/80 text-emerald-300 border border-emerald-800/60",
 				title: "Auto-Merge enabled"
 			}, "⚡"), runningWorkers > 0 && React.createElement("span", {
@@ -676,7 +682,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			disabled: Boolean(isTogglingDispatcher) || !setupStatus.profiles_ready,
 			title: !setupStatus.profiles_ready ? "Run 'hermes zerofactory setup' first to initialize profiles" : "Start the background dispatcher loop in this dashboard server",
 			className: "px-2.5 py-1 rounded-md text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-		}, isTogglingDispatcher ? "Starting..." : "▶ Start Dispatcher")))))), outdatedProfiles.length > 0 && React.createElement("div", { className: "mb-3.5 px-4 py-2.5 rounded-xl border border-amber-500/35 bg-amber-950/25 backdrop-blur-md flex flex-wrap items-center justify-between gap-3 text-xs" }, React.createElement("div", { className: "flex items-center gap-2.5 text-amber-200" }, React.createElement("span", { className: "text-base" }, "⚠️"), React.createElement("div", null, React.createElement("div", { className: "font-semibold text-slate-100 flex flex-wrap items-center gap-1.5" }, "Agent Profiles Out of Sync", React.createElement("span", { className: "px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-amber-950/80 text-amber-300 border border-amber-700/60" }, outdatedProfiles.join(", "))), React.createElement("div", { className: "text-slate-400 text-[11px]" }, "Installed SOUL.md prompts in ~/.hermes/profiles/ differ from the latest plugin templates. Sync to apply updated rules (preserves config.yaml and .env)."))), React.createElement("div", { className: "flex items-center gap-2" }, React.createElement("code", { className: "hidden sm:inline font-mono text-[11px] text-amber-300/90 bg-slate-950/70 px-2 py-1 rounded border border-slate-800 select-all" }, "hermes zerofactory sync-profiles"), handleSyncProfiles && React.createElement("button", {
+		}, isTogglingDispatcher ? "Starting..." : "▶ Start Dispatcher")))))), outdatedProfiles.length > 0 && React.createElement("div", { className: "mb-3.5 px-4 py-2.5 rounded-xl border border-amber-500/35 bg-amber-950/25 backdrop-blur-md flex flex-wrap items-center justify-between gap-3 text-xs" }, React.createElement("div", { className: "flex items-center gap-2.5 text-amber-200" }, React.createElement("span", { className: "text-base" }, "⚠️"), React.createElement("div", null, React.createElement("div", { className: "font-semibold text-slate-100 flex flex-wrap items-center gap-1.5" }, "Agent Profiles Out of Sync", React.createElement("span", { className: "px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-amber-950/80 text-amber-300 border border-amber-700/60" }, outdatedProfiles.join(", "))), React.createElement("div", { className: "text-slate-400 text-[11px]" }, "Installed SOUL.md prompts in ~/.hermes/profiles/ differ from the latest plugin templates. Sync refreshes SOUL.md and syncs root model/providers/reasoning settings (preserves profile plugins, MCP servers, toolsets, and .env)."))), React.createElement("div", { className: "flex items-center gap-2" }, React.createElement("code", { className: "hidden sm:inline font-mono text-[11px] text-amber-300/90 bg-slate-950/70 px-2 py-1 rounded border border-slate-800 select-all" }, "hermes zerofactory sync-profiles"), handleSyncProfiles && React.createElement("button", {
 			type: "button",
 			disabled: Boolean(isSyncingProfiles),
 			onClick: handleSyncProfiles,
@@ -2067,7 +2073,7 @@ var ZeroFactoryDashboard = (function(exports) {
 					strokeDasharray: "4 3",
 					fill: "none",
 					markerEnd: "url(#zfk-arrow-rose)"
-				}), pill(595, 50, 146, "reject (max 2 rounds)", "#fda4af", "#881337"), svgEl("path", {
+				}), pill(595, 50, 146, "reject (2–3 rounds)", "#fda4af", "#881337"), svgEl("path", {
 					d: "M 847 128 L 847 228 L 119 228 L 119 300",
 					stroke: "#34d399",
 					strokeWidth: 1.8,
@@ -2473,7 +2479,7 @@ var ZeroFactoryDashboard = (function(exports) {
 						},
 						{
 							cmd: "hermes zerofactory sync-profiles",
-							desc: "Update profile system prompts from plugin templates"
+							desc: "Refresh SOUL.md prompts and sync root ~/.hermes/config.yaml model, providers (extra_body), and reasoning defaults to zf-* profiles"
 						},
 						{
 							cmd: "hermes zerofactory start",
@@ -2546,8 +2552,12 @@ var ZeroFactoryDashboard = (function(exports) {
 							desc: "List all registered project boards"
 						},
 						{
-							cmd: "hermes zerofactory board create <git_url>",
-							desc: "Register a new codebase board from Remote Git URL"
+							cmd: "hermes zerofactory board create <git_url> [--quality-mode default|thorough]",
+							desc: "Register a new codebase board (use 'thorough' for high reasoning floor, elevated turns, and 3 PR review rounds)"
+						},
+						{
+							cmd: "hermes zerofactory board update <slug> --quality-mode thorough",
+							desc: "Switch an existing board between default and thorough quality modes"
 						},
 						{
 							cmd: "hermes zerofactory board delete <slug>",
@@ -3845,7 +3855,14 @@ var ZeroFactoryDashboard = (function(exports) {
 				...newBoardForm,
 				max_concurrent_running: e.target.value
 			})
-		}), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Caps how many of this board's tasks the dispatcher can run at once.")), React.createElement("div", { className: "pt-1 flex items-center justify-between" }, React.createElement("div", null, React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "🧠 Auto-Record Memory"), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Capture gotchas & conventions automatically from reviewer feedback.")), React.createElement("input", {
+		}), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Caps how many of this board's tasks the dispatcher can run at once.")), React.createElement("div", { className: "space-y-1.5" }, React.createElement("label", { className: "block text-xs font-semibold text-slate-400 tracking-wide" }, "Quality Mode"), React.createElement("select", {
+			className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors cursor-pointer",
+			value: newBoardForm.quality_mode === "thorough" ? "thorough" : "default",
+			onChange: (e) => setNewBoardForm({
+				...newBoardForm,
+				quality_mode: e.target.value
+			})
+		}, React.createElement("option", { value: "default" }, "Default (profile reasoning, 120/90/60/30 turns, 2 review rounds)"), React.createElement("option", { value: "thorough" }, "Thorough (reasoning floor high, 150/120/80/45 turns, 3 review rounds)")), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Thorough bumps below-high reasoning to high (respecting none and preserving high/xhigh/max/ultra), increases turn floors, and allows 3 PR review rounds.")), React.createElement("div", { className: "pt-1 flex items-center justify-between" }, React.createElement("div", null, React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "🧠 Auto-Record Memory"), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Capture gotchas & conventions automatically from reviewer feedback.")), React.createElement("input", {
 			type: "checkbox",
 			className: "h-4 w-4 rounded border-slate-700 bg-slate-950 text-indigo-600 focus:ring-indigo-500 cursor-pointer",
 			checked: Boolean(newBoardForm.auto_record_memory !== false),
@@ -4054,7 +4071,14 @@ var ZeroFactoryDashboard = (function(exports) {
 				...editBoardForm,
 				max_concurrent_running: e.target.value
 			})
-		}), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Caps how many of this board's tasks the dispatcher can run at once.")), React.createElement("div", { className: "pt-1 flex items-center justify-between" }, React.createElement("div", null, React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "🧠 Auto-Record Memory"), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Capture gotchas & conventions automatically from reviewer feedback.")), React.createElement("input", {
+		}), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Caps how many of this board's tasks the dispatcher can run at once.")), React.createElement("div", { className: "space-y-1.5" }, React.createElement("label", { className: "block text-xs font-semibold text-slate-400 tracking-wide" }, "Quality Mode"), React.createElement("select", {
+			className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors cursor-pointer",
+			value: editBoardForm.quality_mode === "thorough" ? "thorough" : "default",
+			onChange: (e) => setEditBoardForm({
+				...editBoardForm,
+				quality_mode: e.target.value
+			})
+		}, React.createElement("option", { value: "default" }, "Default (profile reasoning, 120/90/60/30 turns, 2 review rounds)"), React.createElement("option", { value: "thorough" }, "Thorough (reasoning floor high, 150/120/80/45 turns, 3 review rounds)")), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Thorough bumps below-high reasoning to high (respecting none and preserving high/xhigh/max/ultra), increases turn floors, and allows 3 PR review rounds.")), React.createElement("div", { className: "pt-1 flex items-center justify-between" }, React.createElement("div", null, React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "🧠 Auto-Record Memory"), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Capture gotchas & conventions automatically from reviewer feedback.")), React.createElement("input", {
 			type: "checkbox",
 			className: "h-4 w-4 rounded border-slate-700 bg-slate-950 text-indigo-600 focus:ring-indigo-500 cursor-pointer",
 			checked: Boolean(editBoardForm.auto_record_memory !== false),
@@ -4240,7 +4264,7 @@ var ZeroFactoryDashboard = (function(exports) {
 				...settingsForm,
 				mem0_embedder_model: e.target.value
 			})
-		})))), React.createElement("div", { className: "pt-2 border-t border-slate-800/80 space-y-3" }, React.createElement("div", { className: "flex items-start justify-between gap-3" }, React.createElement("div", null, React.createElement("div", { className: "flex items-center gap-1.5" }, React.createElement("span", { className: "text-sm" }, "🤖"), React.createElement("label", { className: "block text-xs font-semibold text-slate-200 tracking-wide" }, "Agent Profiles & Skills")), React.createElement("p", { className: "text-[11px] text-slate-400 m-0 leading-relaxed mt-0.5" }, "Synchronize SOUL.md system prompts, skills, and templates across zf-orchestrator, zf-goldfish, zf-builder, and zf-reviewer in ~/.hermes/profiles/.")), React.createElement("button", {
+		})))), React.createElement("div", { className: "pt-2 border-t border-slate-800/80 space-y-3" }, React.createElement("div", { className: "flex items-start justify-between gap-3" }, React.createElement("div", null, React.createElement("div", { className: "flex items-center gap-1.5" }, React.createElement("span", { className: "text-sm" }, "🤖"), React.createElement("label", { className: "block text-xs font-semibold text-slate-200 tracking-wide" }, "Agent Profiles & Skills")), React.createElement("p", { className: "text-[11px] text-slate-400 m-0 leading-relaxed mt-0.5" }, "Synchronize SOUL.md prompts, skills, and root model/providers/reasoning settings across zf-orchestrator, zf-goldfish, zf-builder, and zf-reviewer in ~/.hermes/profiles/ (preserves profile plugins, MCP servers, toolsets, and .env).")), React.createElement("button", {
 			type: "button",
 			disabled: isSyncingProfiles,
 			onClick: handleSyncProfiles,
@@ -4852,6 +4876,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			max_concurrent_running: 1,
 			auto_record_memory: true,
 			automerge: false,
+			quality_mode: "default",
 			additional_reviewer_usernames: "",
 			auto_setup_precommit: true
 		});
@@ -4865,6 +4890,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			max_concurrent_running: 1,
 			auto_record_memory: true,
 			automerge: false,
+			quality_mode: "default",
 			additional_reviewer_usernames: ""
 		});
 		const [precommitStatus, setPrecommitStatus] = useState(null);
@@ -4903,6 +4929,7 @@ var ZeroFactoryDashboard = (function(exports) {
 				max_concurrent_running: 1,
 				auto_record_memory: true,
 				automerge: false,
+				quality_mode: "default",
 				additional_reviewer_usernames: "",
 				auto_setup_precommit: true
 			});
@@ -6193,6 +6220,7 @@ var ZeroFactoryDashboard = (function(exports) {
 						max_concurrent_running: Math.max(1, parseInt(newBoardForm.max_concurrent_running, 10) || 1),
 						auto_record_memory: Boolean(newBoardForm.auto_record_memory !== false),
 						automerge: Boolean(newBoardForm.automerge),
+						quality_mode: newBoardForm.quality_mode === "thorough" ? "thorough" : "default",
 						auto_setup_precommit: Boolean(newBoardForm.auto_setup_precommit !== false),
 						repositories: formattedRepos.length > 0 ? formattedRepos : [{
 							repo_alias: targetSlug,
@@ -6220,6 +6248,7 @@ var ZeroFactoryDashboard = (function(exports) {
 					max_concurrent_running: 1,
 					auto_record_memory: true,
 					automerge: false,
+					quality_mode: "default",
 					additional_reviewer_usernames: "",
 					auto_setup_precommit: true
 				});
@@ -6288,6 +6317,7 @@ var ZeroFactoryDashboard = (function(exports) {
 					max_concurrent_running: typeof curr.max_concurrent_running === "number" && curr.max_concurrent_running >= 1 ? curr.max_concurrent_running : 1,
 					auto_record_memory: curr.auto_record_memory !== false,
 					automerge: Boolean(curr.automerge),
+					quality_mode: curr.quality_mode === "thorough" ? "thorough" : "default",
 					additional_reviewer_usernames: Array.isArray(curr.additional_reviewer_usernames) ? curr.additional_reviewer_usernames.join(", ") : ""
 				});
 				(curr.repositories || []).forEach((r) => {
@@ -6320,6 +6350,7 @@ var ZeroFactoryDashboard = (function(exports) {
 						max_concurrent_running: Math.max(1, parseInt(editBoardForm.max_concurrent_running, 10) || 1),
 						auto_record_memory: Boolean(editBoardForm.auto_record_memory !== false),
 						automerge: Boolean(editBoardForm.automerge),
+						quality_mode: editBoardForm.quality_mode === "thorough" ? "thorough" : "default",
 						repositories: formattedRepos
 					})
 				});

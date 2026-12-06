@@ -112,6 +112,20 @@ def normalize_blocked_reason_type(reason: str | None) -> str:
     return raw if raw in BLOCKED_REASON_TYPES else BLOCKED_REASON_TYPE_HUMAN_GATE
 
 
+#: Canonical per-board quality mode values (source of truth shared by DB, API,
+#: CLI, Dashboard UI, and dispatcher policy helpers).
+DEFAULT_QUALITY_MODE = "default"
+VALID_QUALITY_MODES = ("default", "thorough")
+
+
+def normalize_quality_mode(value: Any) -> str:
+    """Normalize a board ``quality_mode`` value onto ``"default"`` or ``"thorough"``."""
+    if not isinstance(value, str):
+        return DEFAULT_QUALITY_MODE
+    cleaned = value.strip().lower()
+    return cleaned if cleaned in VALID_QUALITY_MODES else DEFAULT_QUALITY_MODE
+
+
 VALID_TODO_ASSIGNEES = frozenset({"zf-builder", "zf-reviewer", "zf-goldfish"})
 VALID_TRIAGE_ASSIGNEES = frozenset({"human", "zf-orchestrator"})
 VALID_TASK_STAGES = (

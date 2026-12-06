@@ -142,3 +142,72 @@ def test_cli_doctor_exits_nonzero_on_failure(tmp_path, monkeypatch):
     ):
         ctx.cmd_run(parser.parse_args(["doctor"]))
     assert exc_info.value.code == 1
+
+
+def test_doctor_warns_on_profile_llm_drift_without_leaking_secrets(
+    tmp_path, monkeypatch
+):
+    """run_doctor flags drifted model/providers/reasoning or default.temperature without printing provider secrets."""
+    import yaml
+
+    import profile_manager as pm
+
+    hermes_home = tmp_path / "hermes"
+    hermes_home.mkdir()
+    secret_val = "sk-super-secret-inline-token-999"
+    (hermes_home / "config.yaml").write_text(
+        yaml.dump(
+            {
+                "model": {"default": "Qwen4-35B-A3B-NVFP4", "provider": "custom"},
+                "providers": {
+                    "spark": {
+                        "api": "https://spark.example.com/v1",
+                        "api_key": secret_val,
+                    }
+                },
+                "agent": {"reasoning_effort": "xhigh"},
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(pm, "get_hermes_home", lambda: hermes_home)
+    monkeypatch.setattr(pm, "sync_langfuse_profiles", lambda *a, **kw: {"synced": []})
+    pm.ensure_zf_profiles(force=False, update_prompts=False)
+
+    # Introduce drift + unused default.temperature on zf-builder
+    b_cfg = hermes_home / "profiles" / "zf-builder" / "config.yaml"
+    data = yaml.safe_load(b_cfg.read_text(encoding="utf-8"))
+    data["model"] = {"default": "old-model"}
+    data["default"] = {"temperature": 0.1}
+    b_cfg.write_text(yaml.dump(data, sort_keys=False), encoding="utf-8")
+
+    with (
+        mock.patch.object(pm.shutil, "which", return_value="/usr/bin/fake"),
+        mock.patch.object(pm, "check_gh_auth_status", return_value=True),
+        mock.patch.object(pm, "check_plugin_update", return_value={}),
+        mock.patch.object(
+            pm,
+            "_load_zerofactory_settings",
+            return_value={
+                "allow_unattended_approvals": True,
+                "auto_start_dispatcher": False,
+            },
+        ),
+    ):
+        report = pm.run_doctor()
+        by_id = {c["id"]: c for c in report["checks"]}
+        assert by_id["profile_llm_config"]["status"] == "warn"
+        assert "zf-builder" in by_id["profile_llm_config"]["detail"]
+        assert "default.temperature" in by_id["profile_llm_config"]["detail"]
+        assert "model" in by_id["profile_llm_config"]["detail"]
+        # Never leak inline provider credentials into doctor output
+        formatted = pm.format_doctor_report(report)
+        assert secret_val not in formatted
+
+        # After sync-profiles, profile_llm_config check turns ok
+        pm.ensure_zf_profiles(force=False, update_prompts=True)
+        report2 = pm.run_doctor()
+        by_id2 = {c["id"]: c for c in report2["checks"]}
+        assert by_id2["profile_llm_config"]["status"] == "ok"

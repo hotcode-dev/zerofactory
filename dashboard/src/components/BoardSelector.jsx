@@ -169,6 +169,19 @@ export function BoardSelector(props) {
           currentRunningWorkers
         ),
 
+      // Thorough Quality Mode Badge on trigger if enabled for this board
+      !isAll &&
+        currentBoard?.quality_mode === "thorough" &&
+        React.createElement(
+          "span",
+          {
+            className:
+              "text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-950/80 border border-indigo-700/70 text-indigo-300",
+            title: "Thorough quality mode active (high reasoning floor, elevated turns, 3 review rounds)"
+          },
+          "THOROUGH"
+        ),
+
       // Auto-Merge Badge on trigger if enabled for this board
       !isAll &&
         currentBoard?.automerge &&
@@ -372,6 +385,16 @@ export function BoardSelector(props) {
                           },
                           b.slug
                         ),
+                        b.quality_mode === "thorough" &&
+                          React.createElement(
+                            "span",
+                            {
+                              className:
+                                "text-[9px] px-1 py-0.5 rounded font-bold bg-indigo-950/80 text-indigo-300 border border-indigo-700/60",
+                              title: "Thorough quality mode enabled"
+                            },
+                            "THOROUGH"
+                          ),
                         b.automerge &&
                           React.createElement(
                             "span",

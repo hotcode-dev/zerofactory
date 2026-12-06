@@ -184,7 +184,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
 
                   // Reject loop: spec_approval -> spec_draft (dedicated top channel y=50)
                   svgEl("path", { d: "M 847 72 L 847 50 L 344 50 L 344 70", stroke: "#fb7185", strokeWidth: 1.4, strokeDasharray: "4 3", fill: "none", markerEnd: "url(#zfk-arrow-rose)" }),
-                  pill(595, 50, 146, "reject (max 2 rounds)", "#fda4af", "#881337"),
+                  pill(595, 50, 146, "reject (2–3 rounds)", "#fda4af", "#881337"),
 
                   // Approve path: spec_approval -> building (dedicated inter-phase channel y=228)
                   svgEl("path", { d: "M 847 128 L 847 228 L 119 228 L 119 300", stroke: "#34d399", strokeWidth: 1.8, fill: "none", markerEnd: "url(#zfk-arrow-emerald)" }),
@@ -1050,7 +1050,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
           cmds: [
             { cmd: "hermes zerofactory setup [--unattended]", desc: "Bootstrap zf-* profiles and optionally opt in to unattended headless approvals (--yolo)" },
             { cmd: "hermes zerofactory doctor", desc: "Run preflight diagnostics for git, gh auth, profiles, LLM keys, and dispatcher settings" },
-            { cmd: "hermes zerofactory sync-profiles", desc: "Update profile system prompts from plugin templates" },
+            { cmd: "hermes zerofactory sync-profiles", desc: "Refresh SOUL.md prompts and sync root ~/.hermes/config.yaml model, providers (extra_body), and reasoning defaults to zf-* profiles" },
             { cmd: "hermes zerofactory start", desc: "Start the foreground dispatcher loop (requires setup)" }
           ]
         },
@@ -1076,7 +1076,8 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
           group: "Board & Dispatcher Operations",
           cmds: [
             { cmd: "hermes zerofactory board list", desc: "List all registered project boards" },
-            { cmd: "hermes zerofactory board create <git_url>", desc: "Register a new codebase board from Remote Git URL" },
+            { cmd: "hermes zerofactory board create <git_url> [--quality-mode default|thorough]", desc: "Register a new codebase board (use 'thorough' for high reasoning floor, elevated turns, and 3 PR review rounds)" },
+            { cmd: "hermes zerofactory board update <slug> --quality-mode thorough", desc: "Switch an existing board between default and thorough quality modes" },
             { cmd: "hermes zerofactory board delete <slug>", desc: "Delete a board and clear its scheduled scanner job" },
             { cmd: "hermes zerofactory setup-repo --board <slug>", desc: "Create P0 setup task to generate .zerofactory/precommit.sh" },
             { cmd: "hermes zerofactory setup-openwiki --board <slug>", desc: "Create P0 setup task to generate openwiki/ architecture docs" },

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 # Ensure zerofactory plugin root is in sys.path for direct module imports
 _PLUGIN_ROOT = str(Path(__file__).resolve().parent.parent)
@@ -136,6 +136,10 @@ class BoardCreate(BaseModel):
         default=False,
         description="Enable automatic PR merging upon review approval",
     )
+    quality_mode: Literal["default", "thorough"] | None = Field(
+        default="default",
+        description="Per-board quality mode ('default' or 'thorough')",
+    )
     auto_setup_precommit: bool | None = Field(
         default=False,
         description="Automatically trigger setup task for .zerofactory/precommit.sh if missing",
@@ -177,6 +181,10 @@ class BoardUpdate(BaseModel):
     automerge: bool | None = Field(
         default=None,
         description="Enable automatic PR merging upon review approval",
+    )
+    quality_mode: Literal["default", "thorough"] | None = Field(
+        default=None,
+        description="Per-board quality mode ('default' or 'thorough')",
     )
     additional_reviewer_usernames: list[str] | None = Field(
         default=None,

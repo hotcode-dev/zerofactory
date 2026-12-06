@@ -355,6 +355,36 @@ class TestZeroFactoryCLIE2E(unittest.TestCase):
             self.assertEqual(row[2], "zf-builder")
             self.assertEqual(row[3], "todo")
 
+    def test_08_cli_board_quality_mode(self):
+        """CLI board create/update/list supports --quality-mode default|thorough."""
+        out_create = self._run_cli(
+            [
+                "board",
+                "create",
+                "https://github.com/example/prod-service.git",
+                "--slug",
+                "prod-service",
+                "--quality-mode",
+                "thorough",
+            ]
+        )
+        self.assertIn("Created board: prod-service", out_create)
+
+        out_list = self._run_cli(["board", "list"])
+        self.assertIn("QUALITY", out_list)
+        self.assertIn("thorough", out_list)
+
+        out_update = self._run_cli(
+            ["board", "update", "prod-service", "--quality-mode", "default"]
+        )
+        self.assertIn("Updated board 'prod-service'", out_update)
+
+        with sqlite3.connect(str(self.db_path)) as conn:
+            qm = conn.execute(
+                "SELECT quality_mode FROM boards WHERE slug = 'prod-service'"
+            ).fetchone()[0]
+            self.assertEqual(qm, "default")
+
 
 if __name__ == "__main__":
     unittest.main()

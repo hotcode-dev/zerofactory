@@ -173,6 +173,38 @@ def _execute_py_file(conn: sqlite3.Connection, file_path: Path) -> None:
     module.up(conn)
 
 
+def has_pending_migrations(
+    conn: sqlite3.Connection,
+    migrations_dir: Optional[Path] = None,
+) -> bool:
+    """Return True if core tables are missing or any migration is not yet applied.
+
+    Performs read-only ``SELECT`` queries only so callers such as ``init_db()``
+    can skip write transactions when the database is already up to date.
+    """
+    try:
+        tasks_row = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='tasks'"
+        ).fetchone()
+        if tasks_row is None:
+            return True
+        mig_table = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_migrations'"
+        ).fetchone()
+        if mig_table is None:
+            # Handcrafted minimal DB (e.g. unit test fixture) that defines `tasks`
+            # outside the migration runner: do not run 0001_initial_schema over it.
+            return False
+        applied_versions = {
+            row[0]
+            for row in conn.execute("SELECT version FROM schema_migrations").fetchall()
+        }
+        available_versions = {p.stem for p in get_available_migrations(migrations_dir)}
+        return not available_versions.issubset(applied_versions)
+    except Exception:
+        return True
+
+
 def run_migrations(
     db: Optional[Union[str, Path, sqlite3.Connection]] = None,
     migrations_dir: Optional[Path] = None,
@@ -218,6 +250,13 @@ def run_migrations(
             now = int(time.time())
 
             with conn:
+                already_applied = conn.execute(
+                    "SELECT 1 FROM schema_migrations WHERE version = ?",
+                    (version,),
+                ).fetchone()
+                if already_applied is not None:
+                    continue
+
                 if p.suffix == ".sql":
                     _execute_sql_file(conn, p)
                 elif p.suffix == ".py":
@@ -225,11 +264,12 @@ def run_migrations(
                 else:
                     continue
 
-                conn.execute(
-                    "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)",
+                cur = conn.execute(
+                    "INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?, ?)",
                     (version, now),
                 )
-                applied_now.append(version)
+                if cur.rowcount:
+                    applied_now.append(version)
 
         return applied_now
     finally:
