@@ -34,8 +34,7 @@ from .config import (
     log_step_state,
     normalize_assignee,
     resolve_max_review_rounds,
-    resolve_worker_max_turns,
-    resolve_worker_reasoning_override,
+    resolve_thorough_worker_overrides,
 )
 from .process_manager import is_pid_alive
 from .state_machine import transition_task
@@ -399,33 +398,11 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                         board_quality_mode = get_board_quality_mode(
                             cursor, row["board_slug"]
                         )
-                        reasoning_override: str | None = None
-                        max_turns_override: int | None = None
-                        if board_quality_mode == "thorough":
-                            try:
-                                try:
-                                    from ..profile_manager import read_profile_config
-                                except (ImportError, ValueError):
-                                    from profile_manager import (  # type: ignore
-                                        read_profile_config,
-                                    )
-
-                                _prof_cfg = read_profile_config(assignee)
-                            except Exception:
-                                _prof_cfg = {}
-                            reasoning_override = resolve_worker_reasoning_override(
-                                board_quality_mode, _prof_cfg
+                        reasoning_override, max_turns_override = (
+                            resolve_thorough_worker_overrides(
+                                board_quality_mode, assignee
                             )
-                            _prof_agent = (
-                                _prof_cfg.get("agent")
-                                if isinstance(_prof_cfg.get("agent"), dict)
-                                else {}
-                            )
-                            max_turns_override = resolve_worker_max_turns(
-                                board_quality_mode,
-                                assignee,
-                                _prof_agent.get("max_turns"),
-                            )
+                        )
 
                         try:
                             pid, session_id = _disp.spawn_agent_worker(

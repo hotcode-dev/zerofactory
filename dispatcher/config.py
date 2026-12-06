@@ -236,6 +236,42 @@ def resolve_worker_reasoning_override(
     return None
 
 
+def resolve_thorough_worker_overrides(
+    quality_mode: Any,
+    assignee: str,
+    reasoning: str | None = None,
+    max_turns: int | None = None,
+) -> tuple[str | None, int | None]:
+    """Resolve ``--reasoning``/``--max-turns`` overrides for thorough boards.
+
+    Single source of truth shared by the dispatch loop (scheduler) and
+    ``spawn_agent_worker`` so the two sites cannot drift. Honors pre-set
+    values: a non-``None`` ``reasoning``/``max_turns`` is returned untouched.
+    Returns the inputs unchanged for non-thorough modes.
+    """
+    if normalize_quality_mode(quality_mode) != "thorough":
+        return reasoning, max_turns
+    try:
+        try:
+            from ..profile_manager import read_profile_config
+        except (ImportError, ValueError):
+            from profile_manager import read_profile_config  # type: ignore
+
+        _prof_cfg: dict[str, Any] = read_profile_config(assignee)
+    except Exception:
+        _prof_cfg = {}
+    if reasoning is None:
+        reasoning = resolve_worker_reasoning_override(quality_mode, _prof_cfg)
+    if max_turns is None:
+        _prof_agent = (
+            _prof_cfg.get("agent") if isinstance(_prof_cfg.get("agent"), dict) else {}
+        )
+        max_turns = resolve_worker_max_turns(
+            quality_mode, assignee, _prof_agent.get("max_turns")
+        )
+    return reasoning, max_turns
+
+
 def _d():
     """Return top-level dispatcher module/package for dynamic dispatch and mocking compatibility."""
     return (

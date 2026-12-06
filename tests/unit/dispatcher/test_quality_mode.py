@@ -13,6 +13,7 @@ import pytest
 from dispatcher.config import (
     get_board_quality_mode,
     resolve_max_review_rounds,
+    resolve_thorough_worker_overrides,
     resolve_worker_max_turns,
     resolve_worker_reasoning_override,
 )
@@ -168,6 +169,65 @@ class TestQualityModePolicyHelpers:
         self, quality_mode, profile_cfg, expected
     ):
         assert resolve_worker_reasoning_override(quality_mode, profile_cfg) == expected
+
+
+class TestResolveThoroughWorkerOverrides:
+    """Shared helper deduping thorough override resolution across scheduler + spawner."""
+
+    def test_non_thorough_passes_values_through_and_never_reads_profile(self):
+        with patch("profile_manager.read_profile_config") as mock_rpc:
+            assert resolve_thorough_worker_overrides("default", "zf-builder") == (
+                None,
+                None,
+            )
+            assert resolve_thorough_worker_overrides(None, "zf-builder") == (None, None)
+            assert resolve_thorough_worker_overrides(
+                "default", "zf-builder", "low", 50
+            ) == ("low", 50)
+        mock_rpc.assert_not_called()
+
+    def test_thorough_resolves_overrides_from_profile_config(self):
+        cfg = {"agent": {"reasoning_effort": "medium", "max_turns": 90}}
+        with patch("profile_manager.read_profile_config", return_value=cfg) as mock_rpc:
+            assert resolve_thorough_worker_overrides("thorough", "zf-builder") == (
+                "high",
+                120,
+            )
+        mock_rpc.assert_called_once_with("zf-builder")
+
+    def test_thorough_honors_preset_values(self):
+        with patch("profile_manager.read_profile_config", return_value={}):
+            # Both knobs pre-set -> returned untouched
+            assert resolve_thorough_worker_overrides(
+                "thorough", "zf-builder", "xhigh", 500
+            ) == ("xhigh", 500)
+            # Partial presets -> only the missing knob is resolved
+            assert resolve_thorough_worker_overrides(
+                "thorough", "zf-builder", "low"
+            ) == ("low", 120)
+            assert resolve_thorough_worker_overrides(
+                "thorough", "zf-builder", None, 200
+            ) == ("high", 200)
+
+    def test_thorough_profile_read_failure_falls_back_to_empty_config(self):
+        with patch("profile_manager.read_profile_config", side_effect=OSError("boom")):
+            assert resolve_thorough_worker_overrides("thorough", "zf-builder") == (
+                "high",
+                120,
+            )
+
+    def test_thorough_normalizes_mode_and_handles_unknown_role(self):
+        with patch("profile_manager.read_profile_config", return_value={"agent": {}}):
+            # " THOROUGH " normalizes to thorough; reviewer floor is 80
+            assert resolve_thorough_worker_overrides(" THOROUGH ", "zf-reviewer") == (
+                "high",
+                80,
+            )
+            # Unknown roles get no max-turns floor
+            assert resolve_thorough_worker_overrides("thorough", "unknown-role") == (
+                "high",
+                None,
+            )
 
 
 def _setup_board_db(
@@ -329,6 +389,65 @@ def test_spawn_agent_worker_quality_mode_cli_flags_and_non_mutation(tmp_path: Pa
         b_cfg.read_text(encoding="utf-8")
         == "agent:\n  reasoning_effort: none\n  max_turns: 90\n"
     )
+
+
+def test_spawn_agent_worker_explicit_quality_mode_skips_self_resolution(
+    tmp_path: Path,
+):
+    """Caller-passed quality_mode means the caller owns overrides: thorough self-resolution never runs."""
+    db_path = tmp_path / "zf-explicit.db"
+    _setup_board_db(db_path, "board-thorough", "thorough")
+
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    hermes_home = tmp_path / "hermes"
+    b_cfg = hermes_home / "profiles" / "zf-builder" / "config.yaml"
+    b_cfg.parent.mkdir(parents=True, exist_ok=True)
+    b_cfg.write_text(
+        "agent:\n  reasoning_effort: medium\n  max_turns: 90\n", encoding="utf-8"
+    )
+
+    mock_proc = MagicMock()
+    mock_proc.pid = 5150
+    mock_proc.poll.return_value = None
+
+    with (
+        patch.dict(
+            os.environ,
+            {
+                "ZEROFACTORY_DB": str(db_path),
+                "HERMES_HOME": str(hermes_home),
+                "ZEROFACTORY_SKIP_GIT": "1",
+            },
+            clear=False,
+        ),
+        patch(
+            "dispatcher.worker_spawner.build_shell_wrapper", side_effect=lambda c, _: c
+        ),
+        patch(
+            "dispatcher.worker_spawner.subprocess.Popen", return_value=mock_proc
+        ) as mock_popen,
+        patch("dispatcher.worker_spawner.resolve_profile_state_db", return_value=None),
+        patch("profile_manager.read_profile_config") as mock_rpc,
+    ):
+        os.environ.pop("ZEROFACTORY_SKIP_WORKER_SPAWN", None)
+        spawn_agent_worker(
+            task_id="t-explicit",
+            title="Explicit mode task",
+            description="Caller controls overrides",
+            priority="P1",
+            assignee="zf-builder",
+            workspace_path=str(ws),
+            branch_name="task/t-explicit",
+            board_slug="board-thorough",
+            quality_mode="thorough",
+        )
+        cmd = mock_popen.call_args[0][0]
+        # Explicit quality_mode from the caller: no self-resolved CLI flags,
+        # and the profile config is never read (design-doc gate preserved).
+        assert "--reasoning" not in cmd
+        assert "--max-turns" not in cmd
+        mock_rpc.assert_not_called()
 
 
 def test_spawn_agent_worker_minimal_db_preserves_automerge(tmp_path: Path):
