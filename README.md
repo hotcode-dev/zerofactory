@@ -2,7 +2,7 @@
 
 **An open-source 24/7 AI software factory for [Hermes Agent](https://github.com/NousResearch/hermes-agent).** Four isolated specialist agents turn GitHub issues and specs into reviewed, precommit-verified Pull Requests inside dedicated Git worktrees—while keeping humans in control of spec approval and final merge.
 
-[Quick Start](#quick-start-zero-to-first-merged-pr) · [Proof in Production](#proof-in-production) · [AI Factory Consulting](#ai-factory-consulting) · [Architecture Docs](docs/ARCHITECTURE.md)
+[Quick Start](#quick-start-zero-to-first-merged-pr) · [Screenshots](#dashboard-screenshots) · [How It Works](#how-it-works) · [Architecture Docs](docs/ARCHITECTURE.md)
 
 > [!NOTE]
 > **Active Beta:** Zero Factory is under active development and ships frequent improvements. Run `hermes zerofactory doctor` after upgrades to verify your local setup and profile sync.
@@ -24,28 +24,56 @@ Human (triage / spec_approval) ──► Todo (AI Queue) ──► Running (Work
 
 ---
 
-## Proof in Production
+## Dashboard Screenshots
 
-Zero Factory is dogfooded daily across multi-repository production codebases (including this repository). Metrics below are queried directly from local `~/.hermes/zerofactory.db` and Hermes `~/.hermes/profiles/zf-*/state.db` (`session_model_usage`):
+### Pages
 
-| Metric | Verified Local Production Count |
-|---|---|
-| **Completed Tasks (`done`)** | **465** across 4 boards |
-| **Pull Requests Shipped** | **426** (`zerohub`: 204, `zero-share`: 114, `hotcode-dev/zerovisual`: 96, `hotcode-dev/zerofactory`: 12) |
-| **Matched Builder & Reviewer Sessions** | **879** (`zf-builder`: 534, `zf-reviewer`: 345) |
-| **Tracked LLM API Calls** | **11,022** |
+#### Kanban Board
+4-column actor workflow (`Human`, `Todo`, `Running`, `Done`) with priority/role filters, GitHub issue sync, and live polling.
 
-Inspect recent public dogfooding PRs on this repository:
-* [`hotcode-dev/zerofactory#98`](https://github.com/hotcode-dev/zerofactory/pull/98) · [`#97`](https://github.com/hotcode-dev/zerofactory/pull/97) · [`#96`](https://github.com/hotcode-dev/zerofactory/pull/96) · [`#95`](https://github.com/hotcode-dev/zerofactory/pull/95)
+![Zero Factory Kanban Board](docs/screenshots/board.png)
 
----
+#### Activities & Telemetry
+Real-time execution feed across `zf-orchestrator`, `zf-builder`, `zf-reviewer`, and the background dispatcher.
 
-## AI Factory Consulting
+![Zero Factory Activities](docs/screenshots/activities.png)
 
-Zero Factory is 100% open-source. If you run an engineering team and want help deploying a reliable, private AI Software Factory on your own repositories—custom multi-repo architecture contracts, deterministic `.zerofactory/precommit.sh` gates, review/recovery tuning, and safe unattended execution—reach out directly:
+#### Specialist Agents & Memory
+Live status of the 4 specialist profiles, AI session history, and persistent Mem0 repository memory.
 
-* **Email:** [contact@hotcode.dev](mailto:contact@hotcode.dev)
-* **Public Q&A & Inquiries:** [GitHub Discussions](https://github.com/hotcode-dev/zerofactory/discussions)
+![Zero Factory Specialist Agents](docs/screenshots/agents.png)
+
+#### Architecture & Instructions
+Built-in reference guide covering architecture, agent roles, lifecycle stages, Git worktrees, and CLI commands.
+
+![Zero Factory Instructions](docs/screenshots/instructions.png)
+
+### Modals
+
+#### Task Detail
+Inspect task stage, priority, target repository, linked Pull Request, acceptance criteria, and advance or manage tasks.
+
+![Task Detail Modal](docs/screenshots/modal-task-detail.png)
+
+#### Create New Task
+Create tasks directly on any board and target repository with initial stage, priority, and acceptance criteria.
+
+![New Task Modal](docs/screenshots/modal-new-task.png)
+
+#### Board Configuration
+Manage linked repositories, target branches, trusted reviewers, `.zerofactory/precommit.sh`, OpenWiki, and issue templates.
+
+![Edit Board Modal](docs/screenshots/modal-board-config.png)
+
+#### Cron Automation
+Configure and trigger the task queue watchdog, daily stats, per-board improvement scanners, and OpenWiki sync jobs.
+
+![Cron Automation Modal](docs/screenshots/modal-cron.png)
+
+#### Global Settings
+Control WIP limits, max concurrent LLM workers, task timeouts, archive retention, and Mem0 / auto-dispatch toggles.
+
+![Global Settings Modal](docs/screenshots/modal-settings.png)
 
 ---
 
