@@ -30,4 +30,8 @@ agent:
 plugins:
   enabled:
     - zerofactory
+skills:
+  creation_nudge_interval: 0
+curator:
+  enabled: false
 

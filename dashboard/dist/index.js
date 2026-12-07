@@ -2518,7 +2518,7 @@ var ZeroFactoryDashboard = (function(exports) {
 						},
 						{
 							cmd: "hermes zerofactory sync-profiles",
-							desc: "Refresh SOUL.md prompts and sync root ~/.hermes/config.yaml model, providers (extra_body), and reasoning defaults to zf-* profiles"
+							desc: "Refresh SOUL.md prompts, sync root ~/.hermes/config.yaml model, providers (extra_body), and reasoning defaults, and disable auto skill updates across zf-* profiles"
 						},
 						{
 							cmd: "hermes zerofactory start",

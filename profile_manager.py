@@ -187,11 +187,14 @@ def _write_yaml_atomic_0600(path: Path, data: dict[str, Any]) -> None:
 
 
 def _sync_profile_llm_config(config_dst: Path, root_llm: dict[str, Any]) -> bool:
-    """Selectively sync root LLM settings into a profile ``config.yaml`` and strip unused keys.
+    """Selectively sync root LLM settings and skill-update guards into a profile ``config.yaml``.
 
-    Preserves profile-owned sections (``toolsets``, ``disabled_toolsets``,
-    ``mcp_servers``, ``plugins``, ``onboarding``, ``agent.max_turns``). Returns
-    ``True`` only when ``config_dst`` was modified on disk.
+    Disables autonomous skill updates (``skills.creation_nudge_interval: 0``,
+    ``curator.enabled: false``), removes stale ``skills.write_approval`` and
+    unused ``default.temperature``, and preserves profile-owned sections
+    (``toolsets``, ``disabled_toolsets``, ``mcp_servers``, ``plugins``,
+    ``onboarding``, ``agent.max_turns``, and other ``skills``/``curator`` keys).
+    Returns ``True`` only when ``config_dst`` was modified on disk.
     """
     if not yaml or not config_dst.exists():
         return False
@@ -222,6 +225,20 @@ def _sync_profile_llm_config(config_dst: Path, root_llm: dict[str, Any]) -> bool
             prof_agent["reasoning_effort"] = root_agent["reasoning_effort"]
         if "reasoning_overrides" in root_agent:
             prof_agent["reasoning_overrides"] = root_agent["reasoning_overrides"]
+
+    # Disable automatic skill creation/updates and background skill curation
+    skills_sec = cfg.get("skills")
+    if not isinstance(skills_sec, dict):
+        skills_sec = {}
+        cfg["skills"] = skills_sec
+    skills_sec["creation_nudge_interval"] = 0
+    skills_sec.pop("write_approval", None)
+
+    curator_sec = cfg.get("curator")
+    if not isinstance(curator_sec, dict):
+        curator_sec = {}
+        cfg["curator"] = curator_sec
+    curator_sec["enabled"] = False
 
     # Remove unused default.temperature key (and empty default section)
     default_sec = cfg.get("default")
