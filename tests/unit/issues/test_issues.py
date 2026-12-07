@@ -339,6 +339,40 @@ class TestImporterIdempotencyAndDeterminism:
         assert res["category"] == "feature"
         assert res["assignee"] == "human"
 
+    @pytest.mark.parametrize(
+        ("source", "issue_id", "expected_tag"),
+        [
+            ("github", "42", "github_issue"),
+            ("jira", "PROJ-1", "jira_issue"),
+            # Any other source string falls through to the generic tag
+            ("gitlab", "9", "gitlab_issue"),
+            # Case and whitespace are normalized before tagging
+            ("GitHub", "43", "github_issue"),
+            (" Jira ", "PROJ-2", "jira_issue"),
+        ],
+    )
+    def test_source_tag_metadata_normalized(self, source, issue_id, expected_tag):
+        issue = ExternalIssue(
+            source=source,
+            id=issue_id,
+            key=issue_id,
+            title="Source tag normalization",
+            issue_type="task",
+            repo_or_project="hotcode-dev/zerofactory",
+        )
+        res = import_external_issue(issue, board_slug=self.board_slug)
+        assert res["ok"]
+        assert not res["duplicate"]
+
+        with sqlite3.connect(str(self.db_path)) as conn:
+            conn.row_factory = sqlite3.Row
+            row = conn.execute(
+                "SELECT metadata FROM tasks WHERE id = ?", (res["id"],)
+            ).fetchone()
+            assert row is not None
+            meta = json.loads(row["metadata"])
+            assert meta["source"] == expected_tag
+
 
 class TestCliImportGhIssue:
     @patch("issues.github.subprocess.run")
