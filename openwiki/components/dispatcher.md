@@ -1,8 +1,8 @@
 ---
 type: subsystem
 title: Dispatch Engine
-description: The dispatcher subsystem — the centralized 13-stage task state machine, the run_dispatch_cycle lifecycle (in-dispatcher improvement scanner, autonomous recovery routing), multi-repo isolated Git worktrees, worker spawning with a spawn-grace period, the deterministic precommit self-healing gate plus the zero-token anti-slop diff gate, git/PR ops incl. the packaging-failure retry budget and the HTTPS-to-SSH push fallback, the per-commit review cap, automerge, and the WAL-tolerant stuck-worker reaper.
-tags: [dispatcher, dispatch-loop, state-machine, git-worktree, worker-spawning, precommit, anti-slop, github-pr, reaper, self-healing, multi-repo, automerge, spawn-grace, recovery]
+description: The dispatcher subsystem — the centralized task state machine, run_dispatch_cycle lifecycle (in-dispatcher improvement scanner, scheduled PO ideation triggers, autonomous recovery routing), multi-repo isolated Git worktrees, worker spawning with a spawn-grace period, Auto EGM triage routing and deterministic zf-goldfish audit capture, the precommit self-healing gate plus the zero-token anti-slop diff gate, git/PR ops incl. the packaging-failure retry budget and the HTTPS-to-SSH push fallback, the per-commit review cap, automerge, and the WAL-tolerant stuck-worker reaper.
+tags: [dispatcher, dispatch-loop, state-machine, git-worktree, worker-spawning, precommit, anti-slop, github-pr, reaper, self-healing, multi-repo, automerge, spawn-grace, recovery, auto-egm, goldfish-audit, po-ideation]
 sources:
   - id: openwiki-source-c705147b9966f3d6f300034a
     resource: repo://dashboard/routes/tasks.py
@@ -26,10 +26,10 @@ sources:
     resource: repo://dispatcher/worker_spawner.py
   - id: openwiki-source-bd2c9dd479aa89010adee0f5
     resource: repo://dispatcher/worktree.py
-generated: { by: "hermes", at: "2026-12-06T15:25:38.467Z" }
+generated: { by: "hermes", at: "2026-12-07T15:25:26.138Z" }
 verified:
   - by: openwiki/0.6.0
-    at: 2026-12-06T15:25:38.467Z
+    at: 2026-12-07T15:25:26.138Z
 ---
 
 # Dispatch Engine
@@ -69,16 +69,20 @@ Within one cycle it:
    `DEFAULT_MAX_CONCURRENT_LLM_WORKERS` caps; the task-timeout (default 1h) and
    inactivity-timeout (default 15 min) budgets are read from the settings table
    with a database fallback
-   (`repo://dispatcher/config.py#L22-L23`,
-   `repo://dispatcher/config.py#L333-L378`). EGM triage work is capped at a
-   single concurrent worker: the claim query also counts running
-   `zf-orchestrator` / `zf-goldfish` tasks and refuses to claim another one
-   while one is in flight
-   (`repo://dispatcher/scheduler.py#L160-L218`), and the claim stamps
+   (`repo://dispatcher/config.py#L368-L400`). Triage work is capped at a
+   single concurrent worker: the claim query counts running
+   `zf-orchestrator` / `zf-goldfish` tasks plus active PO ideation workers and
+   defers another triage claim while the cap is reached
+   (`repo://dispatcher/scheduler.py#L164-L171`,
+   `repo://dispatcher/scheduler.py#L260-L270`), ordering candidates recovery >
+   in-flight goldfish audit > manual triage > Auto EGM
+   (`repo://dispatcher/scheduler.py#L190-L230`). The claim stamps
    `triage_phase` (`elephant_drafting` → `goldfish_auditing`) so the reaper
    can advance the phase when each triage worker exits
-   (`repo://dispatcher/scheduler.py#L365-L382`,
-   `repo://dispatcher/reaper.py#L232-L283`).
+   (`repo://dispatcher/scheduler.py#L405-L430`,
+   `repo://dispatcher/reaper.py#L505-L575`). Auto EGM and PO ideation workers
+   always run with effective quality mode `default`
+   (`repo://dispatcher/scheduler.py#L445-L456`).
 3. **Provisions a worktree** — `setup_worktree` resolves the task's repository
    via `resolve_task_repo_path` against `board_repositories` and creates a
    dedicated `~/.zerofactory/workspaces/<board>/worktrees/<task_id>/<repo_alias>`
@@ -86,43 +90,61 @@ Within one cycle it:
    directly (`repo://dispatcher/worktree.py#L230-L645`).
 4. **Spawns the worker** — `spawn_agent_worker` launches the assigned specialist
    as an isolated `hermes -p <assignee>` subprocess
-   (`repo://dispatcher/worker_spawner.py#L122-L901`).
+   (`repo://dispatcher/worker_spawner.py#L122-L919`).
 5. **Packages** — on worker completion the task stays `running` with
    `awaiting_pr` set; `_package_and_open_pr` runs the deterministic precommit
    gate, then the zero-token anti-slop gate, commits, merges against latest main,
    pushes (with an HTTPS→SSH fallback when the OAuth token lacks workflow scope),
    opens a GitHub PR, and routes the ticket to `zf-reviewer` (or auto-merges it
    when enabled), retrying up to 3 times before parking the task in `blocked`
-   (`repo://dispatcher/scheduler.py#L1757-L2417`).
+   (`repo://dispatcher/scheduler.py#L1862-L2524`).
 6. **Reaps** — `reap_stuck_tasks` / `reap_active_workers` detect and clean up
-   hung workers (`repo://dispatcher/reaper.py#L880-L1065`,
-   `repo://dispatcher/reaper.py#L151-L691`).
+   hung workers (`repo://dispatcher/reaper.py#L1123-L1224`,
+   `repo://dispatcher/reaper.py#L383-L927`).
+
+Between claiming and reaping, the cycle also evaluates each board's PO
+ideation wake gate and spawns at most one scheduled `zf-orchestrator` proposal
+worker when due (see below).
 
 A background thread (`_dispatcher_loop` → `start_background_dispatcher`)
 drives this every `DISPATCH_INTERVAL_SECONDS` (30s,
 `repo://dispatcher/config.py#L86`,
-`repo://dispatcher/scheduler.py#L2487-L2496`), and the dashboard exposes
+`repo://dispatcher/scheduler.py#L2592-L2603`), and the dashboard exposes
 start/stop/status controls for that loop via
 `repo://dashboard/routes/dispatch.py`.
 
 ## The in-dispatcher improvement scanner
 
 The per-board improvement scanner runs **inside the dispatcher process**
-rather than as an external cron daemon (`repo://dispatcher/scanner.py#L36-L361`).
+rather than as an external cron daemon (`repo://dispatcher/scanner.py#L44-L134`).
 Each dispatch cycle reaps dead scanner PIDs with `reap_active_scanners`
-(`repo://dispatcher/scheduler.py#L126`), and when a board's active task count
+(`repo://dispatcher/scheduler.py#L127`), and when a board's active task count
 is below its cap, its `todo` count is below `idle_scan_max_todo`, no scanner is
 active for that board, and the `get_scanner_cron_config`
-(`repo://dispatcher/scanner.py#L128-L185`) cooldown has elapsed, the cycle
+(`repo://dispatcher/scanner.py#L437-L473`) cooldown has elapsed, the cycle
 launches a background `zf-orchestrator` scan of the board's repositories via
-`spawn_board_scanner` (`repo://dispatcher/scanner.py#L250-L361`,
-`repo://dispatcher/scheduler.py#L807-L855`). The scanner prompt instructs
+`spawn_board_scanner` (`repo://dispatcher/scanner.py#L671-L740`,
+`repo://dispatcher/scheduler.py#L858-L930`). The scanner prompt instructs
 `zf-orchestrator` to file findings directly in `todo` assigned to
 `zf-builder` (`--status todo --assignee zf-builder`, respecting
 `idle_scan_max_todo`) so the dispatcher picks them up without a human
-triage step (`repo://dispatcher/scanner.py#L290-L292`). Lifecycle helpers —
+triage step (`repo://dispatcher/scanner.py#L711-L720`). Lifecycle helpers —
 `get_active_scanner_pids`, `kill_board_scanner`, `reap_active_scanners` —
-sit alongside in the same module (`repo://dispatcher/scanner.py#L36-L120`).
+sit alongside in the same module (`repo://dispatcher/scanner.py#L44-L134`).
+
+### Scheduled PO ideation (in the dispatch cycle)
+
+The same cycle evaluates each board's opt-in PO ideation schedule through the
+shared zero-token `evaluate_po_wake_gate` and, when every gate passes, spawns
+at most one `zf-orchestrator` proposal worker via `spawn_board_po_ideation`
+under the global LLM-worker cap (`repo://dispatcher/scheduler.py#L944-L965`,
+`repo://dispatcher/scanner.py#L836-L968`). The worker is grounded only in
+operator-owned sources via `build_po_ideation_digest` (≤ 32 KB) and files at
+most one creation-time `P3` proposal under `ZEROFACTORY_PO_IDEATION=1`; hung
+workers are reaped with a 600s wall-clock cap by `reap_active_scanners`
+(`repo://dispatcher/scanner.py#L312-L389`). See
+[Architecture](/openwiki/architecture.md#scheduled-po-ideation--the-dismiss-workflow)
+for the full wake-gate contract.
 
 ## Isolated-worktree invariant
 
@@ -158,23 +180,25 @@ and launches a **detached** subprocess with `stdin=DEVNULL`,
 `start_new_session=True`,
 and `stderr=STDOUT` merged into the worker log, pinning `HERMES_HOME` to the
 active Hermes home so the worker is fully isolated
-(`repo://dispatcher/worker_spawner.py#L793-L838`). It then correlates the new
+(`repo://dispatcher/worker_spawner.py#L799-L872`). It then correlates the new
 `session_id` against the profile's `state.db` via `resolve_profile_state_db`
 (shared from `paths.py`) so the dashboard and dispatcher agree on which session
-a task owns (`repo://dispatcher/worker_spawner.py#L849-L892`). The spawn
+a task owns (`repo://dispatcher/worker_spawner.py#L844-L905`). The spawn
 command is `--cli chat -q <prompt>`; `--yolo --accept-hooks` are appended only
 when the `allow_unattended_approvals` setting is enabled, and
 `quality_mode = "thorough"` boards additionally get per-role `--reasoning` /
 `--max-turns` floor overrides via `resolve_thorough_worker_overrides`
-(`repo://dispatcher/worker_spawner.py#L795-L803`,
-`repo://dispatcher/config.py#L239`).
+(`repo://dispatcher/worker_spawner.py#L243-L256`,
+`repo://dispatcher/config.py#L270`). Auto EGM and PO ideation spawns always
+resolve to effective quality mode `default`
+(`repo://dispatcher/scheduler.py#L445-L456`).
 
 For `zf-reviewer` specifically, the spawn resolves the target branch
 repo-alias-aware (`board_repositories` by `(board_slug, repo_alias)`, falling
 back to the board's first repository row) and injects a
 `Review Round: Round X of Y` header into the prompt so the reviewer knows its
 position in the review budget before escalating
-(`repo://dispatcher/worker_spawner.py#L238-L330`).
+(`repo://dispatcher/worker_spawner.py#L268-L330`).
 
 Prompt context is **pre-digested in Python** before the agent wakes:
 `digest_reviewer_git_context` pre-computes the git log, diffstat, and a bounded
@@ -226,7 +250,7 @@ after one orchestrator diagnostic attempt escalates to a human.
 After precommit passes, the packaging phase runs the **zero-token deterministic
 anti-slop gate** (`run_deterministic_slop_gate` in
 `repo://dispatcher/slop_gate.py#L732`, wired in at
-`repo://dispatcher/scheduler.py#L1962-L1993`) before any commit/PR is authored.
+`repo://dispatcher/scheduler.py#L2098-L2112`) before any commit/PR is authored.
 It is invoked with the resolved board target branch plus the task's spec/description
 text (`spec_text`) and a `skip_untested_check` flag so spec-level boundaries apply
 even to paths excluded from the diff. It scans the full diff for leftover debugger
@@ -259,7 +283,7 @@ task is still `running`,
 marked by `metadata["awaiting_pr"] = true` (set by the dashboard `move_task`
 when an agent actor reports completion, and by the reaper when it observes a
 worker exit mid-package). `_package_and_open_pr`
-(`repo://dispatcher/scheduler.py#L1808-L2417`) is the single owner of that
+(`repo://dispatcher/scheduler.py#L1913-L2524`) is the single owner of that
 phase; it is idempotent and re-runs on the next cycle until it succeeds.
 The phase also carries its own failure budget: any git/PR command failure
 (including timeouts) routes to `_handle_packaging_failure`, which increments
@@ -268,11 +292,11 @@ The phase also carries its own failure budget: any git/PR command failure
 parks the task in `blocked` with `blocked_reason_type = "stuck"`, assignee
 `human`, a dispatcher comment, and a `packaging_failed` activity entry,
 instead of looping the packaging step forever
-(`repo://dispatcher/scheduler.py#L1757-L1806`). The `recover` endpoint and
+(`repo://dispatcher/scheduler.py#L1862-L1912`). The `recover` endpoint and
 `build_stuck_task_context` both surface/reset these counters
-(`repo://dashboard/routes/tasks.py#L1659-L1753`,
-`repo://dispatcher/reaper.py#L982-L1065`). When a task is closed terminally by a human or by a merged PR,
-`_finalize_terminal_done` (`repo://dispatcher/scheduler.py#L2420-L2485`) only
+(`repo://dashboard/routes/tasks.py#L2021-L2130`,
+`repo://dispatcher/reaper.py#L1225-L1308`). When a task is closed terminally by a human or by a merged PR,
+`_finalize_terminal_done` (`repo://dispatcher/scheduler.py#L2525-L2591`) only
 cleans up — stopping any stale worker, pruning the worktree, and, when
 `close_pr` is set, closing the open PR and deleting the remote branch so
 GitHub matches the board. It never commits, pushes, opens a PR, or routes the
@@ -310,7 +334,7 @@ ops).
   tags apply even on older query shapes. On success the dispatcher
   stops the worker, prunes the worktree and remote branch, and moves the task
   to `done` directly; on failure it parks the task for a human
-  (`repo://dispatcher/scheduler.py#L1596-L1650`).
+  (`repo://dispatcher/scheduler.py#L1731-L1790`).
 - **Per-PR review cap** — when a reviewer's actionable comments route a task
   back to the builder, the dispatcher increments `review_round` in task
   metadata (written alongside the legacy `commit_review_count` for
@@ -324,83 +348,108 @@ ops).
   it to `blocked` instead of looping builder ↔ reviewer forever. Once
   `review_cap_reached` is set, subsequent polls of that blocked/human task
   early-return when no new PR comments have arrived, so the cap is applied exactly
-  once (`repo://dispatcher/scheduler.py#L1461-L1503`,
-  `repo://dispatcher/scheduler.py#L1369-L1375`). The `recover` endpoint clears
+  once (`repo://dispatcher/scheduler.py#L1566-L1608`,
+  `repo://dispatcher/scheduler.py#L1473-L1480`). The `recover` endpoint clears
   `review_cap_reached`, `review_round`, and `commit_review_count`, giving a
   human-recovered task a fresh round budget
-  (`repo://dashboard/routes/tasks.py#L1701-L1703`).
+  (`repo://dashboard/routes/tasks.py#L2068-L2081`).
 - **External-issue PR linkage** — when a task carries `external_issue` metadata
   (see [External Issue Import](/openwiki/components/issues-importer.md)), the
   PR body the dispatcher opens appends `Fixes #<n>` for GitHub issues (a legacy
   `Resolves: <KEY>` branch still exists for pre-Jira-removal `jira`-source
   metadata rows) so merging the PR closes the source issue
-  (`repo://dispatcher/scheduler.py#L2247-L2261`); for GitHub issues the
+  (`repo://dispatcher/scheduler.py#L2349-L2360`); for GitHub issues the
   dispatcher additionally posts a single idempotent "PR opened" status reply on
   the source issue via `post_issue_pr_comment` (gated on `has_ai_request`,
   marker-deduped with `<!-- zf-task:<task_id> -->`)
-  (`repo://dispatcher/scheduler.py#L985-L1073`).
+  (`repo://dispatcher/scheduler.py#L1090-L1178`).
 - **HTTPS→SSH push fallback** — when `git push` of the task branch is rejected
   because the GitHub OAuth token lacks the `workflow` scope, the dispatcher
   derives the SSH URL from the `https://github.com/…` origin remote, retries the
   push against `git@github.com:…`, and — on success — rewrites the worktree's
   `origin` remote, the base repo's remote, and the `board_repositories.git_url`
   row to the SSH URL so subsequent pushes stay on SSH
-  (`repo://dispatcher/scheduler.py#L2142-L2211`).
+  (`repo://dispatcher/scheduler.py#L2247-L2310`).
 
 ## Reaper & autonomous recovery
 
 `reaper.py` detects hung workers using a shared `_compute_stuck_state` (a
 per-task max running time plus an inactivity timeout) so `reap_active_workers`
 (the only path that kills processes) and `check_stuck_tasks` (reporting /
-manual reap) cannot drift apart (`repo://dispatcher/reaper.py#L70-L134`).
+manual reap) cannot drift apart (`repo://dispatcher/reaper.py#L72-L136`).
 Because the dashboard holds many open
 connections plus an active writer, the reaper opens **WAL-tolerant**
 connections: `_open_reaper_conn` sets `PRAGMA busy_timeout`, and
 `reap_stuck_tasks` retries on `sqlite3.OperationalError` "database is locked"
 with capped exponential backoff (~30s) and returns a clean failure dict instead
 of raising, so a busy DB can never abort the watchdog tick
-(`repo://dispatcher/reaper.py#L70-L76`,
-`repo://dispatcher/reaper.py#L880-L1065`). `reap_active_workers`
+(`repo://dispatcher/reaper.py#L72-L77`,
+`repo://dispatcher/reaper.py#L1123-L1224`). `reap_active_workers`
 terminates a worker that exceeded its budget and records the session end;
 `reap_stuck_tasks` is the entry the watchdog and `check-stuck` CLI use
-(`repo://dispatcher/reaper.py#L151-L691`).
+(`repo://dispatcher/reaper.py#L383-L927`).
 
 Worker-failure handling is **retry-oriented, not terminal**: a crashed or
 vanished worker is routed back to `todo` (or `triage` for in-flight EGM drafts)
 when it was already `running` (so the
 dispatcher re-spawns it on the next cycle, up to `DEFAULT_MAX_WORKER_RETRIES`)
 and only escalates when retries are exhausted
-(`repo://dispatcher/reaper.py#L151-L691`). Exhaustion routes to autonomous
-recovery, not straight to a human: when the assignee is not `zf-orchestrator`
-and `orchestrator_recovery_count < 1`, the task goes back to `todo` with
+(`repo://dispatcher/reaper.py#L383-L927`). Exhaustion routing is deduplicated
+into one shared helper, `_transition_exhausted_worker` (behavior unchanged by
+the dedupe): triage/EGM/Goldfish tasks are excluded from autonomous recovery
+and park in `blocked` with `blocked_reason_type = "human-gate"`, while for
+builder/reviewer tasks — when the assignee is not `zf-orchestrator`
+and `orchestrator_recovery_count < 1` — the task goes back to `todo` with
 `triage_phase = "recovery"` for **one** diagnostic attempt by
 `zf-orchestrator` (which can `recover` with guidance, `report-bug` an internal
 defect, or `block` for a human gate); a second exhaustion — or any exhaustion
 of the orchestrator itself — sets `permanently_blocked` and parks the task in
 `blocked` with `blocked_reason_type = "stuck"` for a human
-(`repo://dispatcher/reaper.py#L395-L536`). Worker exits that happen *after* the
+(`repo://dispatcher/reaper.py#L342-L380`,
+`repo://dispatcher/reaper.py#L151-L161`,
+`repo://dispatcher/reaper.py#L486-L536`). Worker exits that happen *after* the
 task has already moved on (`todo`/`done`/`blocked`/`triage`, or `running` with
 `awaiting_pr` set) are preserved: the reaper clears only the process artifacts
 (`worker_pid`, `session_id`, `started_at`) instead of re-routing
-(`repo://dispatcher/reaper.py#L339-L364`). The conflict and precommit failure
+(`repo://dispatcher/reaper.py#L630-L660`). The conflict and precommit failure
 handlers share the same two-tier routing, stamping `triage_phase = "recovery"`
 after their own retry budgets (`repo://dispatcher/worktree.py#L684-L700`,
 `repo://dispatcher/worktree.py#L1165-L1185`). The reaper recognizes two more
 states: the **packaging phase** (a `running` task with `awaiting_pr` set is
 owned by `_package_and_open_pr` and is deliberately skipped rather than treated
-as an orphan, `repo://dispatcher/reaper.py#L571-L577`) and the **spawn grace
+as an orphan, `repo://dispatcher/reaper.py#L752-L753`) and the **spawn grace
 period** — a freshly claimed task with a `spawning_at` timestamp younger than
 `DEFAULT_SPAWN_GRACE_SECONDS` (180s) is treated as "spawn in flight", not an
 orphan, so the reaper does not double-dispatch the builder mid-startup
-(`repo://dispatcher/reaper.py#L573-L590`,
+(`repo://dispatcher/reaper.py#L815-L830`,
 `repo://dispatcher/config.py#L83`). A clean `zf-reviewer` exit that recorded no
 verdict via `block --reason ...` is not retried: the reaper parks the task in
 `blocked` with `blocked_reason_type = "human-gate"` and the reason "Reviewer
 exited without recording a verdict; awaiting human review", clearing
 `awaiting_pr` so the task never re-enters the packaging phase
-(`repo://dispatcher/reaper.py#L284-L294`). `check_stuck_tasks` /
+(`repo://dispatcher/reaper.py#L577-L590`). `check_stuck_tasks` /
 `build_stuck_task_context` power the `check-stuck` CLI and the dashboard's
-⚡ Recover Task button (`repo://dispatcher/reaper.py#L709-L1082`).
+⚡ Recover Task button (`repo://dispatcher/reaper.py#L928-L1308`).
+
+### Auto EGM phase transitions & deterministic Goldfish verdict capture
+
+Triage phase transitions are deterministic reaper side effects, not agent
+decisions: when the `zf-orchestrator` drafting worker exits cleanly the reaper
+promotes the task to `todo` assigned to `zf-goldfish` with
+`triage_phase = "goldfish_auditing"`; an Auto EGM draft that exits without
+saving a fresh specification parks directly for human review with an
+`unparseable` audit banner (`repo://dispatcher/reaper.py#L505-L540`). Because
+`zf-goldfish` stays `terminal`-disabled (read-only), its verdict is captured
+deterministically: `_harvest_goldfish_audit` reads the final assistant message
+from the Goldfish profile's Hermes `state.db` (read-only URI, session resolved
+by the `Task ID: <id>` title marker), `_parse_goldfish_verdict` parses the
+canonical `### SPEC AUDIT: APPROVED | REVISION REQUESTED` line and fails closed
+to `verdict = "unparseable"` with `has_blockers = true` when missing or
+ambiguous, and the reaper persists `metadata["goldfish_audit"]` plus an audit
+`task_comments` entry before parking the task in `triage`/`human` with
+`triage_phase = "human_approval"` and `awaiting_approval = true`
+(`repo://dispatcher/reaper.py#L164-L326`,
+`repo://dispatcher/reaper.py#L550-L575`).
 
 ## Step logging
 

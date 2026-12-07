@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:14a3b43dad48f548f4c414e50e852dd7e33046a2dc1a4eb24311e7bf86d51acb",
+  "pageVersion": "sha256:9e406682d18a25902ec4ecc60dc232647f8725c43c516614a0568e192fd9f929",
   "claims": [
     {
       "id": "claim_c2147ad6765547fc8b36019ed25959a4",
       "statement": "run_dispatch_cycle is the single unit of work the dispatcher, queue watchdog, and CLI `dispatch` command all trigger; it runs behind a process-level exclusive file lock so concurrent cycles never corrupt board state, and a background thread (_dispatcher_loop via start_background_dispatcher) drives it every DISPATCH_INTERVAL_SECONDS (30s).",
       "evidence": [
         {
-          "resource": "repo://dispatcher/scheduler.py#L2394-L2431",
-          "version": "repo-lines-v1:sha256:9e6195e623077efca31d14b59abe5cda578a7fe4e505e97806e283ea6a569125:eyJzZWxlY3RlZExpbmVDb3VudCI6MzgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA1ODY2OTIxMDhjNWJiZDVkOWVmZTRiZWNhY2RiZDU3ZWI5MDZkZTBjZGYxMWZiMTJiZjE3NTdmYTBiM2M2NTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNkYWQwNGEzNWJkNmM3ODBlMjFmYmZhN2RiYjNlMWQ3NDU4OTQ5YmY1ZmRlOGNmNDZmMGQ3YjUzYWQyMzAyM2IiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJlZGM1Y2MxOWU0OGUwMGVkMGVlZjMzNjI3ZjkzMzViZmQzMzExMzFkN2FlNDczMDQ0OGFiZDk2NmRiYjRlZDYifQ"
+          "resource": "repo://dispatcher/scheduler.py#L2592-L2630",
+          "version": "repo-lines-v1:sha256:ff06d36f43e954b8728229776824c2a0ee39abf0d473ed5e7d8354edfc3226a0:eyJzZWxlY3RlZExpbmVDb3VudCI6MzksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA1ODY2OTIxMDhjNWJiZDVkOWVmZTRiZWNhY2RiZDU3ZWI5MDZkZTBjZGYxMWZiMTJiZjE3NTdmYTBiM2M2NTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNkYWQwNGEzNWJkNmM3ODBlMjFmYmZhN2RiYjNlMWQ3NDU4OTQ5YmY1ZmRlOGNmNDZmMGQ3YjUzYWQyMzAyM2IiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjkxMmUzZmYzOTkzZThlZjcxYTdkYjQyMWIzOGIxNDg1MjFhODIyNWYyZWZkOWI4YjJhOGJjNWI3NThlMDZkMWMifQ"
         },
         {
-          "resource": "repo://dispatcher/scheduler.py#L40-L90",
-          "version": "repo-lines-v1:sha256:cfd5ce7aeb3b5591d1549fb8f7e5afb180c18fc7a6882b3e02f91c4dbbf99e45:eyJzZWxlY3RlZExpbmVDb3VudCI6NTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZkOGFlZDM0ZGYwNWY5NGVlNDUzZmMyMzQxMDQ3ZTBlYzZjZTRhZGM4YjNmODI1ZjQ3NDJhNzVmZWZhNjU0YTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFmZTExYmNkNTE4MGQyYjg0ZDE1MjRiMTg2MzVhZmNkYTkzOTU5M2E2NGI2NzY4NmI0OTU0OGY2NDc4ZTc4MTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQzZTZiMmEzODVkNjBlYTMzYTdlNmEwZTQxMmRiNmVlYjkxYjhjMGE1NDcwNjkzMmIyMzI1YjAzMWRkODJkODUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjkwNWUxOTMwYTIxMDZjYTcxOWQ4NWI4ZTk1MDMwYjJkNDA2Njk3YTA0NzIyYTM2ZTA3ZmZlYmIxZjQyMTJkNTQifQ"
+          "resource": "repo://dispatcher/scheduler.py#L43-L90",
+          "version": "repo-lines-v1:sha256:495165698e29a3bcdce167f7ffd038dd6503c393e5bdd7e9c53c4bce4ac92709:eyJzZWxlY3RlZExpbmVDb3VudCI6NDgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZkOGFlZDM0ZGYwNWY5NGVlNDUzZmMyMzQxMDQ3ZTBlYzZjZTRhZGM4YjNmODI1ZjQ3NDJhNzVmZWZhNjU0YTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAyMTkyNzkwZjA4YjcyMzMzYzllYzgxYzQzZGNmOWY1MTI1ZDkyYzM2YzQ4MzVlNjlhZWIzMjc5ZWUzMWEzYzgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQzZTZiMmEzODVkNjBlYTMzYTdlNmEwZTQxMmRiNmVlYjkxYjhjMGE1NDcwNjkzMmIyMzI1YjAzMWRkODJkODUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAzN2JiMTU3NzQxNTc0YjE4NjAwMTVhNGY1NTM2YzFjMzg4MzA0ZTE3OTQyOGM2ZWU2NmUwMjE1MWE4OTdlMGIifQ"
         }
       ]
     },
@@ -69,8 +69,8 @@
       "statement": "spawn_agent_worker launches the assigned specialist as a detached hermes -p <assignee> subprocess with stdin=DEVNULL and stderr=STDOUT merged into the worker log, pinning HERMES_HOME to the active Hermes home (spawn flags are --cli chat -q <prompt>, with --yolo --accept-hooks appended only when allow_unattended_approvals is enabled, and quality_mode='thorough' boards additionally get per-role --reasoning/--max-turns floor overrides), then correlates the new session_id against the profile's state.db via resolve_profile_state_db. For zf-reviewer specifically, the target branch is resolved repo-alias-aware (board_repositories by board_slug+repo_alias, falling back to the board's first repository row) and the prompt carries a 'Review Round: Round X of Y' header plus the spec text and skip_untested_check flags into the pre-digested git context.",
       "evidence": [
         {
-          "resource": "repo://dispatcher/worker_spawner.py#L122-L901",
-          "version": "repo-lines-v1:sha256:8d9053bbe5c2fcd73fadbac116932a44c2dd952beef2f3099557de7950fe7614:eyJzZWxlY3RlZExpbmVDb3VudCI6NzgwLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJiNDViM2ZkMjgzZTdkZmI1ZTkyOGYyODcxMDVlMDRlNGJjYzRhNzNlMTZmNjgzYmRmOTlkYjg2MGQ1NTdiNzk5IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJiYzI5YmYxMGRiNTcwMmI1YmRmZWEwMDgzNTViMmRjY2QzZWQyYmZkYjhiNjE4OWJmZjYwMmQ5NWFmMmJhMjg3IiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI0NTUwMzA0MjQzYTQ3ZDNiYjUwNDk2MjZhZDY5YjBkYjQyMDMyNmU4MDU1NGI5MjFlMmFlYzdkZDIwOTAwYTUyIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlYTcyZDUyNmU0MzU2OTk2ZTQyMWJkYzkyNzVlMjI3NWMwOTk0ZDEyNDI3ZjQ5NzUxNjdmMjZhMjAzNWZiMzc4In0"
+          "resource": "repo://dispatcher/worker_spawner.py#L122-L919",
+          "version": "repo-lines-v1:sha256:215762b747ad538d0270b29e7028b4b04ef0fde1107cef35be9b3d99033b5775:eyJzZWxlY3RlZExpbmVDb3VudCI6Nzk4LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJiNDViM2ZkMjgzZTdkZmI1ZTkyOGYyODcxMDVlMDRlNGJjYzRhNzNlMTZmNjgzYmRmOTlkYjg2MGQ1NTdiNzk5IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI1NmM5OGQ5OTY3YjQwNmIzNWY5NjU1NzVmZjY1ZDNlZGEyZGZhMjVlNzgzZjFlNGZmZWQ1OTc0NmI5ZGMxYjFjIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI0NTUwMzA0MjQzYTQ3ZDNiYjUwNDk2MjZhZDY5YjBkYjQyMDMyNmU4MDU1NGI5MjFlMmFlYzdkZDIwOTAwYTUyIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MCwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0"
         }
       ]
     },
@@ -116,19 +116,27 @@
     },
     {
       "id": "claim_7414caddf45c4549ae10dc50ac6b83c1",
-      "statement": "reaper.py detects hung workers using a shared _compute_stuck_state (per-task max running time plus inactivity timeout) so reap_active_workers (the only path that kills processes) and check_stuck_tasks (reporting/manual reap) cannot drift apart; reaper DB connections are WAL-tolerant (PRAGMA busy_timeout) and reap_stuck_tasks retries on sqlite3.OperationalError 'database is locked' with capped backoff; worker-failure handling is retry-oriented (a failed or vanished running worker returns to todo for re-spawn up to DEFAULT_MAX_WORKER_RETRIES), while worker exits that happen after the task has already been handed off (todo/done/blocked/triage, or running with awaiting_pr set) are preserved — the reaper clears only process artifacts (worker_pid, session_id, started_at) instead of re-routing; on exhaustion with assignee != zf-orchestrator and orchestrator_recovery_count < 1 the task is routed back to todo with triage_phase='recovery' for one autonomous attempt, while a second exhaustion stamps permanently_blocked with blocked_reason_type='stuck' and assignee 'human'.",
+      "statement": "reaper.py detects hung workers using a shared _compute_stuck_state (per-task max running time plus inactivity timeout) so reap_active_workers (the only path that kills processes) and check_stuck_tasks (reporting/manual reap) cannot drift apart; reaper DB connections are WAL-tolerant (PRAGMA busy_timeout) and reap_stuck_tasks retries on sqlite3.OperationalError 'database is locked' with capped backoff; worker-failure handling is retry-oriented (a failed or vanished running worker returns to todo for re-spawn up to DEFAULT_MAX_WORKER_RETRIES), while worker exits that happen after the task has already been handed off (todo/done/blocked/triage, or running with awaiting_pr set) are preserved — the reaper clears only process artifacts (worker_pid, session_id, started_at) instead of re-routing. Exhaustion routing is deduplicated into the shared _transition_exhausted_worker helper (behavior unchanged): triage/EGM/Goldfish tasks are excluded from autonomous recovery and park in blocked with blocked_reason_type='human-gate', while for builder/reviewer tasks with assignee != zf-orchestrator and orchestrator_recovery_count < 1 the task routes back to todo with triage_phase='recovery' for one autonomous attempt, and a second exhaustion stamps permanently_blocked with blocked_reason_type='stuck' and assignee 'human'.",
       "evidence": [
         {
-          "resource": "repo://dispatcher/reaper.py#L151-L691",
-          "version": "repo-lines-v1:sha256:9a258acee6e6e901d7afd051e6fb4eaaa9c6057b7bdbb10ddc198f2f81f691d2:eyJzZWxlY3RlZExpbmVDb3VudCI6NTU4LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJhZWQ3NWM4ZGE2MzU4ODExNTUwYjJlYTE1ZjliZjAwM2ZiZjRhMzlkOWU5MDQ0Yzk3MGU2MGIxNDRlNDllZjQ3IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIwMWJhNDcxOWM4MGI2ZmU5MTFiMDkxYTdjMDUxMjRiNjRlZWVjZTk2NGUwOWMwNThlZjhmOTgwNWRhY2E1NDZiIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI4NGIxMjJlYjRiNTk4MTI2MjVkODQ0ZjVmMWUzMGYzZGJkYjIzYjYwNTY5OTJmYTQzMWQ0NTNlMWQ4NDgwNDcxIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiIzNGM2ZmY3MGQ0ZjJjYWY4MTAyNDc4OTQ0Y2ZjYjI3ODM2Zjk3NzkzYTEwYTQwNDBmZTUxYjE3ODdmY2QzMmVhIn0"
+          "resource": "repo://dispatcher/reaper.py#L1123-L1224",
+          "version": "repo-lines-v1:sha256:2ac1d6e16da8875b8aa42748415672b7d2dbf223dff3f83b5d6e9847e9e515ee:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAyLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiIzNzBjZTE5OWZhOWExOTNkZmQ3NDRiNGYyNGUwNjE0NWU1NDQ5MjdhN2RjZDg2OTEzOTE5Y2ViMTdiNjY1NjEwIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIwMWJhNDcxOWM4MGI2ZmU5MTFiMDkxYTdjMDUxMjRiNjRlZWVjZTk2NGUwOWMwNThlZjhmOTgwNWRhY2E1NDZiIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIzNTQyOWIxY2FiOWJiOTAzZTU1OGVlYjY0YTRiN2U0MzkwODFhZWIzNmM3NDhlNjMwOWRkNzc1NTBjODZhNmJjIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJiZGIzYTVmMGU5ZDI4YjAxNDRjMWFjN2FmMmU3MjljN2ViNTU4N2Y0OTYxNDRmODc5MDllY2ZlMGNjNTE1ODY3In0"
         },
         {
-          "resource": "repo://dispatcher/reaper.py#L70-L134",
-          "version": "repo-lines-v1:sha256:9a5a9dbbbfc1cdeb96192d1fc29d1a971cfb3dfb9bc67702ffd7560824bb6642:eyJzZWxlY3RlZExpbmVDb3VudCI6NjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA5ZTJiMDdiYTgwN2MwNWQ3MjZjZmUxMWZmYTVmMTdhYzczNGJjMGU2YWEyYzgwYjgxODJlMjA3N2MwNWU4ZDkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgxYjMwZTk5MmI2Yzc3YTc4NjczMjAzOTdkMjZmM2UyNTRlZjA2MjI4NWI4ZTc3MGJhNjNlYWQ2YzViZmM1MWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFmZTFhZDY4MDk4MDRlODYyODg3M2ZiM2Q2NjFiNTU0YTMwZGEzMWJmNmI1MzRjZDQ5NGUxYjQyNjYxYTFlNDkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjkxOWQ1NGNlZjEzNGJhNmY2ZDQzYmQ3ZWIwYTA4Zjg5ZjJiZTJlNTk4OTkyZjliYTUwMmMwZmNkODE5ZGZiMzYifQ"
+          "resource": "repo://dispatcher/reaper.py#L151-L161",
+          "version": "repo-lines-v1:sha256:04c689b35dff65a7bc95b1b7ba90c8108f45a430a34fb09b4dfb2aaa1f1c6aec:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNlYzJiMTBkN2I2YmZmY2YzZGUwMzZiZTVmMzFkYjNiYjJhMjFkZmM2ZjUzYWUyYzNmYjEyZWZjNDY0ZTI1YzEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMwYzFmMTg4ZjE0MmVkN2E4MjQ2ODBiMjA3MTcyYzU1MTliYzYxNGE0OGZkYTdjZjE2N2VkYjhkZGY3OTk1NmMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ1OTg1ZTY1Njk2NjQzYzM1ZDk4YjYzMDI3Zjc3NmVmN2Y5NmU2Nzg0Mjg4OTIxM2I3YjM1OWFiM2NkMzRjMTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdlMmIyOTFhNWQ0ZDk1MjI2ZTA1ZWZiMjc3ZDEwNTkzMDhkMzM1N2I3Yzk2YzZmNzBlMDA3YWMyOTkyYmJhM2IifQ"
         },
         {
-          "resource": "repo://dispatcher/reaper.py#L880-L1065",
-          "version": "repo-lines-v1:sha256:5d2815f807aba5f26324b20e3aab1bf6bb3b8311f5a43e1e842a47db33ee72c4:eyJzZWxlY3RlZExpbmVDb3VudCI6MTg2LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiIzNzBjZTE5OWZhOWExOTNkZmQ3NDRiNGYyNGUwNjE0NWU1NDQ5MjdhN2RjZDg2OTEzOTE5Y2ViMTdiNjY1NjEwIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJmYTExYzA1NjdkMGE1ZjllOWIxMzVmNjVjZDI1MzcyZGZkNjI4Nzc1ZjdjMWVkMjUzZjhiYWQ0MmRkMmQ2NjY5IiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIzNTQyOWIxY2FiOWJiOTAzZTU1OGVlYjY0YTRiN2U0MzkwODFhZWIzNmM3NDhlNjMwOWRkNzc1NTBjODZhNmJjIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MCwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0"
+          "resource": "repo://dispatcher/reaper.py#L342-L380",
+          "version": "repo-lines-v1:sha256:3788f70dc65b19d8e95aca913bd26f12d89ff1af80aae16f390abc30c1699fd3:eyJzZWxlY3RlZExpbmVDb3VudCI6MzksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkwMTcyN2M4ZmFkNjBmMzhmMjNmODIzODcwNGZiMGE2YWZiZDkxNzhjZTE2ZjJmYWY5N2FlNTJjNmIxZjNiOGUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU5MDlhNTNhNjE4ZDAyOGUxZDMwMDBjMGE3YWJjZWVjYmU1ZmIzN2Y0ZTUxMWVmZTQ2NjQzZmFkNmU2Njg3MmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg0YjEyMmViNGI1OTgxMjYyNWQ4NDRmNWYxZTMwZjNkYmRiMjNiNjA1Njk5MmZhNDMxZDQ1M2UxZDg0ODA0NzEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM5NjI1ZDAzNDBiNzA4ZjY5ODJlZmM5NzQ4ZWI5NmQ4ZTU4MzFjODJiYWFhNjc0ZjE2ZjA0NGRhNDdlZDUwYjMifQ"
+        },
+        {
+          "resource": "repo://dispatcher/reaper.py#L383-L927",
+          "version": "repo-lines-v1:sha256:84081c684570aaefd23a05aa47c0e2e03a72ce0d93fd237e145eafc47af1d962:eyJzZWxlY3RlZExpbmVDb3VudCI6NTQ1LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJhZWQ3NWM4ZGE2MzU4ODExNTUwYjJlYTE1ZjliZjAwM2ZiZjRhMzlkOWU5MDQ0Yzk3MGU2MGIxNDRlNDllZjQ3IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIwMWJhNDcxOWM4MGI2ZmU5MTFiMDkxYTdjMDUxMjRiNjRlZWVjZTk2NGUwOWMwNThlZjhmOTgwNWRhY2E1NDZiIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJiM2RmMmFjZjA2ZThjM2YwM2M3MTM1YzZlOGFjNWE5Y2E1NDMyYWJlMDZhNzRhY2EwZmRkOWE1M2EwMDhmOTg3IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiIzNGM2ZmY3MGQ0ZjJjYWY4MTAyNDc4OTQ0Y2ZjYjI3ODM2Zjk3NzkzYTEwYTQwNDBmZTUxYjE3ODdmY2QzMmVhIn0"
+        },
+        {
+          "resource": "repo://dispatcher/reaper.py#L72-L136",
+          "version": "repo-lines-v1:sha256:9a5a9dbbbfc1cdeb96192d1fc29d1a971cfb3dfb9bc67702ffd7560824bb6642:eyJzZWxlY3RlZExpbmVDb3VudCI6NjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA5ZTJiMDdiYTgwN2MwNWQ3MjZjZmUxMWZmYTVmMTdhYzczNGJjMGU2YWEyYzgwYjgxODJlMjA3N2MwNWU4ZDkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgxYjMwZTk5MmI2Yzc3YTc4NjczMjAzOTdkMjZmM2UyNTRlZjA2MjI4NWI4ZTc3MGJhNjNlYWQ2YzViZmM1MWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFmZTFhZDY4MDk4MDRlODYyODg3M2ZiM2Q2NjFiNTU0YTMwZGEzMWJmNmI1MzRjZDQ5NGUxYjQyNjYxYTFlNDkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ5OWQ5YmVhOWI2NjNhYzAyMmMwZjFkMTQyM2ViMTVjM2Y4M2E1M2QxMTE2ODk1MDdkNTg1MTc1ZmVmMTAyZDUifQ"
         }
       ]
     },
@@ -210,15 +218,27 @@
     },
     {
       "id": "claim_45cf636664ea4b51ab5b0d3941c15223",
-      "statement": "The per-board improvement scanner runs inside the dispatcher process: each dispatch cycle reaps dead scanner PIDs via reap_active_scanners and, when a board's active task count is below its cap, its todo count is below idle_scan_max_todo, no scanner is active for that board, and the get_scanner_cron_config cooldown has elapsed, spawns a background zf-orchestrator scan of the board's repositories via spawn_board_scanner; the scanner prompt instructs zf-orchestrator to file findings directly in `todo` assigned to zf-builder (--status todo --assignee zf-builder, respecting idle_scan_max_todo) so the dispatcher picks them up without a human triage step; lifecycle helpers (get_active_scanner_pids, kill_board_scanner, reap_active_scanners) live in dispatcher/scanner.py.",
+      "statement": "The per-board improvement scanner runs inside the dispatcher process: each dispatch cycle reaps dead scanner PIDs via reap_active_scanners (which also enforces a 600s wall-clock cap on PO ideation workers) and, when a board's active task count is below its cap, its todo count is below idle_scan_max_todo, no scanner is active for that board, and the get_scanner_cron_config cooldown has elapsed, spawns a background zf-orchestrator scan of the board's repositories via spawn_board_scanner; the scanner prompt instructs zf-orchestrator to file findings directly in `todo` assigned to zf-builder (--status todo --assignee zf-builder, respecting idle_scan_max_todo) so the dispatcher picks them up without a human triage step; lifecycle helpers (get_active_scanner_pids, kill_board_scanner, reap_active_scanners) live in dispatcher/scanner.py.",
       "evidence": [
         {
-          "resource": "repo://dispatcher/scanner.py#L36-L361",
-          "version": "repo-lines-v1:sha256:faec9f1eef96c595d1fa25e4786b151c8f32b3694b6f3c0ec115ad4958c144d6:eyJzZWxlY3RlZExpbmVDb3VudCI6MzI2LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI1Y2I0YTVlZGVkMzA5OWI1ZjM2NjUyM2RjMjRlZjFlOWUwNWU5YTI3MDQ5YzFjMTg4NmUyMjI0NmNmMjQ5YjllIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJlZTdjOTU3YmNiNDRmYjY3M2M5OGIwMDUwYTc1ZDM4MDgyZGI4MWQ5MThkZTMxM2EzZjA3YzEyMzUzMDZkN2VjIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJhMWQ2N2ExMWQ0NDk4NTk4MjEzOWIxZGZjMjI4MTViMzE1MzBkMzg1ZTdjZGQxYjJiMzczZmY4YWI5Y2NiZTU5IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MCwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0"
+          "resource": "repo://dispatcher/scanner.py#L277-L389",
+          "version": "repo-lines-v1:sha256:3d4ffd5de88e8350425b60cdc624692e8a648696fc027b695204b2cef4756a26:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEzLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI1NGIwOTA4ZjM4ODQ4NmE4ZDhkNmY3MjVkZTU0ZTIzYmZhNDIyY2RkOTJjYWE2MDEwM2RmMzQxOWVkNzY2NDg0IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI4MTc1NjcyN2U2MzM5OGNhNTU4MzFlZWNmMzJmYzAxMzk2YWI3NjkxYzk2MjVlMzk2NGRlMDY3NDVjOGExNDFiIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIxOTMxNjJjODIwNTU1ODg1ZmFiZWViYTYxYmU1MmU3MjY1M2IzZGJiMjNlMjI2ZjY3N2UxNWE0Mjg1MDdkMDQxIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJmMzgxNjBhZTMyZWE3NzZhNjE4Y2MyZjIyYjc0OTk3YzBiZGIyMGVmM2U2NThmZGVhZWFmYmQ2YTVhNjNkYTk4In0"
         },
         {
-          "resource": "repo://dispatcher/scheduler.py#L807-L855",
-          "version": "repo-lines-v1:sha256:28b90431c7dfaa8e4131b50f9607e80522815e7875ce1ae3ce003e2b89220c73:eyJzZWxlY3RlZExpbmVDb3VudCI6NDksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE2ZmVhMDVlNDllNTQ4ZDMyZjNmODhhZTEzOGZiNzRiYWFhZDg0YzM1ZmNhZDc4ODMwYTIwMWVkZjkwOWMzMDMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVkM2FiYTVjN2ViNTA5YzIwOTVmY2MyNWQ3NzcyNjkyYjkwNDVkOTExMmUyY2ZiOTBiMjNkYjYwYTMzMTkzNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZmOWVlZGFjMDQ3YjVjN2E5MWIyMzIzZTRiZmM4MTM4ZGE2NGI0YTc3YTQxZmJhMmNmZTA4NDBmYjRlZjliODgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjkyMDhiNWFmNTE1Nzk2ZmI4NjhhMGQ1ODM2YmMyYzk4OWVmYTE2NWFjNTc5NTQ4NjNlNDRmNjEzMDk4MjRhOWIifQ"
+          "resource": "repo://dispatcher/scanner.py#L437-L473",
+          "version": "repo-lines-v1:sha256:725501420236372041f7e542c53087d75400be6de3c951b87d52a4a4fba2bc8b:eyJzZWxlY3RlZExpbmVDb3VudCI6MzcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE4OWNjOWFlNDgwYmI2OGRkZTQwNWY0Yzg4YTZmZjM4ZDY3YTgxMzU3MmQwMTlmY2I0YzVlYjM2YjJlZTNkYmQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhjYzRhN2QxY2M3OTZhYmEzZTQ2NzIzMzI3ZjUxN2U5ZjgxMTk4MmQyNTBmMDcwMjk4NmU0YjU3NjRhZDk1ODkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjgzMGZlNDJlNDNiZThiOWZlZDE2NWZlMTNlMGVhZDJmODczMjAzNGM4N2MxMTQ3NWU4ZjExMmY2OTFmOTRjNGYifQ"
+        },
+        {
+          "resource": "repo://dispatcher/scanner.py#L44-L134",
+          "version": "repo-lines-v1:sha256:4807b571204bfd5245fcd3f82aa5076601487119f9b2a748b344236034e1b8c7:eyJzZWxlY3RlZExpbmVDb3VudCI6OTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE1NDA4OTk1ZTdjNmQ4MjQ1ZGNlOGY3ODA3MTM4NDYzYzRlYmJmZWVkNjViOWQxNzdlZDNjNjY5Njk1OGFlMzMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNiNDZlNDcwYzhiYTcxNjQ5MjZmYzZlMWVkMWRhNmZmMzJhM2IwNTYzMDljOGRiNGE5NTljN2IzNjkwNzM5ZDciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhkOTdlZTkwNzRhZGQxYWU2ZGMxMzcyOGI3MjI1NDg2YTQwOWZkZGM5Mzg1YjdlODA5YTE2YjIyNWFhMjA1MmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRlNzU3NWMzYjc3NzZjZjJmOWMyYmZiY2E0NGYyMTQ4MTNhNzgyN2VhYTljMzg0NTRjNzAzYjY4OWE3NDQzODYifQ"
+        },
+        {
+          "resource": "repo://dispatcher/scanner.py#L671-L740",
+          "version": "repo-lines-v1:sha256:e8d655418d870cfec1a7cadfc0619586651f3f153b23b17490d654ee0f1475fc:eyJzZWxlY3RlZExpbmVDb3VudCI6NzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg0NWIwZTk2ZGYzYTY4N2RjMTkxYTM2OGQ4NzFjMGEzOGJmYjAwNjVhNmI4MTBmNDA0NjhhODkzODljODM5OTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNlNjUwZjgwNWZjNWE2OTNmNzg4N2I2ZGZjMzEwNzU4NjJiZjkyYzE3ZmE4MjE0Mjk1YjA0YzZkM2VkZGU5ZDciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhjYzRhN2QxY2M3OTZhYmEzZTQ2NzIzMzI3ZjUxN2U5ZjgxMTk4MmQyNTBmMDcwMjk4NmU0YjU3NjRhZDk1ODkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZmNzVhZGIxODczOTQ5ZGJkMzZjNjQwODgzZDc5MWJlNDljZjY0MWIzMTU2OGRjZjQ4YmI2ODEwMTEwYmJjN2UifQ"
+        },
+        {
+          "resource": "repo://dispatcher/scheduler.py#L858-L930",
+          "version": "repo-lines-v1:sha256:9dcc5df9d71246dc22388265dfe394d8a9f13542048772893f2fe1a28e872902:eyJzZWxlY3RlZExpbmVDb3VudCI6NzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUxODYyZTJmZWI4YmJjYmM3Y2NhNmYxMGE4NTAzMDJhNTJjY2EyM2IwOTE0NjdiMzljMDcyOGY3OGE4OTU4MTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcwZjIxOTdmNTk3MzZkNTk1YjcwYzkyMTE2ZWJmMzAzZjk1MWYxMzRiNGJiYzk2MTRmMzNiZDYyZDk3NDUwOTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjExYzllNzM2YzQ3YTQ0ZmI4NjVmMjJiY2E0ZjkyMzVlZDI3NzU0MzI1YmIxNmMxNWU0OTE1OGVlY2U0NjAzMDQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjIzODlkZGY5YjU0YTcyOWVjMzE4MTk2NzM1OGZkMWZmNmQzYjc1M2Q0Njg1ZDRjOTNhNjRhNzI1NDdjOWIyNTQifQ"
         }
       ]
     },
@@ -257,10 +277,60 @@
           "version": "repo-lines-v1:sha256:4aa7abfcc12fb059ffa8379668f699fba03b942888a1c23b5751638a01acdc66:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZmNmI3ZmZiODIwMzdhMmJlYTk2YjE0MTU4Yzg3ZDFlN2IwNDM4NzhkNWU5ODJmMDQ5MjA3MWM1MzUxMWYxNDIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdkMDhiMDllODc4ZDdlMGVkYjhjYjkxN2ZlMjY1OTFmY2M0YWM3ZjhmMTRmMTZhY2NkNWQyYjM2NGIwZDgwZDYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFlMzFjZmE2MTc0M2Y0MTI3Zjg5NzEwMmVkODdjNmQ2YmMyMTQ0ZTFmMjBmYjM3NzFlMTFiYzZiMTdkZTZmZjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRhMzBiNWU5N2Y5N2VjYjQ4YjllNmM1YWRmYTViYzIzY2JiMTE5MWQ4NjQwMDkzYmNlYTQ2ZDRkMDcyM2RkODIifQ"
         }
       ]
+    },
+    {
+      "id": "claim_47f9cd3895e9489c9a627d5d35002bb3",
+      "statement": "The dispatch cycle orders triage claims by tier — recovery > in-flight goldfish audit > manual triage > Auto EGM — counts active PO ideation workers against the single triage-slot concurrency cap, and Auto EGM / PO ideation spawns always resolve to effective quality_mode 'default' regardless of the board's quality_mode.",
+      "evidence": [
+        {
+          "resource": "repo://dispatcher/scheduler.py#L164-L171",
+          "version": "repo-lines-v1:sha256:5f0a4137442b02d907a5479864d94a91f86abdd5d3d2ede31412402ee071daee:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTQzNzlmYmY3N2QyODMxMzMwNDQzMmZhNDcwNGNiNDc4NDU2ZjIwMDMwM2QyZTUwYTRiNmUxYjU4ZmE2OGJhMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDAwMTA1ZTBhNjg1MjFjM2QzMzI2MTUzOTBlODU5ZTM5Y2YyNDEyNzRhN2Q3ODFkMTk2YTNhZGEwN2IxMGZkNyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOWQyOWRjYmE3M2M2NmU1MWMyYmFmODllNjBmY2U5NzAwMDZkY2YxNjI0NjliMDc5NTljNzM2MDEwZDQ0ZjdlNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjJjMGNmNTMyOWY0YjQzYzY5MDBiMTVmMGY2NDI4MWI2MmQzZTFjMDdhMGU5NGE0NGFmNGE1MzYyNGQ3Nzc3NSJ9"
+        },
+        {
+          "resource": "repo://dispatcher/scheduler.py#L190-L230",
+          "version": "repo-lines-v1:sha256:9c965d7bafc35c036886d07c22895e876982661f52bddc91b0b28c4258414aca:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgyOGUzNmUxZWIzODZiZWFlZjUxOWUyYmU2ZTE2ZGUxMjc5NWMyYjMwNGM5ZDUxMzkxMTdiYTJjOWQ1NmQ3OTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIzYWNkNTZiNTlkYjdjYTkyODM3MDJmMDdmNzFiOThjNTJiZjZjYzc5ZDdiMDhiZWIxYTc0NmVkM2YxODRiYjAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM5NmFjOWU1OGE2MDQ3YTI5NzdiMmFiNzc5Zjg2MmE1ZGJhNjEyNjYzYzFmNWI2N2U4NTRkMzMxZTViMDE2ZjYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZlNzc5Y2VmMmZiYTg2NTliOGM5NzRjNWNmYTVlZWJjMTA2YjEzYzVjY2RjOGM2NjFkZDAyYWNhYzAyZTM5ZGEifQ"
+        },
+        {
+          "resource": "repo://dispatcher/scheduler.py#L445-L456",
+          "version": "repo-lines-v1:sha256:fd4819f801d153033a3649c49af92a0ab3614584c89357659ff3c8171e8ace52:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVlNGViY2UxNDNhN2VkMWVhNDUwMTQ4OTVjMzYyYWVlMDJiYTEyMGIxNWJmZDZkODgyYzk4ZjY0NjUwMWI2ODEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk2MjRiZDNmNjkyZDVmMmM4NTBiOWRkY2U2OTU1OGIzNTA4NTRkYWVhN2E2OThmODc1YzFlNmE1NzRkYWQzYmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE3NmIyYjRkN2U5M2VmNjEyNmQ2Yjc5NDQ4MjU3N2RjMmRkN2JjMDUyOTQzODRmMThhY2JjMDQyZDYyNjhlMjQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImViY2RhOGIwMmJlZmZiNGQyMWI3MDE3YWIyMGQ5MDIwN2U4Y2M1OGM1YzBkNTBjZTQ1MTc5ZTljMjhmMDZlMDkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_cf743dcada054ab69131ed48267a6d0f",
+      "statement": "zf-goldfish verdicts are captured deterministically by the reaper: when the read-only zf-goldfish audit worker exits cleanly, _harvest_goldfish_audit reads its final assistant message from the Goldfish profile's Hermes state.db (session resolved via the 'Task ID: <id>' title marker), _parse_goldfish_verdict parses the canonical '### SPEC AUDIT: APPROVED | REVISION REQUESTED' line (failing closed to verdict='unparseable' with has_blockers=true when missing or ambiguous), and the reaper persists metadata['goldfish_audit'] plus an audit task comment before parking the task in triage/human with triage_phase='human_approval' and awaiting_approval=true; an Auto EGM draft exiting without a fresh specification parks directly for human review with an unparseable audit banner.",
+      "evidence": [
+        {
+          "resource": "repo://dispatcher/reaper.py#L164-L326",
+          "version": "repo-lines-v1:sha256:a3308db4e39f391a8b5ab0fd168999e98f81cc03edc1e684ec2ed547d597ad3a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYzLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJiN2E1ZTQzODI1MDRjNWZjMzcyODBlOGY4NjU2YjRiOWZhY2MxYThiMzMzYjRhYmRkYTE5ZjFjZTYyOTY2YjAxIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIwMWJhNDcxOWM4MGI2ZmU5MTFiMDkxYTdjMDUxMjRiNjRlZWVjZTk2NGUwOWMwNThlZjhmOTgwNWRhY2E1NDZiIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI4Y2M0YTdkMWNjNzk2YWJhM2U0NjcyMzMyN2Y1MTdlOWY4MTE5ODJkMjUwZjA3MDI5ODZlNGI1NzY0YWQ5NTg5IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI0NjA0Y2M0MmYwMjljMDRiNTkxYzBiMGE5MmIwYWQ4MmRjYjgwODZiNTJiNDkxNjhhY2ZmNmIwOTAxYmZkNWQ4In0"
+        },
+        {
+          "resource": "repo://dispatcher/reaper.py#L505-L575",
+          "version": "repo-lines-v1:sha256:2039d3de8b38dd14c5aa85edaf0522b7147b4c848bf68e30ac35aeef8d93fcf8:eyJzZWxlY3RlZExpbmVDb3VudCI6NzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhkYTUzMTI5MjY4N2JlZDQxMTRmNWQwYmE2NjA1OGY5MjRiN2E3OWIyMWI0ZGI5NjU3MTI4YTI0ODQwMjUyNzYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3NjcyODRhZjg4ZWQwYzY4YmY0MWIyYjRmZjVkMGQwNmZmZWFlODNlNDA5NTcyYTkwYTEzOWU2MjM0NjAxMTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM1YjlmM2VkNzM4OGVkOWNiOTE5NWVkYzVhNDgzZDZkZDNjM2M0YzJiMTU5N2RjMTEyM2U0YTYyNzNhZjkzYjIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFlZThhMjA1YWQ1NmJiNWIyMzg1ZWYxMTdkNGMzNWE1NzNkNzFiZTE1MGNmOGU1M2I5ZjczMjg3OTE3YzVhYmQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_03e6f1494a99405ebd20fade34e7cada",
+      "statement": "Each dispatch cycle evaluates the per-board PO ideation wake gate (evaluate_po_wake_gate) and spawns at most one scheduled zf-orchestrator proposal worker via spawn_board_po_ideation when the global LLM-worker cap allows; hung PO workers are reaped by reap_active_scanners with a 600s wall-clock cap.",
+      "evidence": [
+        {
+          "resource": "repo://dispatcher/scanner.py#L277-L389",
+          "version": "repo-lines-v1:sha256:3d4ffd5de88e8350425b60cdc624692e8a648696fc027b695204b2cef4756a26:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEzLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI1NGIwOTA4ZjM4ODQ4NmE4ZDhkNmY3MjVkZTU0ZTIzYmZhNDIyY2RkOTJjYWE2MDEwM2RmMzQxOWVkNzY2NDg0IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI4MTc1NjcyN2U2MzM5OGNhNTU4MzFlZWNmMzJmYzAxMzk2YWI3NjkxYzk2MjVlMzk2NGRlMDY3NDVjOGExNDFiIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIxOTMxNjJjODIwNTU1ODg1ZmFiZWViYTYxYmU1MmU3MjY1M2IzZGJiMjNlMjI2ZjY3N2UxNWE0Mjg1MDdkMDQxIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJmMzgxNjBhZTMyZWE3NzZhNjE4Y2MyZjIyYjc0OTk3YzBiZGIyMGVmM2U2NThmZGVhZWFmYmQ2YTVhNjNkYTk4In0"
+        },
+        {
+          "resource": "repo://dispatcher/scanner.py#L836-L968",
+          "version": "repo-lines-v1:sha256:3b5bcd3eb4c1393e45628e63cb0ec1ae69414021bb850a8f0e0883e8abe0d3fe:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMzLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI3MWUyNTNjOGRmZjI5MDI3ZGM5MDc5YjUzYmUwN2UxMDdmNWIyMDU1NDQ3NzJhYzExYmMwYzUxZmI2ZDE3M2EwIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJlZTdjOTU3YmNiNDRmYjY3M2M5OGIwMDUwYTc1ZDM4MDgyZGI4MWQ5MThkZTMxM2EzZjA3YzEyMzUzMDZkN2VjIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI4Y2M0YTdkMWNjNzk2YWJhM2U0NjcyMzMyN2Y1MTdlOWY4MTE5ODJkMjUwZjA3MDI5ODZlNGI1NzY0YWQ5NTg5IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MCwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0"
+        },
+        {
+          "resource": "repo://dispatcher/scheduler.py#L944-L965",
+          "version": "repo-lines-v1:sha256:2294b3879a1b879ec719ee5b577275b79259fd8fd966cd691e71f26dbb976ccd:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU0ODlkYmVlYzliNzk0ZTY4NGNiNjM4MTA3NzZiYmVmZWQyMzNmODc2OTJlMDk4ZDJhMzUwMGMxYzc0YTEzN2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlmM2U4OTVlMWFhYWZkOWY1NWMyOGZhMWRlZDNkOTJiZjAzZjJhZTNkMGM3ZmRiNTZhZmIyZmM0Njg3NzJkNTAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI5Y2RjMDUyNGZkNzc3NDk5OTViOGEzMjI0MTE1MDdjYjczYWViMTA2ZjNjMTkxNTZkNTI0ZjVkZGMyOTg1NmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFkYTA4NjhiMjA4Zjc3ODVmNjg3ZDZkNTgzODhhYmU5YjBmMDA2NDdkMTU1Zjg4YzNmM2RmOWYzNjdmMjk5NmEifQ"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.6.0",
-    "at": "2026-12-06T15:25:38.467Z"
+    "at": "2026-12-07T15:25:26.138Z"
   }
 }

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:a09bd6f205633ce20f82a6f25eac9de7592de0c6b101972818ae232a0dfcbdba",
+  "pageVersion": "sha256:b1e5973fbcc62cfe252cccc6f21f0be0459175080a222abdba367fd4276c6631",
   "claims": [
     {
       "id": "claim_80cf282ecc34488f9bf7da2c69151cc1",
@@ -17,8 +17,8 @@
       "statement": "The core loop, run_dispatch_cycle, acquires a process-level exclusive file lock (fcntl.flock LOCK_EX | LOCK_NB) before mutating board state, serializing concurrent dispatch cycles.",
       "evidence": [
         {
-          "resource": "repo://dispatcher/scheduler.py#L40-L80",
-          "version": "repo-lines-v1:sha256:5b6b546ed629c752e7333992ee09335932c1002eec45e83ad52102f21e1ce7be:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZkOGFlZDM0ZGYwNWY5NGVlNDUzZmMyMzQxMDQ3ZTBlYzZjZTRhZGM4YjNmODI1ZjQ3NDJhNzVmZWZhNjU0YTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY1YjU1YTI2YmZhMjMzNGU3MmUzNDcyYmQ5MDUwOTQzMGQ3ZGI1YmJmZDYzYzY3MzA0ODYwZDg3MGI4NzMzMmEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQzZTZiMmEzODVkNjBlYTMzYTdlNmEwZTQxMmRiNmVlYjkxYjhjMGE1NDcwNjkzMmIyMzI1YjAzMWRkODJkODUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBmODM0MzExNzJmZmI2YjI4ZjI5NmRlY2Q1MDliMjRhMmYxNGYyZjdhNzBiNGY2NGQwNmVjMDU4MTMxNjQzOWUifQ"
+          "resource": "repo://dispatcher/scheduler.py#L43-L80",
+          "version": "repo-lines-v1:sha256:e6917784cbda41251b6fbf0c0bef27ba1933b1bc1628367087dc0369e65737d8:eyJzZWxlY3RlZExpbmVDb3VudCI6MzgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZkOGFlZDM0ZGYwNWY5NGVlNDUzZmMyMzQxMDQ3ZTBlYzZjZTRhZGM4YjNmODI1ZjQ3NDJhNzVmZWZhNjU0YTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFkNGQzNWE1NTU4NzIwMGFiMTgyYmFiYWE4ZGExZTU2M2ZmMTUyODUyMTkwYjA0YzYyZjUwODdiNTRmMTZlZjAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQzZTZiMmEzODVkNjBlYTMzYTdlNmEwZTQxMmRiNmVlYjkxYjhjMGE1NDcwNjkzMmIyMzI1YjAzMWRkODJkODUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYxMmE1ZGE0ZDZjMmU1YzA1MjNlYTA4MWM2OTM2ZTk2NGE0ODA5MGE1NzhiMzA1MDk4MGE5YWQyN2IwNTIwOGMifQ"
         }
       ]
     },
@@ -27,8 +27,8 @@
       "statement": "Worker spawning is isolated: spawn_agent_worker launches `hermes -p <assignee> ... --cli chat -q <prompt>` as a detached subprocess (stdin=DEVNULL, start_new_session=True, stderr merged into the worker log) with the child env's HERMES_HOME pinned to the active Hermes home — `--yolo --accept-hooks` are appended only when the allow_unattended_approvals setting is enabled, and quality_mode='thorough' boards additionally get per-role --reasoning/--max-turns floor overrides — then correlates the new session_id against the profile's state.db via the shared resolve_profile_state_db helper.",
       "evidence": [
         {
-          "resource": "repo://dispatcher/worker_spawner.py#L793-L901",
-          "version": "repo-lines-v1:sha256:0c7bba24f5ec9ee52330677b85615acbd126cf19e3828b45ec4d9b058b91ea18:eyJzZWxlY3RlZExpbmVDb3VudCI6MTA5LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJlODkxYzIwNWIyNzQ5ZTE0NWY3Y2U3OGYxMjdhMjZkMWIyZmQ5NzZmZWUwZWQ2MDI2ZTg3OWRhZTk1M2EwM2I4IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJiYzI5YmYxMGRiNTcwMmI1YmRmZWEwMDgzNTViMmRjY2QzZWQyYmZkYjhiNjE4OWJmZjYwMmQ5NWFmMmJhMjg3IiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI0ZDc5ZjgxZWI3ZTAzOGE2NDFiYzAxMzk0YmVmZTRjMTE4YjZjOGY0MmRiMzE1MjhmNGIzZmY1ZmRmNjA0MGUyIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlYTcyZDUyNmU0MzU2OTk2ZTQyMWJkYzkyNzVlMjI3NWMwOTk0ZDEyNDI3ZjQ5NzUxNjdmMjZhMjAzNWZiMzc4In0"
+          "resource": "repo://dispatcher/worker_spawner.py#L122-L919",
+          "version": "repo-lines-v1:sha256:215762b747ad538d0270b29e7028b4b04ef0fde1107cef35be9b3d99033b5775:eyJzZWxlY3RlZExpbmVDb3VudCI6Nzk4LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJiNDViM2ZkMjgzZTdkZmI1ZTkyOGYyODcxMDVlMDRlNGJjYzRhNzNlMTZmNjgzYmRmOTlkYjg2MGQ1NTdiNzk5IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI1NmM5OGQ5OTY3YjQwNmIzNWY5NjU1NzVmZjY1ZDNlZGEyZGZhMjVlNzgzZjFlNGZmZWQ1OTc0NmI5ZGMxYjFjIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI0NTUwMzA0MjQzYTQ3ZDNiYjUwNDk2MjZhZDY5YjBkYjQyMDMyNmU4MDU1NGI5MjFlMmFlYzdkZDIwOTAwYTUyIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MCwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0"
         }
       ]
     },
@@ -89,8 +89,8 @@
           "version": "repo-lines-v1:sha256:2364e26b2f6485450af024e02b656b2c02ffae80edb6a9f3b9b5cf23ce9d074d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTY4LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI3YWZhNDUyYzI5NjI4MjAwMDMxN2M2N2E5OGNmZjA0Y2Y4YTFhYjc1OTZjZGY5NGQ2MThjMGRjOTAzOWVjNzc5IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJiMzZiMGQ4M2IyMjFjYWMzZjdjNmVlZTIxMzc4ZTkzYTU3NWMzNTFlZWJiODZhZGRhMzc0YTY5NTllOGNkYjIwIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJkMTZiZDFkYWVmOTkwYTk1NmM5MTU2M2FlMTJjMTNkMTczMDcwMTc3ZmE2ODQxN2RiNmI0MTg3Zjc1NzE0ZDRkIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiIyOTgzMWM1MGJlM2ZkNWVkYjEwMGRlYzRiNDdiMTIyN2VlMWYxZjY1ZWEyNDAxOTQyNmMxODFkNzE5Y2QzZDQ1In0"
         },
         {
-          "resource": "repo://dispatcher/worker_spawner.py#L793-L901",
-          "version": "repo-lines-v1:sha256:0c7bba24f5ec9ee52330677b85615acbd126cf19e3828b45ec4d9b058b91ea18:eyJzZWxlY3RlZExpbmVDb3VudCI6MTA5LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJlODkxYzIwNWIyNzQ5ZTE0NWY3Y2U3OGYxMjdhMjZkMWIyZmQ5NzZmZWUwZWQ2MDI2ZTg3OWRhZTk1M2EwM2I4IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJiYzI5YmYxMGRiNTcwMmI1YmRmZWEwMDgzNTViMmRjY2QzZWQyYmZkYjhiNjE4OWJmZjYwMmQ5NWFmMmJhMjg3IiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI0ZDc5ZjgxZWI3ZTAzOGE2NDFiYzAxMzk0YmVmZTRjMTE4YjZjOGY0MmRiMzE1MjhmNGIzZmY1ZmRmNjA0MGUyIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlYTcyZDUyNmU0MzU2OTk2ZTQyMWJkYzkyNzVlMjI3NWMwOTk0ZDEyNDI3ZjQ5NzUxNjdmMjZhMjAzNWZiMzc4In0"
+          "resource": "repo://dispatcher/worker_spawner.py#L122-L919",
+          "version": "repo-lines-v1:sha256:215762b747ad538d0270b29e7028b4b04ef0fde1107cef35be9b3d99033b5775:eyJzZWxlY3RlZExpbmVDb3VudCI6Nzk4LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJiNDViM2ZkMjgzZTdkZmI1ZTkyOGYyODcxMDVlMDRlNGJjYzRhNzNlMTZmNjgzYmRmOTlkYjg2MGQ1NTdiNzk5IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI1NmM5OGQ5OTY3YjQwNmIzNWY5NjU1NzVmZjY1ZDNlZGEyZGZhMjVlNzgzZjFlNGZmZWQ1OTc0NmI5ZGMxYjFjIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI0NTUwMzA0MjQzYTQ3ZDNiYjUwNDk2MjZhZDY5YjBkYjQyMDMyNmU4MDU1NGI5MjFlMmFlYzdkZDIwOTAwYTUyIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MCwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0"
         }
       ]
     },
@@ -106,15 +106,15 @@
     },
     {
       "id": "claim_d88946e4e0b34fc286bc7066f4bad17c",
-      "statement": "The issues/ subsystem imports external GitHub issues into the Kanban board: import_external_issue resolves the target board, derives a deterministic task id and an 'issue:'-prefixed dedup key, infers priority/category from labels, and creates the task; the CLI exposes import-gh-issue (with --sync for bulk import of labeled open issues), and setup-gh-issues provisions tracker integration for a board.",
+      "statement": "The issues/ subsystem imports external GitHub issues into the Kanban board: import_external_issue resolves the target board, derives a deterministic task id and an 'issue:'-prefixed dedup key, infers priority/category from labels, stamps a deterministic metadata source tag (github_issue / jira_issue / <source>_issue), and creates the task; the CLI exposes import-gh-issue (with --sync for bulk import of labeled open issues), and setup-gh-issues provisions tracker integration for a board.",
       "evidence": [
         {
-          "resource": "repo://__init__.py#L409-L473",
-          "version": "repo-lines-v1:sha256:16150db91229c3e53c16b31a406c6ffc751708af0d1f322ae209211262d05cde:eyJzZWxlY3RlZExpbmVDb3VudCI6NjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAwNmQzYjM1YjQyN2RkY2MzNzZhNjNmY2ExMDkwNWMwNGU1NTc1ZmMyMjZjYTIwZGZmMGNjYjNmNTEyODc5YTkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY0MTg1YmZjZmZkYzViOTZhZjczNjMzM2IzNDE1NTllODA2NDNkZDcyZTI0ZjA0ZDI4YzkyNzhhNjU5MTNjNzUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBjMGZiZTlmODI0NDNiOTkxNGViYTAzNzY0ODdhMWJjNzc0ZmQyNzA3ZTYxZjNkZTZmM2ZiMjc0N2M1MzMyZmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI3NTg5YzdjMzhhNGRlNjNhZjljMzNiM2NiOTVmNzYwYzEyMTA4NjgwZDdhYzQyYTQ3NzhlMGIzZjZiMzMzNTQifQ"
+          "resource": "repo://__init__.py#L431-L526",
+          "version": "repo-lines-v1:sha256:16b0cd39f5644035a636b77ec0f663f01a96cb6108de25c143edb09682f3910a:eyJzZWxlY3RlZExpbmVDb3VudCI6OTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIzOTE3ODc4YjEzZTZiODYyMmU0ZDlhMTA2NDNhZDNjMDc2NWMxNGU5M2MzZWZkNWQwM2NkY2E4YWExZjMxYWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUzZDhlMWZiNzJmNzI0NjcwNjMyYTYwYTMxZjkyMTA5ZTBiMzZhMzg0MThkYjhmMDUwNzg2MzllYmZjYmIwMDciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk1MDc1N2IzYjMxNTM3MjBmYjFhMjZiODU1MjRkMWJlZWQ5ZjBiY2NhNjFkZjhlZWZhZTVjNjVhODFiODFiNGMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM2MmQ1OTk3NjUyMGE4NWEzMjk3OThmMzU0Y2NmODJkYmM4YThlMjNjNmZlNGUyY2U1NTQ5NWQ3Y2U2Nzg2ZTEifQ"
         },
         {
-          "resource": "repo://issues/importer.py#L112-L229",
-          "version": "repo-lines-v1:sha256:df20f18e7c1a19dfb6bebe9bada546239eeff05822edc160fd7b8176d3152c02:eyJzZWxlY3RlZExpbmVDb3VudCI6MTE4LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI3NjJlZjYxMzY3NGI5NmU0NTE0YTRmNjY3Y2E4MGUyODYzZmYyYmE2ZWM5MTY2NGFlYmQ0MThmMWJhMmVmYTExIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI0ODkzZjQwZTM3ODFlYjg5NmM4MmQwNDZhMDgwNjdhMTFlMzVjZGYyZjFkZmFmMjZmZWE5MGI4ZGI2Njc2NDEzIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI3NWRiMTkwNzUxNzdjZTM0Mzg3ZWIzYTNmY2Y5NmFlY2NjZDY1YTA3NmVhNmIxNjM5NTE5ZjUxNWYyOWY1YmE2IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MCwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0"
+          "resource": "repo://issues/importer.py#L112-L232",
+          "version": "repo-lines-v1:sha256:b925982d8d99dce7e7c693118af38c390a4159428857884cc9d8265f74045f85:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIxLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI3NjJlZjYxMzY3NGI5NmU0NTE0YTRmNjY3Y2E4MGUyODYzZmYyYmE2ZWM5MTY2NGFlYmQ0MThmMWJhMmVmYTExIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI0ODkzZjQwZTM3ODFlYjg5NmM4MmQwNDZhMDgwNjdhMTFlMzVjZGYyZjFkZmFmMjZmZWE5MGI4ZGI2Njc2NDEzIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI3NWRiMTkwNzUxNzdjZTM0Mzg3ZWIzYTNmY2Y5NmFlY2NjZDY1YTA3NmVhNmIxNjM5NTE5ZjUxNWYyOWY1YmE2IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MCwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0"
         }
       ]
     },
@@ -244,37 +244,37 @@
     },
     {
       "id": "claim_8db922c8c32840b8b0b37d18cede4602",
-      "statement": "Self-healing autonomous recovery: when a non-orchestrator worker exhausts the worker_failure_retries budget (or its process vanishes), the reaper routes the task to todo with triage_phase='recovery' for exactly one diagnostic attempt by zf-orchestrator (gated on orchestrator_recovery_count < 1); a second exhaustion, or any exhaustion of the orchestrator itself, parks the task in blocked with blocked_reason_type='stuck' and permanently_blocked for a human. The recover endpoint resets failure counters including review_cap_reached, review_round, and commit_review_count.",
+      "statement": "Self-healing autonomous recovery: when a non-orchestrator worker exhausts the worker_failure_retries budget (or its process vanishes), the reaper routes the task to todo with triage_phase='recovery' for exactly one diagnostic attempt by zf-orchestrator (gated on orchestrator_recovery_count < 1); a second exhaustion, or any exhaustion of the orchestrator itself, parks the task in blocked with permanently_blocked for a human — blocked_reason_type 'human-gate' for triage/EGM/Goldfish tasks (excluded from recovery routing) and 'stuck' otherwise. The recover endpoint resets failure counters including review_cap_reached, review_round, and commit_review_count, and rejects agent recovery of unapproved triage/EGM tasks capped to a single attempt.",
       "evidence": [
         {
-          "resource": "repo://dashboard/routes/tasks.py#L1659-L1753",
-          "version": "repo-lines-v1:sha256:36f4f5238f44d7de9b1d3405332dce49ec4ca956b88c5ec7dc846228892c71c3:eyJzZWxlY3RlZExpbmVDb3VudCI6OTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRjM2JmMmVhMDY0NTdmYzgxYzllYTllOWFlNTlkNGVmMTc1NzVkZTJkMWE2YjkzZmUzZWEyN2ZiNjUyOTNmYTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRmYmQwMDkzMTRiYzI3MDg0MTY3MzRhMDJhZTVmZjM5YTFlNDhhMDUwYmU5MWY0M2IyZmFhOTIwMDJjNjJiZmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk1ZDg3ZDQzOGRmMjhlMzM2ZGMxZDFlMDFmOTAwNDVjYjQ1MjdjMzdjZDliNWZlYzY4MGI1MzUxODc4NTc4ODQifQ"
+          "resource": "repo://dashboard/routes/tasks.py#L2021-L2130",
+          "version": "repo-lines-v1:sha256:923aa929dfd171dfbdd800455b6e70c10a36cae8dcc4864172d8340d2afc3527:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEwLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI0YzNiZjJlYTA2NDU3ZmM4MWM5ZWE5ZTlhZTU5ZDRlZjE3NTc1ZGUyZDFhNmI5M2ZlM2VhMjdmYjY1MjkzZmE2IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIwMWJhNDcxOWM4MGI2ZmU5MTFiMDkxYTdjMDUxMjRiNjRlZWVjZTk2NGUwOWMwNThlZjhmOTgwNWRhY2E1NDZiIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI0ZmJkMDA5MzE0YmMyNzA4NDE2NzM0YTAyYWU1ZmYzOWExZTQ4YTA1MGJlOTFmNDNiMmZhYTkyMDAyYzYyYmZjIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI5NWQ4N2Q0MzhkZjI4ZTMzNmRjMWQxZTAxZjkwMDQ1Y2I0NTI3YzM3Y2Q5YjVmZWM2ODBiNTM1MTg3ODU3ODg0In0"
         },
         {
-          "resource": "repo://dispatcher/reaper.py#L395-L435",
-          "version": "repo-lines-v1:sha256:55620e5bb04d59e60c76a5a57dbddce8e6a1eb69da3769b94808d6f8b4def4de:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk3NTAyMDliZWUyNGM0ZTMzYjA2NTJkOWM4ZTU4ZDQyZmEzOWI2NmJlMWQxMzMwNzdiMWU1YWQ3M2JmZTk3YWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI0MzFiY2IwM2VmMTFmM2ViYWIyNDc2YTc4ZmM5YmI2NmQzNzU0YmQyMWYyNjE2MmE2NmFmMjM5Nzc1MGI4MzYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQzM2U4Yjg4MTI4MTA2NmYxYmY5NDYxMjNkN2I0ZGU4MjdiYmU2YjMxM2M3ZWFlMmIwZmIzMDFlNGI0NGZmZmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZlYTgwMjEwNmQ3MTEyOGQ5MWZkZDljYzUxYjQxYTI0ZjUzNDUxZTcyODIyYzMwMTI1M2M1NTFlODQxNjEzM2EifQ"
+          "resource": "repo://dispatcher/reaper.py#L151-L161",
+          "version": "repo-lines-v1:sha256:04c689b35dff65a7bc95b1b7ba90c8108f45a430a34fb09b4dfb2aaa1f1c6aec:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNlYzJiMTBkN2I2YmZmY2YzZGUwMzZiZTVmMzFkYjNiYjJhMjFkZmM2ZjUzYWUyYzNmYjEyZWZjNDY0ZTI1YzEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMwYzFmMTg4ZjE0MmVkN2E4MjQ2ODBiMjA3MTcyYzU1MTliYzYxNGE0OGZkYTdjZjE2N2VkYjhkZGY3OTk1NmMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ1OTg1ZTY1Njk2NjQzYzM1ZDk4YjYzMDI3Zjc3NmVmN2Y5NmU2Nzg0Mjg4OTIxM2I3YjM1OWFiM2NkMzRjMTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdlMmIyOTFhNWQ0ZDk1MjI2ZTA1ZWZiMjc3ZDEwNTkzMDhkMzM1N2I3Yzk2YzZmNzBlMDA3YWMyOTkyYmJhM2IifQ"
+        },
+        {
+          "resource": "repo://dispatcher/reaper.py#L342-L380",
+          "version": "repo-lines-v1:sha256:3788f70dc65b19d8e95aca913bd26f12d89ff1af80aae16f390abc30c1699fd3:eyJzZWxlY3RlZExpbmVDb3VudCI6MzksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkwMTcyN2M4ZmFkNjBmMzhmMjNmODIzODcwNGZiMGE2YWZiZDkxNzhjZTE2ZjJmYWY5N2FlNTJjNmIxZjNiOGUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU5MDlhNTNhNjE4ZDAyOGUxZDMwMDBjMGE3YWJjZWVjYmU1ZmIzN2Y0ZTUxMWVmZTQ2NjQzZmFkNmU2Njg3MmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg0YjEyMmViNGI1OTgxMjYyNWQ4NDRmNWYxZTMwZjNkYmRiMjNiNjA1Njk5MmZhNDMxZDQ1M2UxZDg0ODA0NzEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM5NjI1ZDAzNDBiNzA4ZjY5ODJlZmM5NzQ4ZWI5NmQ4ZTU4MzFjODJiYWFhNjc0ZjE2ZjA0NGRhNDdlZDUwYjMifQ"
         },
         {
           "resource": "repo://dispatcher/reaper.py#L486-L536",
-          "version": "repo-lines-v1:sha256:a555b166bbba76b95736e51cd73981a3eedb2aeac707b7cd17f2cc9cf028ca29:eyJzZWxlY3RlZExpbmVDb3VudCI6NTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk3NTAyMDliZWUyNGM0ZTMzYjA2NTJkOWM4ZTU4ZDQyZmEzOWI2NmJlMWQxMzMwNzdiMWU1YWQ3M2JmZTk3YWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVlMDQ1NGIyNDY4YTBjMDVmNTNjODlhMWQ2MzQxNjJmNWI5MTQ0MDZmOWEyYjY1NzUyNTJjODlmYWVhMjk1Y2YiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRkNmI0NWJjZDMxYWM2YTIwZWMwZjViMTNlMzk5ZGY4OTJjZGEwYWZjYjc1ZWU3NmNmODA4OGQ1YmZkZWJlNGEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBhMTlmODI0NWNhMzg2MGEzODA3NmQ3MmQxMmZmMGQ5Njg2Mzg5NTY4MTJmMTMzNDZmNjE4ODU0NThlMDQ0YzcifQ"
-        },
-        {
-          "resource": "repo://dispatcher/reaper.py#L623-L660",
-          "version": "repo-lines-v1:sha256:45bb1d40b03193ce8feae40f339afbb9b1843bb10d5177b1021e6c374d12d663:eyJzZWxlY3RlZExpbmVDb3VudCI6MzgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM2YzUyNjRkMWUyZDA3OThmOTgxZjA3MDRlN2Q0MWQ5NTY5MDAxYTc0NmIyMmNjM2Y0M2M0ODgyODQ3NGU5MjIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc3N2UxYzg5YzhiNTU2ZmI2MGMyYjQ0MWZmNzAzOWYxMjFjYjE2ZTg1ODk1Y2MyMWU4ZWEyZDc1MTYwMzVkMjUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImIwNTU4OGIyYTlmNzA2YmE1MTk0ZTZkNDRiYmM2MmQ3ZGEzMjQwMWI2YjEwYzY5MjNmM2JlOWM0ZjFlN2U0NzkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQyMjdjNzVlYTg2ZmFlMTg4NjllZDQzMTBhZWJjZTM1M2ZhM2M2ZjVmYjFjYmFmOGU5ZjRlYWZlNWY0ZjA3YjAifQ"
+          "version": "repo-lines-v1:sha256:569e7dc9de586f1254fef4841570f8b05ab5145d62b4db3a0966605c5d5f0f7d:eyJzZWxlY3RlZExpbmVDb3VudCI6NTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUyNDZjYmY2MjQyZmUzNDE4ZDQyNDdjNDliNWU4NTQwYWI3NDcxZTkwOWNmZDFhYzhlMTg1YTNiZTY0YTNlYjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFhZDZjOGVhYTg1M2RmYjcwNzIwNTFhNWY1OTYyOWJiNzZmMDJkMTMzMDQyZjY0MTQzNDNmYTAxOWFiOGU2ZDgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyNmFiZjFiNzZkY2FlOWVmYTgwNmIwMzc3YmY5NTM5M2E0MjBhYzFlODJkNzUyZTRiNjNmYjQzMDY2ODZhOTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjUwNDlkYjc0NWE2ODQwMDBhNDhlY2E1YTYyZWI3MTdkYTc3ZDhkMDRjM2VkNTkxMjA5YWIzZWE5N2NlZjFmNGIifQ"
         }
       ]
     },
     {
       "id": "claim_6702bafdb0324bbaade8b49fc42ef926",
-      "statement": "Periodic automation is materialized as built-in cron jobs — 15-minute task-queue watchdog + dispatch cycle (core), daily activity stats (core), one improvement scanner per board (scanner, idle-triggered with per-board cooldown/max-todo config, disabled by default), and one OpenWiki doc-sync per board (openwiki) — listed, toggled, updated, reset, and triggered through dashboard/routes/cron.py persisting settings keys cron_enabled_<job_id> and scan_on_idle_<slug>; the standalone cron/ package and the zf_queue_watchdog.py / zf_scanner_gate.py scripts were removed, leaving only the No-Agent Mode scripts zf_openwiki_gate.py and zf_daily_stats.py.",
+      "statement": "Periodic automation is materialized as built-in cron jobs — 15-minute task-queue watchdog + dispatch cycle (core), daily activity stats (core), one improvement scanner per board (scanner, idle-triggered with per-board cooldown/max-todo config, disabled by default), one opt-in scheduled PO ideation job per board (po_ideation, disabled by default, 6-168h cadence persisted in the settings KV with durable run state), and one OpenWiki doc-sync per board (openwiki) — listed, toggled, updated, reset, and triggered through dashboard/routes/cron.py persisting settings keys cron_enabled_<job_id>, scan_on_idle_<slug>, and po_ideation_interval_hours_<slug>; the standalone cron/ package and the zf_queue_watchdog.py / zf_scanner_gate.py scripts were removed, leaving only the No-Agent Mode scripts zf_openwiki_gate.py and zf_daily_stats.py.",
       "evidence": [
         {
-          "resource": "repo://dashboard/routes/cron.py#L234-L243",
-          "version": "repo-lines-v1:sha256:52d675c6b9b07c2846fcd5e8491163c6bc6c68941bc552d26d8dbce557169137:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVmNmRiZWY3MDFhMjYzMDY2NjZkMDEyZTBiNzllNGFmMGNkODE0MjNkY2VmZGIxODRkMjhmNDg4OGVlNjdhMjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4OTNmNDBlMzc4MWViODk2YzgyZDA0NmEwODA2N2ExMWUzNWNkZjJmMWRmYWYyNmZlYTkwYjhkYjY2NzY0MTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY3NGY3MjcwYjdiYWE0ODg2MzMxYjdkYzYwNzBiMTU3NmJkOTdjNTA4MzJmMjdkZjdjMzFkZDNjMzYxMzAxMmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNlZTBiOGIwZDU5Y2YxZTM5Y2NiN2U5MDE1N2JlMjcyZThhOGFmMTAxNzAxOGZiNDJiZTAyYmQyZjU3YTA4YTMifQ"
+          "resource": "repo://dashboard/routes/cron.py#L105-L180",
+          "version": "repo-lines-v1:sha256:747a9e23bd4c4d09c939fd8c29713f76e67434e008875496cbd2185b1bd7a4c2:eyJzZWxlY3RlZExpbmVDb3VudCI6NzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFhODA4NGY5ODY4NGVmNzkxMzM2Y2FhZWVlZWViMDU2NWFkOWJiYTc3ZjliYmNjZmY3MWY1NTgxYTAxOWJkMmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU2YjU3MGYwOGQ1NzgzZWQwYjkyNDc2YjJlMDQwOWIyNWFlYzI5MzI3M2UzOGYzM2ViYTAwMmQ3OTM1ZDhmODgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA0OGY4ZTBmZjEyYWE3ZTAyNmIyYWJlZjllMzJmZmU2MmZlNTE4OThkMDlhNjRlODZmNzk5NDNiOTZhY2QyMmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImMzNmI0NTdjNjQ1NzQ5Mzc0MGQ2MzAxODEwMGMwOTg2NTE0NWI1MDkxYzg0OTZjYTZlNWFkMWEwZmU0MWQyZjAifQ"
         },
         {
-          "resource": "repo://dashboard/routes/cron.py#L77-L231",
-          "version": "repo-lines-v1:sha256:138e6162e0109b423986fbc37c9e11c71d5e625a47e249146c26873770b6e63d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTU1LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJhYTgwODRmOTg2ODRlZjc5MTMzNmNhYWVlZWVlYjA1NjVhZDliYmE3N2Y5YmJjY2ZmNzFmNTU4MWEwMTliZDJlIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJlYWE5NjBlMjRkODE1ZTZjOTk5MjE5MGE5YTBhZjk4MDlmMGY0ZDBiN2RjNGVkZWNjOTE0N2M0NDdjZTliZWU4IiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIwNDhmOGUwZmYxMmFhN2UwMjZiMmFiZWY5ZTMyZmZlNjJmZTUxODk4ZDA5YTY0ZTg2Zjc5OTQzYjk2YWNkMjJiIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI5NDAzYzE0MzkxMWYwY2RlZWFlNTEzZDM3ODE2ODk5NjBiOTNlMDc1YzVlOWM5ZWUxYjhiNDBkN2YzZjAxNDY3In0"
+          "resource": "repo://dashboard/routes/cron.py#L222-L336",
+          "version": "repo-lines-v1:sha256:45baffc3a6ab67f068330b882a3b5cb3006ed93b9173b3f9000bab0d9de25814:eyJzZWxlY3RlZExpbmVDb3VudCI6MTE1LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI0MGUzMmFlOTBlNDdmMTk4NGYxZDQ3NmNhMjJjY2E3MzNkZTE5ODU1NWZlMDNiMTg4MGY0OTRhODVjMTI0N2E5IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIwMWJhNDcxOWM4MGI2ZmU5MTFiMDkxYTdjMDUxMjRiNjRlZWVjZTk2NGUwOWMwNThlZjhmOTgwNWRhY2E1NDZiIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJlN2IxNmEyNDU1NTJmYjQ3OWI1NjgwYzQ0ZDM3NGM0Yjk0ZWZlMTU2OTQ1NjhmNjQ3ZjYwOWFlMzI2MTlmMWEzIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI2YTQ4NTY2ZWY3NDgzZWM2ZWY5MjE0ZjBkOWZhNDdmNTBlMmExNDYzOGM2YmE1OTQ2NWY2N2E2ODk5YmUyOWJlIn0"
         }
       ]
     },
@@ -325,24 +325,24 @@
       "statement": "Each board carries a quality_mode ('default' | 'thorough', added by migrations/0002_board_quality_mode.sql and normalized via normalize_quality_mode): thorough boards raise the PR review round cap (QUALITY_MODE_REVIEW_ROUNDS: default 2, thorough 3; a valid positive ZEROFACTORY_MAX_REVIEW_ROUNDS env override wins) and resolve_thorough_worker_overrides — the single source of truth shared by the dispatch loop and spawn_agent_worker — appends per-role --reasoning/--max-turns floor overrides (THOROUGH_MAX_TURNS) to the worker command, honoring pre-set overrides.",
       "evidence": [
         {
-          "resource": "repo://dispatcher/config.py#L114-L162",
-          "version": "repo-lines-v1:sha256:bd977a70c0012f636a9909e4275e9337ba8a6ed371030d73f3842931cc4a55df:eyJzZWxlY3RlZExpbmVDb3VudCI6NDksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVhYjZiZmQ0NGI3NmY1NTFkYjhkNzI3ZjM0OTJkNjMzOGU2OTY4MmJjMjAyNGU4ZDljNDQyZjA0MjM1Y2IzMmEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYwOGEwMDRiZTNkYTQ0NjA2Y2M0NmUyMWE1NjQ2YzZlZjMzYTc0NmQyY2YxM2Y2NmYyODRmMGI1MmZkNDYwOTkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjcyNjcyZTg1YTkzZGE3MDhhZjJiYjEyNzgzNGIwMTdkN2Q0YzVlZTUwMmRlZGM0MThkY2UwODUyMDBlNDUwOGQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNhNTI0MzMyN2I0OTg3NzEzZTdiZjY3Y2NiYjVlYzdjMzZmYTQ2ODk4YWRiYTI5MjhlOTcyN2Y0YjhiZWMzMzkifQ"
+          "resource": "repo://dispatcher/config.py#L125-L193",
+          "version": "repo-lines-v1:sha256:94690bff804de55326dc4e828a8aa9539cea23d18694d6caea6f7b29ee95457d:eyJzZWxlY3RlZExpbmVDb3VudCI6NjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVhYjZiZmQ0NGI3NmY1NTFkYjhkNzI3ZjM0OTJkNjMzOGU2OTY4MmJjMjAyNGU4ZDljNDQyZjA0MjM1Y2IzMmEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYwOGEwMDRiZTNkYTQ0NjA2Y2M0NmUyMWE1NjQ2YzZlZjMzYTc0NmQyY2YxM2Y2NmYyODRmMGI1MmZkNDYwOTkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjliOWYzOTRmOTZkMWIyMzk2ZDM4M2QxYjg3MWIzZjg3N2JiZDQ3ZjNjNDEyZDk3ZjdjZjkyZmZlN2FhNWM1ZWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNhNTI0MzMyN2I0OTg3NzEzZTdiZjY3Y2NiYjVlYzdjMzZmYTQ2ODk4YWRiYTI5MjhlOTcyN2Y0YjhiZWMzMzkifQ"
         },
         {
-          "resource": "repo://dispatcher/config.py#L239-L272",
-          "version": "repo-lines-v1:sha256:da6cacb3ede9e827dc8277b08486cb06cea00e62d0162723a0ccaed7f781c8ab:eyJzZWxlY3RlZExpbmVDb3VudCI6MzQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlhYmE4NmMxMzhhNjk0MGMxZjM2NWY5MTE2ZTM1ODlhYzgyZWQ3ODkwN2I0NTVlYzQzZDZhOTVmNzRhM2M3OWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk0ZDFkYTNjY2NmYmJhZDBhZjJlNDhiNGU1ZDdmYjcyNjNmMjhkYmVhMTQ3NWEwZmVmNDQzMDRjZDY2NTNlMjAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ3MDE0OWUwNjlhZDY3ZWNjZjQ3MzY0NmZmMWM3NTAwNTBkMzI5ZDExMDAxOGRjNTc2Njg3OGVhZmExZDYwN2QiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA2ZmFlM2IwZjhjODExNDE2MzJkNThmMGYwNDVlYTU5MDAxZjY0NTU4ZGIxODk0ZTI2MWM1M2RiNjA2MmIzOGYifQ"
+          "resource": "repo://dispatcher/config.py#L270-L305",
+          "version": "repo-lines-v1:sha256:8c5d58852553c57bb40371d0651a7628764aad024e96b33943317656a444588e:eyJzZWxlY3RlZExpbmVDb3VudCI6MzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlhYmE4NmMxMzhhNjk0MGMxZjM2NWY5MTE2ZTM1ODlhYzgyZWQ3ODkwN2I0NTVlYzQzZDZhOTVmNzRhM2M3OWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ3MDE0OWUwNjlhZDY3ZWNjZjQ3MzY0NmZmMWM3NTAwNTBkMzI5ZDExMDAxOGRjNTc2Njg3OGVhZmExZDYwN2QiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM3NDc0YWVjM2I4OWZjZjk3NWIwMzhmYTljZTg5ODIyZDc3ODM1OGVlOWM1YjVjMDlkMzQwN2MzMmI5Y2Q5YzAifQ"
         },
         {
-          "resource": "repo://dispatcher/worker_spawner.py#L795-L803",
-          "version": "repo-lines-v1:sha256:952be41280950ced14ced840d21db9c2a0c3891383b2deb3179a697536f6920b:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOGE1MTEyZDRjNDY3YmNjMmIwMzg3ZjRkZWE0ZDI5MTk5NWMzNjQ5MjRlMTI1MWE2MDY5MmI5YjY2ZTk1ZjMwOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDgxZTA4NTExZDczZDIxMjgzN2Q1YzJkNDgxMjcxODAxOTIyOGJmYmYxODVjNDg4MGRlYzM5ODBmY2Q0NjQyZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNmY5ZDRjMGRhMjNhY2QzODNlOWFiNmU0ZDUwNGU2MTczNzlhZjkwMzkxNjg0Nzk1ZTFjZGVmYmM0ODFjZWExZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDgxODkxYWY2ZWQ5ZDUyN2YyYTllYjc0MTkyODNiMTJlMjJiNjRkODc1OWEwNmFjMjAxOGQ0Y2U5ODRhYWJlNCJ9"
+          "resource": "repo://dispatcher/worker_spawner.py#L243-L256",
+          "version": "repo-lines-v1:sha256:eb6b9c3d0c4497993c2a252b1afc468042012c693fc4ab3bb4482b3768b35fad:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM4NGU3NDg3ZjhjYTNjOWU4YTU4ZmMxZDhmODE2MWQ0OTQ2ZDYwOGRlY2U0ZTYxNjNlM2VlYjQ5NDZlOWM5NjEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZjMWQ5OGQwYTlkOTdmMjNjZDMzOTcwNzRkODNkM2FkMGExMWE4ZjhkZmQ3NDYxN2ZhZDM2ZDA1NjdkMjMzZWQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNhMWQxN2FiYjQ5YTk1MDIyNDgyMjEyZjA4ZmVjOTJkMjVlYjAwN2NkNDBjMDcwMjhiZmE0MjEyOTczODU5NjQifQ"
         },
         {
           "resource": "repo://migrations/0002_board_quality_mode.sql",
           "version": "repo-file-v1:sha256:21d3b5c3b9b76a409f652b753e3785bcb434d82b6b86ceb33dbb0a846ac924f8"
         },
         {
-          "resource": "repo://paths.py#L117-L126",
-          "version": "repo-lines-v1:sha256:896c54ebd698a39d916770fe5d56b0dc5e847114379a43235793f62a4d89d7c8:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIzMzkwMzY0ODZkNjUxZGUzZDExOGE0NDI1ZDk1M2NlNmE4NDdiMWYyYTY4N2IzMWY0MTcyNTkyOGYyODdhYzEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJlOGZkZjEwODQ4ZGRmMDU0ZjEzM2QwYjVjNDI4M2E0MGFhZDYxOWRjNTZlZGYxZDMxNjdhZTBiNjg2NzhmNmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIyOGQxYWY2ODA0ZmM1MmMxOGQ0OTYwNTczMjY0NTM5OGQ2NTA3MTcxYjMyNDYwYmM1ZDE1N2M1Y2JhZTBlMWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjViYzlhMzE4ZDg2NTRmOGU0YWMyMTkwNmJkZTI0ZmI5MTg0N2I2MTNkYjA5MGJhM2RlMDNhZDVjM2UzYTliMjEifQ"
+          "resource": "repo://paths.py#L176-L184",
+          "version": "repo-lines-v1:sha256:033f001447bdcf6aafb6e10d62418673c1153c8300fee189a32b80faa6d48b50:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMzkwMjE0Yjg4M2FmNzRlZThjZDk5OTQ4ZjY4OGVlMDgyM2ZmYzdhZDJjMDMzNGM5N2U3ZWJmZDk4MDk1MTJlNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjU0Yjg1M2U0Yzg0MmQ0YzgxYjlkNzM0Yzc1MzY5OTMzZTljYTlhOTYyOGY1MzYzNDM1NzkyOWMxMDUxNjRmYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZGU3NTc1YzNiNzc3NmNmMmY5YzJiZmJjYTQ0ZjIxNDgxM2E3ODI3ZWFhOWMzODQ1NGM3MDNiNjg5YTc0NDM4NiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZGU3OTczMmI1ZGE3OTExM2FjMzNlZjc1ZGRjNjVjMzI2NzA1OWRmMDU3NmI4NDI1N2Q1NmEzZDg0NDQ2MTg5MiJ9"
         }
       ]
     },
@@ -359,10 +359,98 @@
           "version": "repo-lines-v1:sha256:83279d65da5d78c784c1e77b44d167008c71ed0308af9a293e07f865cc68f27b:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNmUyYmM4YjNlOTA3ZDIzNTU5NDhkNjA0ZGJiZmJmMDdjYmRiYjBmZWFiMjI0YjkzOTU4MDk1ZmU3NTBkYWIyZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYTYzNjM5ZGRlMDZkZWE4MWVkNWRhMTRhMGFkOWYyNjg5NTE0NGMxYTczY2Q5MjFlNDBhNDc5Y2VkYWMxYTVkYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNzE3NDZlZWIyZGZlOWE4OTI5MDYzOTc3NjE3NGNhM2FhZDdhY2VlMjkxODQ5NGU3YmUyNGU2MjNhZDYzNThhMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOTM3OGY2ZmM4MDBiZTk0ZmRiZThlNGNiMWRhZGFmYjUzMmQ5MDFmNzgzZjAzZWU5NWJhZDhjYjI3ZjUyYjIzNyJ9"
         }
       ]
+    },
+    {
+      "id": "claim_b4e7d1efdac04f1b992db51f4a8cf8ee",
+      "statement": "Standalone Auto EGM is an interview-free EGM mode: `hermes zerofactory triage <id> --mode auto-egm` (or POST /tasks/{id}/triage with mode=auto-egm) stamps metadata egm/auto_egm=true and triage_phase='elephant_drafting', and boards with auto_egm_enabled=1 (migration 0003) route newly created non-external triage tasks into it at creation time subject to a per-board WIP cap of 2 in-flight spec_draft/spec_audit/spec_approval tasks; Auto EGM and PO ideation workers always run with effective quality_mode 'default'.",
+      "evidence": [
+        {
+          "resource": "repo://dashboard/routes/tasks.py#L1690-L1698",
+          "version": "repo-lines-v1:sha256:535520957638c909c5aa8e14bd5f77322824c68be19125730b6434dc8bfde6d7:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDY1NmM5ZDM1NmIxZTAzZjk2NzJlZWQ0YjZiNGFmMTZjZDQyNjU2ZTdhNGNjMTMxMjExZTdjOTNkOWYxZGNlYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDcxMDJiMjg2NjE4MDk1ZDNhZTVlM2U1YWFjNGUxNWYzMzFjZGQ5MzQ2MGM1N2M3YjAxNjZhMjRmZmNlZmNhMyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDgzZjdhZjYyODcwNzU4MmFlOTc1YTY3ZDRhZjY3MjgyM2U1NjY5YWM1YzI1MzFmYzQ2MzE2ZDk0ZmJlMWVlZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDFhZGQ0ODQ3NzFkZTBkNWY4MTI0N2I0M2JmNmVlYjQ2YTQ5OGVkOGI2ZGI0NWY2ODJjMzJiZjNlYzBjNDg1MSJ9"
+        },
+        {
+          "resource": "repo://dashboard/routes/tasks.py#L493-L527",
+          "version": "repo-lines-v1:sha256:0e2cb9bb78e0eb0bcff131c7e30ccbcf5a90faf6b9a8d6ddfe71d31715ba2354:eyJzZWxlY3RlZExpbmVDb3VudCI6MzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI5MzlhNTdhOGQ4NWM2NmZlMzYxMDY3Y2Y1NDAyZTgzN2Q2MTRmYjc0ZmNkMjQ0MjMzNDZhMjg2ODE0NDdhMmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU0YThlNzRkYmU0MTc2NDJkY2U2MDBjNmIwN2Q0OGM2YmM4ZWI4YjIzNGZjYTE0ODhkY2M0ZGJjZDQyNmQ1ZjYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNmY2VkZDhhOGY5ODNjODUxNWMyMzcxMGFiYzkxNWFhYjlmMmM5YzQwZjg1Y2ZkZWY2MTEwYjFiZmIzYmYwNjUifQ"
+        },
+        {
+          "resource": "repo://dispatcher/scheduler.py#L445-L456",
+          "version": "repo-lines-v1:sha256:fd4819f801d153033a3649c49af92a0ab3614584c89357659ff3c8171e8ace52:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVlNGViY2UxNDNhN2VkMWVhNDUwMTQ4OTVjMzYyYWVlMDJiYTEyMGIxNWJmZDZkODgyYzk4ZjY0NjUwMWI2ODEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk2MjRiZDNmNjkyZDVmMmM4NTBiOWRkY2U2OTU1OGIzNTA4NTRkYWVhN2E2OThmODc1YzFlNmE1NzRkYWQzYmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE3NmIyYjRkN2U5M2VmNjEyNmQ2Yjc5NDQ4MjU3N2RjMmRkN2JjMDUyOTQzODRmMThhY2JjMDQyZDYyNjhlMjQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImViY2RhOGIwMmJlZmZiNGQyMWI3MDE3YWIyMGQ5MDIwN2U4Y2M1OGM1YzBkNTBjZTQ1MTc5ZTljMjhmMDZlMDkifQ"
+        },
+        {
+          "resource": "repo://migrations/0003_po_ideation_and_auto_egm.sql",
+          "version": "repo-file-v1:sha256:093add92c9d76d63ad2ba1ec0974e126d517b5ebc2519bd4e98ef7869ec04f57"
+        }
+      ]
+    },
+    {
+      "id": "claim_88f195e9beff4d15a815b31bed2446a5",
+      "statement": "zf-goldfish verdicts are captured deterministically: when the read-only zf-goldfish audit worker exits cleanly the reaper harvests its final assistant message from the Goldfish profile's Hermes state.db, parses the canonical '### SPEC AUDIT: APPROVED | REVISION REQUESTED' line (failing closed to verdict='unparseable' with has_blockers=true when missing or ambiguous), persists metadata['goldfish_audit'] plus an audit task comment, and parks the task in triage/human with triage_phase='human_approval' and awaiting_approval=true; an Auto EGM draft exiting without a fresh specification parks directly for human review with an unparseable audit banner.",
+      "evidence": [
+        {
+          "resource": "repo://dispatcher/reaper.py#L164-L326",
+          "version": "repo-lines-v1:sha256:a3308db4e39f391a8b5ab0fd168999e98f81cc03edc1e684ec2ed547d597ad3a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYzLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJiN2E1ZTQzODI1MDRjNWZjMzcyODBlOGY4NjU2YjRiOWZhY2MxYThiMzMzYjRhYmRkYTE5ZjFjZTYyOTY2YjAxIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIwMWJhNDcxOWM4MGI2ZmU5MTFiMDkxYTdjMDUxMjRiNjRlZWVjZTk2NGUwOWMwNThlZjhmOTgwNWRhY2E1NDZiIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI4Y2M0YTdkMWNjNzk2YWJhM2U0NjcyMzMyN2Y1MTdlOWY4MTE5ODJkMjUwZjA3MDI5ODZlNGI1NzY0YWQ5NTg5IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI0NjA0Y2M0MmYwMjljMDRiNTkxYzBiMGE5MmIwYWQ4MmRjYjgwODZiNTJiNDkxNjhhY2ZmNmIwOTAxYmZkNWQ4In0"
+        },
+        {
+          "resource": "repo://dispatcher/reaper.py#L505-L575",
+          "version": "repo-lines-v1:sha256:2039d3de8b38dd14c5aa85edaf0522b7147b4c848bf68e30ac35aeef8d93fcf8:eyJzZWxlY3RlZExpbmVDb3VudCI6NzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhkYTUzMTI5MjY4N2JlZDQxMTRmNWQwYmE2NjA1OGY5MjRiN2E3OWIyMWI0ZGI5NjU3MTI4YTI0ODQwMjUyNzYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3NjcyODRhZjg4ZWQwYzY4YmY0MWIyYjRmZjVkMGQwNmZmZWFlODNlNDA5NTcyYTkwYTEzOWU2MjM0NjAxMTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM1YjlmM2VkNzM4OGVkOWNiOTE5NWVkYzVhNDgzZDZkZDNjM2M0YzJiMTU5N2RjMTEyM2U0YTYyNzNhZjkzYjIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFlZThhMjA1YWQ1NmJiNWIyMzg1ZWYxMTdkNGMzNWE1NzNkNzFiZTE1MGNmOGU1M2I5ZjczMjg3OTE3YzVhYmQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b5ce2bb17fda4456917eb4fa2b9a30b5",
+      "statement": "Scheduled PO ideation is a per-board opt-in cron (disabled by default, 6-168h cadence defaulting to 24h, persisted in the settings KV with durable run state and a 600s wall-clock timeout reaper) gated by a shared zero-token wake gate enforcing enable_cron_scheduler, board opt-in, cadence, zero unapproved po_ideation proposals, per-board mutual exclusion with the improvement scanner, a global 1-PO-worker cap, board idleness, the global LLM-worker cap, and queued high-priority triage precedence; the spawned zf-orchestrator worker is grounded only in operator-owned sources (board description/architecture, ROADMAP.md, linked-repo/OpenWiki digests capped at 32KB) and files at most one creation-time P3 proposal via `hermes zerofactory create` under ZEROFACTORY_PO_IDEATION=1.",
+      "evidence": [
+        {
+          "resource": "repo://__init__.py#L1161-L1164",
+          "version": "repo-lines-v1:sha256:3bb80670250b45c9941f22476b61930bf19f98fe04dbca34af559e8b24845947:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMTkxZDk2NzYxN2YyY2JiYTI3NzJmYWQ5YTc5MjMxYzk4YmVhOWEzYjgxZWFkNTYzMGNlODAyNDAzYjllZmRiNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDMwYzhlNTQ1Yjc4MTdjNTI2MjI4ZTNkYTYyZTJlMDRhMTc2ZmRiYjM1ZmQ4NTkwNDlkYWJlNjhjYzA0YWNmZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzcwOGJjNTYyZTYzNGJhMjdiYTgxY2U1M2NmMDYyZmY5ZmE1YTgyNzIyMmZkNDk3MWE0ZTVhYjRmYjRkNzkxOSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYzI1MjhkMDM2MmQ2N2Y1ZGE5YmZlMWJhOWJmYTkxZmMwYTY4Y2Y3MDA0NmYyMGU0YmI3MDMxYjc0ZjI5MjQ4MiJ9"
+        },
+        {
+          "resource": "repo://dispatcher/context_builder.py#L656-L656",
+          "version": "repo-lines-v1:sha256:ac798aba22519584a6e02e5a571ac42985e61625608c4cf8ba0e9d22d31c48ac:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYWM3OThhYmEyMjUxOTU4NGE2ZTAyZTVhNTcxYWM0Mjk4NWU2MTYyNTYwOGM0Y2Y4YmEwZTlkMjJkMzFjNDhhYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYWM3OThhYmEyMjUxOTU4NGE2ZTAyZTVhNTcxYWM0Mjk4NWU2MTYyNTYwOGM0Y2Y4YmEwZTlkMjJkMzFjNDhhYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZGRkZDc4NDExOGY4N2Q0ZTJiM2E2NTY1OWRjYzJmM2Q2YTI2NTRhYTY0YmNkNzZmYjA5NjVhNTljNTk2ZTIyMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMGM2NWZkN2Y2Mjg2NTIwMmUwZGNmMGYxZjUwMTVmZmMzMjk2MzQ1MGQ0YzU4NDdhOGJhZjdkYWY0MjA5NjcwMyJ9"
+        },
+        {
+          "resource": "repo://dispatcher/scanner.py#L312-L389",
+          "version": "repo-lines-v1:sha256:341710b78e74cdb1ff3f1d9298b40c8228d01e6aeb53e3875adf80dc52d9364f:eyJzZWxlY3RlZExpbmVDb3VudCI6NzgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNhYWEyY2NiNGNmZDk4ZDYwODcwZDQyMDg3NWJiMzQ3ZjFlOGIxYzE5N2VjY2FjYzM1YTZlMGI5MjhjYmRkYjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgxNzU2NzI3ZTYzMzk4Y2E1NTgzMWVlY2YzMmZjMDEzOTZhYjc2OTFjOTYyNWUzOTY0ZGUwNjc0NWM4YTE0MWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFjMDA2NmQzYzcyZjdjMmRjNGE1YzNkZGU2YTgyMTk4NzQ1MmM4MTI1ZWVjZWE1OTI5YjJhYWYxYWMzNzg0YTEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYzODE2MGFlMzJlYTc3NmE2MThjYzJmMjJiNzQ5OTdjMGJkYjIwZWYzZTY1OGZkZWFlYWZiZDZhNWE2M2RhOTgifQ"
+        },
+        {
+          "resource": "repo://dispatcher/scanner.py#L474-L601",
+          "version": "repo-lines-v1:sha256:d0eba69982037188df2a630e85412a34cbf8647a1f0f73053dd0a748d87ceb68:eyJzZWxlY3RlZExpbmVDb3VudCI6MTI4LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJkZTg0OGEwYzZkODhlYzM3MmRiNmRhMmJhNzNmOTZjNzliNGM5ZDdhZDljMDZiNDljYmUxY2Q2NThmZmQ2MWE3IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI4YzRhNjNlNTIwODgxOTNiYzAzOTcyY2QxNTUxMTQ2Yjk0YmYzMGVkNmJjYzllNTBkMzIyMTExYThiMTUwNGYwIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI0ZmJkMDA5MzE0YmMyNzA4NDE2NzM0YTAyYWU1ZmYzOWExZTQ4YTA1MGJlOTFmNDNiMmZhYTkyMDAyYzYyYmZjIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiIxOWE2MDZkMGVkYzU4MDIzNjQ4ZDllODIxZjBkYzliNDc2ZWU1M2M4NDBhY2YyNDgwMWQ0MjhlNDkzNzc4MzEyIn0"
+        },
+        {
+          "resource": "repo://dispatcher/scanner.py#L836-L968",
+          "version": "repo-lines-v1:sha256:3b5bcd3eb4c1393e45628e63cb0ec1ae69414021bb850a8f0e0883e8abe0d3fe:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMzLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI3MWUyNTNjOGRmZjI5MDI3ZGM5MDc5YjUzYmUwN2UxMDdmNWIyMDU1NDQ3NzJhYzExYmMwYzUxZmI2ZDE3M2EwIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJlZTdjOTU3YmNiNDRmYjY3M2M5OGIwMDUwYTc1ZDM4MDgyZGI4MWQ5MThkZTMxM2EzZjA3YzEyMzUzMDZkN2VjIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI4Y2M0YTdkMWNjNzk2YWJhM2U0NjcyMzMyN2Y1MTdlOWY4MTE5ODJkMjUwZjA3MDI5ODZlNGI1NzY0YWQ5NTg5IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MCwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0"
+        },
+        {
+          "resource": "repo://dispatcher/scheduler.py#L944-L965",
+          "version": "repo-lines-v1:sha256:2294b3879a1b879ec719ee5b577275b79259fd8fd966cd691e71f26dbb976ccd:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU0ODlkYmVlYzliNzk0ZTY4NGNiNjM4MTA3NzZiYmVmZWQyMzNmODc2OTJlMDk4ZDJhMzUwMGMxYzc0YTEzN2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlmM2U4OTVlMWFhYWZkOWY1NWMyOGZhMWRlZDNkOTJiZjAzZjJhZTNkMGM3ZmRiNTZhZmIyZmM0Njg3NzJkNTAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI5Y2RjMDUyNGZkNzc3NDk5OTViOGEzMjI0MTE1MDdjYjczYWViMTA2ZjNjMTkxNTZkNTI0ZjVkZGMyOTg1NmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFkYTA4NjhiMjA4Zjc3ODVmNjg3ZDZkNTgzODhhYmU5YjBmMDA2NDdkMTU1Zjg4YzNmM2RmOWYzNjdmMjk5NmEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_dee586a672044734a386963049913276",
+      "statement": "The token-free dismiss workflow (POST /tasks/{id}/dismiss and `hermes zerofactory dismiss <id> [--reason]`) deletes a pre-approval task — refused with 400 once approved or implementation has started — after recording a category='rejected_proposal' entry in board_memories via record_rejected_proposal_memory (skipping Mem0), then cleaning up worktree/branch; DELETE /tasks/{id} runs the same rejection-memory hook for unapproved po_ideation tasks, and rejected_proposal memories are excluded from zf-builder/zf-reviewer prompt digests and Mem0 retrieval via category filters.",
+      "evidence": [
+        {
+          "resource": "repo://__init__.py#L651-L664",
+          "version": "repo-lines-v1:sha256:170ecb771707bfe623e2f06181c05c80136775633c8a38909fab1245c9f21649:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg2OTg3YThmODExNzE2MWVmZmQzM2M3NDBiNDI5ZmM4NjMwNTkzNjYwYjI2MDU0MGRkMDA4ZmY5ZDUxNDQ5MWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJmYjdhODk5NTk3ODBjYzZkNTIzM2Q1MzI2NDAwYTI0M2I0NGJkNjhjYjE4NmMzYTczZTE0YThkNDIyZDU3MWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY2MWExMzBiYWQxOWEwMjdiYmQ3NmIzN2FiNzc0NjlkNTI2ZWUzNjFlYjQ0MGJjOWE4NWJhNjIyYmYyMjYwMDEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImEyNzdlZmZhNWUyNTdlZjZmODgyZjA0NzQwOWRhNWQ0NTRlZTVhZTlmMmNiZThiMDI1NWUwYWM5MmRiZDYxY2UifQ"
+        },
+        {
+          "resource": "repo://dashboard/memory_service.py#L337-L394",
+          "version": "repo-lines-v1:sha256:07867bb5d598c442df1ec1859e348c35accae15f7983388a81335e3905b8ad4b:eyJzZWxlY3RlZExpbmVDb3VudCI6NTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM0NDI2ZDcxNzc5ZGIzN2E1N2M2MzYyNTkzYjI3NDZhYmFmMzQ2NTA5ZDZiYzRjNTEzNmVjZDE1OTEyYTgyYjIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjllYzRjMDljMTkyNGI0YzZkYmZlYTU3NmMxOTRkYmY1Y2RmNTI4YjE2MzJlNGM3NjUzZmI5OWY5NDczYTQ0MDQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjAyYmExYTAxZmI4ZmQ5YzBmZjkxOTcyMjQ4ZTdlZmQ5MTI2NDZjZDFkZDAyZjI4ZjJlYjdlNTUxZjE0NWRjOWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhkZjkwMmVhZWIxMTg4MjY2NDBkYzRmOWVkNzUyYWU1NDdjMzlkNWQ0NGEwMmFjZmI0MzEyMTVhZmEzNjkwZmMifQ"
+        },
+        {
+          "resource": "repo://dashboard/memory_service.py#L689-L780",
+          "version": "repo-lines-v1:sha256:87d8abe31072342459e30850ff755500e922574cf01e97ee69ecdd48f2ee12ab:eyJzZWxlY3RlZExpbmVDb3VudCI6OTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYxNmYyZGUyOGZhZDU2ZTM5YTQzYWRhOGUwOTczZGQ1MjU3OGNmNTZiYWY1YWFjNDYxNjYxODUzZWY5ZjQzYmYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBiYjgxMzM3OTc0MjExNWRhM2QxMjY4ZTYxOTQ0MTU5MTk2Yzg5YzYxNDg5MjJkMmQ5YWYxOGY5MzFiYTcyNTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjlhODJlYmU5ZWQ0MDdjM2E2YmE0YjAwMzQyOTJiYWE1MmMxMWNlNWFlMjg2MTA3NDAyZGU0NzkyZWVlY2FjZmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI1MzcyMTdkNzZlYTg2MjUwMzZhNzAwYWQzNjY4N2JhN2QyMmJmNjk1NGM2NDM3ZDg2OTg2YzIyN2RiNDAwMzIifQ"
+        },
+        {
+          "resource": "repo://dashboard/routes/tasks.py#L1344-L1520",
+          "version": "repo-lines-v1:sha256:1f2f6c9a372c601fdef79a53da2a4179b529ed974ccc6b1378d463ef38f91f5d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTc3LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI4ZDU3MzAyYjEyMGZiZWE1NGMxMjE0ZTBlNzcyMzNmNWE0ZjQ3Yzc2ZDUwNDY0MjgzM2ZmN2IwOWViZmU4MTcxIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJiYjc4YTQzYjg1NTQxZTczMDcwZmIyN2I5ZDA2NWMzMTFlODA0ZTgxNmFjMWIyYTJlNjczNzIyMTM1OWY4NDljIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI0ZmJkMDA5MzE0YmMyNzA4NDE2NzM0YTAyYWU1ZmYzOWExZTQ4YTA1MGJlOTFmNDNiMmZhYTkyMDAyYzYyYmZjIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI1MGM1YThiYzdhYjY0Y2I2YWIzMzlhZWE4OWQ1ZGRlYTY1YmQ2NjUwZWVlM2NmOWVlZGYwZWY5M2RiNmUwMTczIn0"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.6.0",
-    "at": "2026-12-06T15:25:38.467Z"
+    "at": "2026-12-07T15:25:26.138Z"
   }
 }
