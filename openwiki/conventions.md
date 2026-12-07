@@ -32,10 +32,10 @@ sources:
     resource: repo://tests/conftest.py
   - id: openwiki-source-b4194cdb1aee8e18787b21d6
     resource: repo://tests/unit/dashboard/test_dashboard_css.py
-generated: { by: "hermes", at: "2026-12-06T15:25:38.467Z" }
+generated: { by: "hermes", at: "2026-12-07T15:25:26.138Z" }
 verified:
   - by: openwiki/0.6.0
-    at: 2026-12-06T15:25:38.467Z
+    at: 2026-12-07T15:25:26.138Z
 ---
 
 # Conventions
@@ -68,16 +68,16 @@ Modules that may be loaded directly (the No-Agent Mode pre-run scripts, e.g.
 root onto `sys.path` **before** importing internal modules, e.g.
 `repo://scripts/zf_daily_stats.py#L20-L24`; the No-Agent scripts then resolve
 the kanban DB through the shared `paths.get_zerofactory_db_path` helper rather
-than re-deriving the path (`repo://paths.py#L318-L335`). Ruff ignores
+than re-deriving the path (`repo://paths.py#L373-L392`). Ruff ignores
 `E402` specifically so this required ordering is legal
 (`repo://ruff.toml#L14-L14`). The test suite does the same in
-`repo://tests/conftest.py#L13-L16`, and **pins** the repository's own `tests`
+`repo://tests/conftest.py#L12-L15`, and **pins** the repository's own `tests`
 package with `import tests  # noqa: E402` before anything else runs: the
 dispatcher import chain inserts foreign roots (e.g.
 `~/.hermes/hermes-agent`) into `sys.path`, and that repo's own `tests/`
 package would otherwise win `import tests` and break `from tests.unit...`
 imports inside test modules (an order-dependent `ModuleNotFoundError`)
-(`repo://tests/conftest.py#L18-L23`).
+(`repo://tests/conftest.py#L17-L22`).
 
 ## Namespaced logging
 
@@ -119,10 +119,11 @@ non-zero on a missing tool) rather than silently skipping.
 `repo://tests/conftest.py` is the single source of truth for test fixtures and
 the **hermetic environment defaults** that make every test safe to run without a
 real factory: it sets `ZEROFACTORY_SKIP_GIT`, `ZEROFACTORY_SKIP_CRON_SYNC`,
-`ZEROFACTORY_DISABLE_DISPATCHER`, and `ZEROFACTORY_SKIP_WORKER_SPAWN`
-(`repo://tests/conftest.py#L25-L29`) and provides the `isolated_env`,
+`ZEROFACTORY_DISABLE_DISPATCHER`, `ZEROFACTORY_SKIP_WORKER_SPAWN`,
+`ZEROFACTORY_SKIP_PO_IDEATION`, and `ZEROFACTORY_SKIP_UPDATE_CHECK`
+(`repo://tests/conftest.py#L24-L30`) and provides the `isolated_env`,
 `test_db_path` / `initialized_db`, `api_client`, and `default_board` fixtures
-(`repo://tests/conftest.py#L32-L82`).
+(`repo://tests/conftest.py#L34-L83`).
 
 Test tiers (mirrored on disk):
 

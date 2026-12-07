@@ -1,8 +1,8 @@
 ---
 type: quickstart
 title: Quickstart
-description: Install the Zero Factory Hermes plugin, provision the zf-* specialist profiles, open the dashboard, verify the deterministic precommit gate, and use the core CLI surface to operate the factory.
-tags: [quickstart, installation, cli, dashboard, precommit, tests, hermes-plugin]
+description: Install the Zero Factory Hermes plugin, provision the zf-* specialist profiles, open the dashboard, verify the deterministic precommit gate, and use the core CLI surface (incl. dismiss and Auto EGM triage) to operate the factory.
+tags: [quickstart, installation, cli, dashboard, precommit, tests, hermes-plugin, dismiss, auto-egm, po-ideation]
 sources:
   - id: openwiki-source-4942bcbe129130ccad2b7e2a
     resource: repo://__init__.py
@@ -20,14 +20,16 @@ sources:
     resource: repo://dispatcher/slop_gate.py
   - id: openwiki-source-81127d20a2ccc07b7626fc4e
     resource: repo://plugin.yaml
+  - id: openwiki-source-823a6ba05c3e376c5f6176a2
+    resource: repo://profile_manager.py
   - id: openwiki-source-23775c3de52f3ab95a13cb8b
     resource: repo://README.md
   - id: openwiki-source-f0a6e7dc03522b2682f88655
     resource: repo://tests/conftest.py
-generated: { by: "hermes", at: "2026-12-06T15:25:38.467Z" }
+generated: { by: "hermes", at: "2026-12-07T15:25:26.138Z" }
 verified:
   - by: openwiki/0.6.0
-    at: 2026-12-06T15:25:38.467Z
+    at: 2026-12-07T15:25:26.138Z
 ---
 
 # Quickstart
@@ -80,7 +82,7 @@ agent docs):
 # for a non-main base, and --quality-mode default|thorough are optional; sibling
 # repositories are linked side-by-side via the dashboard /
 # POST /boards/{slug}/repositories)
-hermes zerofactory board create <git_url> [--slug <slug>] [--target-branch <branch>] [--architecture <arch>] [--quality-mode default|thorough]
+hermes zerofactory board create <git_url> [--slug <slug>] [--target-branch <branch>] [--architecture <arch>] [--quality-mode default|thorough] [--auto-egm on|off]
 
 # File a P0 task that generates .zerofactory/precommit.sh for the board
 hermes zerofactory setup-repo --board <slug> [--repo <alias>]
@@ -113,7 +115,7 @@ output (up to 3 precommit retries) before the work may become a PR.
 After precommit passes, the packaging phase runs a second zero-token gate —
 the deterministic **anti-slop gate** (wired into `_package_and_open_pr` with the
 resolved board target branch, the task's spec/description text, and a
-`skip_untested_check` flag; `repo://dispatcher/scheduler.py#L1962-L1993`): it
+`skip_untested_check` flag; `repo://dispatcher/scheduler.py#L2098-L2112`): it
 blocks leftover debugger statements (`breakpoint()`, `pdb.set_trace()`,
 `import pdb`, `debugger;`), unresolved `TODO`/`FIXME`/`XXX`/`HACK` placeholder
 comments, skipped tests, assertion-free newly added test functions, production
@@ -134,7 +136,8 @@ authored.
 pytest is the framework (defined by `tests/conftest.py`), and the suite is
 hermetic — `conftest.py` pins the repository's own `tests` package
 (`import tests`) and sets `ZEROFACTORY_SKIP_GIT`, `ZEROFACTORY_SKIP_CRON_SYNC`,
-`ZEROFACTORY_DISABLE_DISPATCHER`, and `ZEROFACTORY_SKIP_WORKER_SPAWN` so tests
+`ZEROFACTORY_DISABLE_DISPATCHER`, `ZEROFACTORY_SKIP_WORKER_SPAWN`,
+`ZEROFACTORY_SKIP_PO_IDEATION`, and `ZEROFACTORY_SKIP_UPDATE_CHECK` so tests
 run without a live factory. Three tiers: `tests/unit/`, `tests/integration/`
 (FastAPI REST), `tests/e2e/` (multi-agent workflow + resilience).
 
@@ -155,7 +158,7 @@ hermes zerofactory create "Implement Feature X" [--tags automerge,hitl]
 hermes zerofactory import-gh-issue 42 [--repo owner/repo] [--board <slug>] [--status triage] [--priority P1] [--assignee zf-builder] [--sync] [--force]
 hermes zerofactory approve <task_id> [--split]          # release gate: promote single-repo triage to todo or split multi-repo
 hermes zerofactory reject <task_id> --feedback "..."   # send a triage spec back to zf-orchestrator for revision
-hermes zerofactory triage <task_id> [--mode grill|egm]  # dispatch triage: grill (small tasks) or egm (epics)
+hermes zerofactory triage <task_id> [--mode grill|egm|auto-egm]  # dispatch triage: grill (small tasks), egm (epics), or auto-egm (interview-free standalone EGM)
 hermes zerofactory stats                               # Kanban board statistics
 hermes zerofactory migrate [--status]                  # run or inspect SQLite database migrations
 hermes zerofactory update <task_id> [--title "..."] [--description "..."] [--assignee <profile>] [--priority P1] [--status <status>]
@@ -165,10 +168,11 @@ hermes zerofactory comment <task_id> "Note..."
 hermes zerofactory split <task_id> [--repos r1,r2]   # decompose a Triage task into per-repo sub-tasks
 hermes zerofactory recover <task_id> [--guidance "..."]  # route a stuck/blocked task back to todo with builder advice
 hermes zerofactory report-bug --task <task_id> --title "..." [--body "..."] [--create-issue]  # report an internal defect to GitHub
+hermes zerofactory dismiss <task_id> [--reason "..."] [--actor "..."]  # token-free pre-approval dismissal (records rejected_proposal memory)
 
 # Boards
 hermes zerofactory board list
-hermes zerofactory board update <slug> [--description "..."] [--target-branch <branch>] [--architecture <arch>] [--quality-mode default|thorough]
+hermes zerofactory board update <slug> [--description "..."] [--target-branch <branch>] [--architecture <arch>] [--quality-mode default|thorough] [--auto-egm on|off]
 hermes zerofactory board delete <slug>
 hermes zerofactory setup-gh-issues --board <slug>   # file a P0 zf-builder task that ships the issue templates + labels
 
@@ -181,7 +185,7 @@ hermes zerofactory memory delete <memory_id>
 hermes zerofactory start             # run the foreground dispatcher loop (requires setup)
 hermes zerofactory dispatch          # trigger an immediate dispatch cycle
 hermes zerofactory check-stuck       # audit hung worker processes
-hermes zerofactory cron list         # view periodic health & scanner jobs
+hermes zerofactory cron list         # view periodic health, scanner & PO-ideation jobs
 hermes zerofactory cron sync         # sync cron jobs with the Hermes scheduler
 hermes zerofactory cron run <job_id> # run a cron scanner immediately
 
@@ -203,15 +207,27 @@ reassign ownership while transitioning columns
 ([External Issue Import](/openwiki/components/issues-importer.md)). `reject`
 records the revision request as a task comment and, as a side effect,
 auto-records the human feedback as a `rejected_path` board memory
-(`repo://dashboard/routes/tasks.py#L2193`,
-`repo://dashboard/memory_service.py#L527`) so future triage runs on the board
-avoid repeating the rejected approach.
+(`repo://dashboard/routes/tasks.py#L2569-L2571`,
+`repo://dashboard/memory_service.py#L559`) so future triage runs on the board
+avoid repeating the rejected approach. `dismiss` is the token-free counterpart
+for pre-approval proposals: `hermes zerofactory dismiss <task_id> [--reason
+"..."]` removes the task and records a `rejected_proposal` memory so similar
+proposals are not re-filed (`repo://__init__.py#L1453-L1465`); approved tasks
+are refused with a 400.
 
 OpenWiki architecture docs stay in sync automatically: the per-board
 `zero-factory-openwiki-update-<slug>` cron job runs the deterministic
 `zf_openwiki_gate.py` wake-gate daily; when new commits land on the default
 branch it files at most one P2 `zf-builder` doc-sync task (0 LLM tokens when
-nothing changed or an OpenWiki task is already active). See
+nothing changed or an OpenWiki task is already active). Boards can also opt
+into **Scheduled PO Ideation** (`po_ideation_enabled`, per-board; proposal
+tasks are P3 `zf-orchestrator` tasks capped at one unapproved proposal per
+board); `hermes zerofactory doctor` warns when PO Ideation is enabled while
+the global `enable_cron_scheduler` is false, since the scheduled workers would
+never fire (`repo://profile_manager.py#L1234-L1249`). Triage can additionally
+run the interview-free **Standalone Auto EGM** (`--mode auto-egm`), which
+drafts a full spec in the background and parks it in `Human: spec_approval`
+for review. See
 [Dashboard, Cron & Automation](/openwiki/components/dashboard-cron.md).
 
 ## Task lifecycle
@@ -231,6 +247,8 @@ crash/timeout, repeated precommit failures, merge conflicts) are routed to the
 `recovery` stage owned by `zf-orchestrator`, which gets exactly one autonomous
 diagnosis attempt — `hermes zerofactory recover <task_id> [--guidance "..."]`
 sends the task back to `todo` for `zf-builder` — before escalating to
-`blocked` for a human. Details
+`blocked` for a human; triage/EGM/Goldfish tasks are excluded from autonomous
+recovery and park in `blocked` with `blocked_reason_type='human-gate'`
+instead. Details
 in [Architecture](/openwiki/architecture.md#session-per-handoff-model)
 and [Dispatch Engine](/openwiki/components/dispatcher.md).

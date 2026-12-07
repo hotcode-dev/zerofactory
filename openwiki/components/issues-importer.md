@@ -1,8 +1,8 @@
 ---
 type: subsystem
 title: External Issue Import (GitHub)
-description: The issues/ subsystem that deterministically ingests GitHub issues (via the gh CLI) into Kanban tasks — label-driven priority/category/type inference, deterministic task IDs and dedup keys, board resolution, and PR linkage back to the source issue; plus the dashboard endpoints that drive synchronization/import and the task-based GitHub issues setup flow.
-tags: [issues-import, github, external-issue-tracker, dedup, kanban-import, gh-issues-setup]
+description: The issues/ subsystem that deterministically ingests GitHub issues (via the gh CLI) into Kanban tasks — label-driven priority/category/type inference, deterministic task IDs and dedup keys, board resolution, PR linkage back to the source issue, exclusion of external issues from Auto EGM routing; plus the dashboard endpoints that drive synchronization/import and the task-based GitHub issues setup flow.
+tags: [issues-import, github, external-issue-tracker, dedup, kanban-import, gh-issues-setup, auto-egm-exclusion]
 sources:
   - id: openwiki-source-4942bcbe129130ccad2b7e2a
     resource: repo://__init__.py
@@ -22,10 +22,10 @@ sources:
     resource: repo://issues/importer.py
   - id: openwiki-source-6b26d87a1c92fff15057316c
     resource: repo://tests/unit/issues/test_issues.py
-generated: { by: "hermes", at: "2026-12-06T15:25:38.467Z" }
+generated: { by: "hermes", at: "2026-12-07T15:25:26.138Z" }
 verified:
   - by: openwiki/0.6.0
-    at: 2026-12-06T15:25:38.467Z
+    at: 2026-12-07T15:25:26.138Z
 ---
 
 # External Issue Import (GitHub)
@@ -90,7 +90,7 @@ at import time.
 
 ## The import flow
 
-`import_external_issue` (`repo://issues/importer.py#L112-L229`) is the single
+`import_external_issue` (`repo://issues/importer.py#L112-L232`) is the single
 entry point:
 
 1. **Board resolution** — `resolve_board_for_issue`
@@ -103,14 +103,21 @@ entry point:
 2. **Deterministic identity** — task id + dedup key from the `ExternalIssue`
    methods above; priority/category inferred unless overridden.
 3. **Task creation** — builds a `TaskCreate` with an explicit `task_id` and
-   merged `metadata` (including `external_issue`, `dedup_key`, `category`),
-   tags (`issue:github`, `github-42`, `cat:bug-fix`, sanitized label tags), and
-   a `[Triage] [<Type>] [<key>] <title>` title. The dashboard create-task
-   endpoint honors the explicit `task_id`: if the row already exists it returns
-   a `duplicate` response with the current status instead of inserting
-   (`repo://dashboard/routes/tasks.py`). An optional `require_ai_request` guard
-   rejects issues lacking the human AI-investigation label unless `--force` is
-   passed.
+   merged `metadata` (including `external_issue`, `dedup_key`, `category`, and
+   a deterministic normalized `source` tag — `github_issue` / `jira_issue` /
+   `<source>_issue`), tags (`issue:github`, `github-42`, `cat:bug-fix`,
+   sanitized label tags), and a `[Triage] [<Type>] [<key>] <title>` title. The
+   dashboard create-task endpoint honors the explicit `task_id`: if the row
+   already exists it returns a `duplicate` response with the current status
+   instead of inserting (`repo://dashboard/routes/tasks.py`). An optional
+   `require_ai_request` guard rejects issues lacking the human
+   AI-investigation label unless `--force` is passed. Imported tasks are also
+   **excluded from Auto EGM creation-time routing**: the create-task endpoint
+   skips the Auto EGM route for tasks whose metadata marks them external
+   (`external_issue` / `external_unverified` / `source` `github_issue` or
+   `jira_issue`), so synced issues stay parked in `triage` assigned to `human`
+   at 0 tokens and are never auto-dispatched
+   (`repo://dashboard/routes/tasks.py#L493-L527`).
 4. **Result** — the caller receives `{ok, id, duplicate, board_slug, status,
    priority, category, source, issue_key, issue_url}` so the CLI can report a
    "Duplicate Skipped" cleanly.
@@ -123,13 +130,13 @@ The dashboard wires the same import machinery into the operator UI
 - **Synchronization** — `GET/POST /boards/{slug}/sync-gh-issues` (per-repo
   variant included) scans the board's repository for open issues flagged with
   the AI-investigation label and imports each via the same deterministic path
-  (`repo://dashboard/routes/boards.py#L1007-L1106`).
+  (`repo://dashboard/routes/boards.py#L995-L1094`).
 - **Single import** — `POST /boards/{slug}/import-gh-issue` imports one issue by
   number/URL, resolving the board's `git_url` from `board_repositories`
-  (`repo://dashboard/routes/boards.py#L1107-L1165`).
+  (`repo://dashboard/routes/boards.py#L1095-L1155`).
 - **Task-based setup** — `GET /boards/{slug}/gh-issues-status` reports whether
   the repo has the standard `.github/ISSUE_TEMPLATE` configuration
-  (`repo://dashboard/routes/boards.py#L971-L987`,
+  (`repo://dashboard/routes/boards.py#L959-L975`,
   `repo://dashboard/gh_issues_service.py#L86-L103`); `POST
   /boards/{slug}/setup-gh-issues` no longer writes templates in place — it
   routes through the shared setup-task helper
@@ -140,20 +147,20 @@ The dashboard wires the same import machinery into the operator UI
   `feature_request.yml` are rewritten only when missing or lacking the expected
   `zerofactory` label, so repository-customized templates are preserved; labels
   are provisioned via the `gh` CLI when authenticated
-  (`repo://dashboard/routes/boards.py#L988-L1006`). The CLI `setup-gh-issues`
+  (`repo://dashboard/routes/boards.py#L976-L994`). The CLI `setup-gh-issues`
   reports the created/already-active task id instead of inline template
   output.
 
 ## CLI surface
 
 `hermes zerofactory import-gh-issue <issue>` is registered in the plugin shell
-(`repo://__init__.py#L424-L488`): `<issue>` may be a number, `#42`, a full
+(`repo://__init__.py#L431-L495`): `<issue>` may be a number, `#42`, a full
 GitHub URL, or `owner/repo#42` (or omitted when using `--sync`); flags include
 `--repo` (inferred from board `git_url` or git remote when omitted), `--board`,
 `--status` (default `triage`), `--priority`, `--assignee` (default `human`),
 `--label` (default `zerofactory`), `--force`, `--sync` (bulk-import all labeled
 open issues), `--type` (`bug`/`feature` override), and `--actor`. The handler
-(`repo://__init__.py#L1105-L1228`) fetches via `GitHubIssueClient` and prints
+(`repo://__init__.py#L1202-L1325`) fetches via `GitHubIssueClient` and prints
 the imported task id, board, status, priority, and URL.
 
 ## Downstream: PR linkage
@@ -161,17 +168,19 @@ the imported task id, board, status, priority, and URL.
 Tasks carrying `external_issue` metadata close the loop on the source tracker:
 when the dispatcher opens the PR, the body appends `Fixes #<n>` (GitHub) so
 merging the PR closes the original issue
-(`repo://dispatcher/scheduler.py#L2247-L2261`), and for GitHub issues the
+(`repo://dispatcher/scheduler.py#L2349-L2360`), and for GitHub issues the
 dispatcher posts a single idempotent "PR opened" status reply on the source
 issue via `post_issue_pr_comment` (gated on `has_ai_request`, marker-deduped
 with `<!-- zf-task:<task_id> -->`)
-(`repo://dispatcher/scheduler.py#L985-L1073`).
+(`repo://dispatcher/scheduler.py#L1090-L1178`).
 
 ## Tests
 
 `tests/unit/issues/test_issues.py` covers issue-ref parsing,
 priority/category inference, deterministic task-id and dedup-key derivation,
-board resolution, import behavior (deterministic and idempotent), the CLI
+board resolution, import behavior (deterministic and idempotent), normalized
+`source` tag metadata (`github_issue` / `jira_issue` / generic `<source>_issue`,
+case- and whitespace-normalized), the CLI
 import flow with label enforcement, and `setup_gh_issues` template generation
 (including align-mode writes) — part of the `tests/unit` tier; see
 [Conventions](/openwiki/conventions.md#tests-pytest-three-tiers).

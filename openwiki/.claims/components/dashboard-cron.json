@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:3fcc9897597c4613aba560a9763393682ade01dde1f3d7cf985a5e170b293782",
+  "pageVersion": "sha256:3919b25be90845f3b45f75fbe6a8e68c25c55bca344e2cdb5d5e1e84e98c47ed",
   "claims": [
     {
       "id": "claim_8ffd7a38e73041469f21a041def6a7d0",
@@ -94,15 +94,15 @@
     },
     {
       "id": "claim_fabad13f93e24e9c8fc024b343a9670e",
-      "statement": "Task creation accepts an optional explicit task_id and metadata: an existing task id returns a duplicate response with its current status instead of creating a row, and provided metadata is merged into the stored task metadata - this supports deterministic external issue imports.",
+      "statement": "Task creation accepts an optional explicit task_id and metadata: an existing task id returns a duplicate response with its current status instead of creating a row, and provided metadata is merged into the stored task metadata — this supports deterministic external issue imports; creations under ZEROFACTORY_PO_IDEATION=*** further guarded by the 1-unapproved-proposal-per-board cap and deduplication against previously dismissed proposal titles (both 409).",
       "evidence": [
         {
-          "resource": "repo://dashboard/models.py#L219-L240",
+          "resource": "repo://dashboard/models.py#L222-L243",
           "version": "repo-lines-v1:sha256:0c0c3d553fc8a275289c0ff1501aee0521dc01585aa0812268f1efdc425ee676:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFmOThiODRiYzFmM2MxYmY2Y2RkNDE2YzNiNjk2NjA1MTU0Yzc4MjU5MTIzY2M4M2VhMGY5NzkxMmM1NzhiMmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ2YzVmZjdhYzFiNWZkZGRlYTYwNzM2NTkzNmQyNzliODNhZmQ1MGEzNTA1OTdlY2Q0NzU3ZWU1MDU4MDMxYmMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhjYzRhN2QxY2M3OTZhYmEzZTQ2NzIzMzI3ZjUxN2U5ZjgxMTk4MmQyNTBmMDcwMjk4NmU0YjU3NjRhZDk1ODkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImEwYzhhYzk2MmVhZjIyZTI3ZWZkZWFmOGFjY2QzNmY2YmMwYTdiOTlhYTFhZTZiMmE5ZTA4NDc4ZGVjNDJkMzUifQ"
         },
         {
-          "resource": "repo://dashboard/routes/tasks.py#L282-L328",
-          "version": "repo-lines-v1:sha256:18cdfa2631348a10860d305267c6c8cf9beae6269e6e65f9d591be921bec1a01:eyJzZWxlY3RlZExpbmVDb3VudCI6NDcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYzNzFhODdjYWIwNGExMjZkMDMwYzc5ZjNiOTQwNDExMDE2YTQwZDQ3ZmFjYzgxYjVjYTk3M2VkN2JkZDAyNjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJiZDZmNDY2YTlkYmVjZTgxNjI5MjUxNmZlODE0ZTc4MWNmZDcwNmQ4ZGRhMzVhOGU4YjlmZDcyZDZiY2YwYmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJhOGFhMzBhYmJkYTQ1MDlkMWFkOWQ1NjBmODk3N2Q3MjZiMGYyMjVlMWE1ZGQ4MmM3NmI3Y2VhZjFkMjViYTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJmOGM1ZDU3MDA5NTFkNzhlMDczM2Y1NDk5ZjkxZjlkNjZhMDhhMzA5ODY5YTU3MmZkMDJkNjliNDY1NzgxYmQifQ"
+          "resource": "repo://dashboard/routes/tasks.py#L328-L445",
+          "version": "repo-lines-v1:sha256:6c05cd508860e91a8fae6311facfbf039fc497ef11a273912db6ec4c4a326559:eyJzZWxlY3RlZExpbmVDb3VudCI6MTE4LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI3ZGY5MzE4N2RiODg2NWQwNjI2Mzg4MDFiZGNjMTlkYzUwMzViMmYwODdlYTM1OGIxZjM2YzdmZjM2NjVkOTI4IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI5YjlkYzMwNGIwZTU2NWNmNzMzNWY4NDdhZDAwODMxMTY0ZjRiNzQwY2MyYTIwMjFjYjNmMzk3NWVjODY5ZmRiIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJlNWIxYjI5ZTBjNzJkN2UzNjI0YWRjNTg0NDQ1NDNkZGZlNTRmNjM4MTMzNzk0NDNlZjVhM2RmMDZmMDZmN2FlIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiIzN2I3MTQzODkyYTAzMTdlZWM0MGYyZGMwY2UzZmRkZGE2ZDg3ODYxNWQ0ZTQxM2RlYjBhMzM4YzY4YWQ4YjczIn0"
         }
       ]
     },
@@ -279,26 +279,30 @@
       "statement": "Beyond the on-demand cron trigger, the dispatch cycle itself spawns idle improvement scans: for each board whose running count dropped below the idle threshold with a todo backlog at or below idle_scan_max_todo (default 2), the scheduler checks the active-scanner PID map and the per-board cooldown (idle_scan_cooldown_minutes, default 15) and, when due, calls spawn_board_scanner to launch a zf-orchestrator scanner worker.",
       "evidence": [
         {
-          "resource": "repo://dispatcher/scanner.py#L250-L361",
-          "version": "repo-lines-v1:sha256:c59a3243f6c54a64baf74f31ab0337950ea7512c8c77304974ba67f84430924c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEyLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI4NDViMGU5NmRmM2E2ODdkYzE5MWEzNjhkODcxYzBhMzhiZmIwMDY1YTZiODEwZjQwNDY4YTg5Mzg5YzgzOTkyIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJlZTdjOTU3YmNiNDRmYjY3M2M5OGIwMDUwYTc1ZDM4MDgyZGI4MWQ5MThkZTMxM2EzZjA3YzEyMzUzMDZkN2VjIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI4Y2M0YTdkMWNjNzk2YWJhM2U0NjcyMzMyN2Y1MTdlOWY4MTE5ODJkMjUwZjA3MDI5ODZlNGI1NzY0YWQ5NTg5IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MCwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0"
+          "resource": "repo://dispatcher/scanner.py#L671-L740",
+          "version": "repo-lines-v1:sha256:e8d655418d870cfec1a7cadfc0619586651f3f153b23b17490d654ee0f1475fc:eyJzZWxlY3RlZExpbmVDb3VudCI6NzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg0NWIwZTk2ZGYzYTY4N2RjMTkxYTM2OGQ4NzFjMGEzOGJmYjAwNjVhNmI4MTBmNDA0NjhhODkzODljODM5OTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNlNjUwZjgwNWZjNWE2OTNmNzg4N2I2ZGZjMzEwNzU4NjJiZjkyYzE3ZmE4MjE0Mjk1YjA0YzZkM2VkZGU5ZDciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhjYzRhN2QxY2M3OTZhYmEzZTQ2NzIzMzI3ZjUxN2U5ZjgxMTk4MmQyNTBmMDcwMjk4NmU0YjU3NjRhZDk1ODkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZmNzVhZGIxODczOTQ5ZGJkMzZjNjQwODgzZDc5MWJlNDljZjY0MWIzMTU2OGRjZjQ4YmI2ODEwMTEwYmJjN2UifQ"
         },
         {
-          "resource": "repo://dispatcher/scheduler.py#L807-L855",
-          "version": "repo-lines-v1:sha256:28b90431c7dfaa8e4131b50f9607e80522815e7875ce1ae3ce003e2b89220c73:eyJzZWxlY3RlZExpbmVDb3VudCI6NDksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE2ZmVhMDVlNDllNTQ4ZDMyZjNmODhhZTEzOGZiNzRiYWFhZDg0YzM1ZmNhZDc4ODMwYTIwMWVkZjkwOWMzMDMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVkM2FiYTVjN2ViNTA5YzIwOTVmY2MyNWQ3NzcyNjkyYjkwNDVkOTExMmUyY2ZiOTBiMjNkYjYwYTMzMTkzNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZmOWVlZGFjMDQ3YjVjN2E5MWIyMzIzZTRiZmM4MTM4ZGE2NGI0YTc3YTQxZmJhMmNmZTA4NDBmYjRlZjliODgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjkyMDhiNWFmNTE1Nzk2ZmI4NjhhMGQ1ODM2YmMyYzk4OWVmYTE2NWFjNTc5NTQ4NjNlNDRmNjEzMDk4MjRhOWIifQ"
+          "resource": "repo://dispatcher/scheduler.py#L858-L930",
+          "version": "repo-lines-v1:sha256:9dcc5df9d71246dc22388265dfe394d8a9f13542048772893f2fe1a28e872902:eyJzZWxlY3RlZExpbmVDb3VudCI6NzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUxODYyZTJmZWI4YmJjYmM3Y2NhNmYxMGE4NTAzMDJhNTJjY2EyM2IwOTE0NjdiMzljMDcyOGY3OGE4OTU4MTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcwZjIxOTdmNTk3MzZkNTk1YjcwYzkyMTE2ZWJmMzAzZjk1MWYxMzRiNGJiYzk2MTRmMzNiZDYyZDk3NDUwOTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjExYzllNzM2YzQ3YTQ0ZmI4NjVmMjJiY2E0ZjkyMzVlZDI3NzU0MzI1YmIxNmMxNWU0OTE1OGVlY2U0NjAzMDQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjIzODlkZGY5YjU0YTcyOWVjMzE4MTk2NzM1OGZkMWZmNmQzYjc1M2Q0Njg1ZDRjOTNhNjRhNzI1NDdjOWIyNTQifQ"
         }
       ]
     },
     {
       "id": "claim_bf4eeecfbd214c85b3829eff13233e87",
-      "statement": "Periodic automation is materialized as built-in cron job families in dashboard/routes/cron.py, persisted in the settings table under cron_enabled_<job_id> and scan_on_idle_<slug>: zero-factory-task-queue-check (core, runs run_dispatch_cycle), zero-factory-daily-stats (core), one zero-factory-improvement-scanner-<slug> per board (idle scan, disabled by default, spawns a zf-orchestrator scanner), and one zero-factory-openwiki-update-<slug> per board; ensure_builtin_cron_jobs registers them and toggling persists the settings and kills live scanner processes on disable.",
+      "statement": "Periodic automation is materialized as built-in cron job families in dashboard/routes/cron.py, persisted in the settings table under cron_enabled_<job_id> and scan_on_idle_<slug>: zero-factory-task-queue-check (core, runs run_dispatch_cycle), zero-factory-daily-stats (core), one zero-factory-improvement-scanner-<slug> per board (idle scan, disabled by default, spawns a zf-orchestrator scanner), one zero-factory-po-ideation-<slug> per board (opt-in scheduled PO ideation, disabled by default, 6-168h interval persisted as po_ideation_interval_hours_<slug>), and one zero-factory-openwiki-update-<slug> per board; ensure_builtin_cron_jobs registers them and toggling persists the settings and kills live scanner or PO-ideation processes on disable.",
       "evidence": [
         {
-          "resource": "repo://dashboard/routes/cron.py#L234-L317",
-          "version": "repo-lines-v1:sha256:6871ce1ee21736855873cc1dce7fb354e568b02a1ca8eb8ae3ef838f9617f3ae:eyJzZWxlY3RlZExpbmVDb3VudCI6ODQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVmNmRiZWY3MDFhMjYzMDY2NjZkMDEyZTBiNzllNGFmMGNkODE0MjNkY2VmZGIxODRkMjhmNDg4OGVlNjdhMjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU1ZjBiOGY4ZjRkMDMyN2FmNDAwZDJkYjYzYzQ1ZGVkOTkzMDBjMjJmNmIwMDk5YTU3YWJmZWM4NTBmNDNhMDMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY3NGY3MjcwYjdiYWE0ODg2MzMxYjdkYzYwNzBiMTU3NmJkOTdjNTA4MzJmMjdkZjdjMzFkZDNjMzYxMzAxMmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNlYWEzMjQwMTdmNDk3YWNjNzNiMzliM2I2NzM0MGI0NGQ5YTgzNGRiNDZlZmNjNzBlYzdjMzQwYWY4ZjM0NWQifQ"
+          "resource": "repo://dashboard/routes/cron.py#L116-L336",
+          "version": "repo-lines-v1:sha256:a596eba14d74cadc6bbf4faac5290dd9d72b190927448240256ab0ad80a67364:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIxLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiIyYTdkYjA0ZGM4OTI4ZTVlNjkwYjA3OWQ1OGMzYjgyZmI1ZjJlNjJmOTJiNGQ4YWYyMDE4NzNiNDI1NTY3ODY3IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIwMWJhNDcxOWM4MGI2ZmU5MTFiMDkxYTdjMDUxMjRiNjRlZWVjZTk2NGUwOWMwNThlZjhmOTgwNWRhY2E1NDZiIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI1OWIwZTBmMTUzNGEzZjhlM2UyNWUxNGVjNDRjN2Y3NjFkZjEzOGNlZGIxODcyZmI4MGMyYWYwZGMyY2VmY2EyIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI2YTQ4NTY2ZWY3NDgzZWM2ZWY5MjE0ZjBkOWZhNDdmNTBlMmExNDYzOGM2YmE1OTQ2NWY2N2E2ODk5YmUyOWJlIn0"
         },
         {
-          "resource": "repo://dashboard/routes/cron.py#L77-L231",
-          "version": "repo-lines-v1:sha256:138e6162e0109b423986fbc37c9e11c71d5e625a47e249146c26873770b6e63d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTU1LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJhYTgwODRmOTg2ODRlZjc5MTMzNmNhYWVlZWVlYjA1NjVhZDliYmE3N2Y5YmJjY2ZmNzFmNTU4MWEwMTliZDJlIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJlYWE5NjBlMjRkODE1ZTZjOTk5MjE5MGE5YTBhZjk4MDlmMGY0ZDBiN2RjNGVkZWNjOTE0N2M0NDdjZTliZWU4IiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIwNDhmOGUwZmYxMmFhN2UwMjZiMmFiZWY5ZTMyZmZlNjJmZTUxODk4ZDA5YTY0ZTg2Zjc5OTQzYjk2YWNkMjJiIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI5NDAzYzE0MzkxMWYwY2RlZWFlNTEzZDM3ODE2ODk5NjBiOTNlMDc1YzVlOWM5ZWUxYjhiNDBkN2YzZjAxNDY3In0"
+          "resource": "repo://dashboard/routes/cron.py#L338-L348",
+          "version": "repo-lines-v1:sha256:f77a2add74ec86402d3ca7a32ea38e0da5321108a9142ecf7c6d83a5d5e2244c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVmNmRiZWY3MDFhMjYzMDY2NjZkMDEyZTBiNzllNGFmMGNkODE0MjNkY2VmZGIxODRkMjhmNDg4OGVlNjdhMjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY3NGY3MjcwYjdiYWE0ODg2MzMxYjdkYzYwNzBiMTU3NmJkOTdjNTA4MzJmMjdkZjdjMzFkZDNjMzYxMzAxMmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRjYWRkMGRlMDU1Y2EzYWI2OGE1OTYxNTg2OGNiYTk2OWZkMDRlMzQxNDhiNjU4NjhiZGYyYzEwZTkxOGViM2EifQ"
+        },
+        {
+          "resource": "repo://dashboard/routes/cron.py#L432-L462",
+          "version": "repo-lines-v1:sha256:9addcb16d1945b8c66ec15a42bd5f15ec73c3d936e58c9bc5aea003bd63b1451:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRiZDI1MTBkNGE3ZTg4NDg4NTUyZDQ1NTU4ZjdlY2QyZDVlMzRmNDlmOWRlM2Q2OGUyZThmYTdhM2JmODkyMTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzM2NiNjZiMjdkNDgzYzg0YzA5MGUwYzk0OGZlZjdjZjg0MjZhYTRjNTM2OWI4YTBjYjJkZWMwYjVjYmQ5NTciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImExNGVkZTZjYzc5M2NlZGMzY2UwMzFhYzc3OWVlMDFlMGJmZTM4ZTliOTlkY2Y5ODI5OGE4NjMwOGU1ZjZlYmUifQ"
         }
       ]
     },
@@ -329,12 +333,12 @@
       "statement": "POST /tasks/{id}/reject records the revision request as a task comment and, as a side effect, auto-records the human's feedback as a rejected_path board memory via memory_service.record_rejection_memory so future runs on that board avoid the rejected approach.",
       "evidence": [
         {
-          "resource": "repo://dashboard/memory_service.py#L527-L654",
-          "version": "repo-lines-v1:sha256:222fcb4bbb1c7d28c0295b02141f6d18bbcbf6e0b0d21bfc4fc459b0a29cdd7a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTI4LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI3MDkzYTg3OWJlOTI2M2U1ZjE0MmZkYjg3OTc3MzU1MDczYTY2NDVkYjdmY2IzNjZlZmM3OThlNTFiZTY2ZTAwIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJhZGQyNDQ1ODJiNmZiMDNkMjNiODQxNWFiZWNkMzQ2YjBjOWY0NjZiNmY3NTJiMDY4MTg5Y2U3ZTlhMmRjMzUwIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJkZTI2NDkxODllNTcxZWU1ZGIxMTA0OTUwM2NhMzFlOWU1NjUxOWI4YTNkMGJjMjg0ZjBmOTNkMWU2M2QxNTQ3IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MCwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0"
+          "resource": "repo://dashboard/memory_service.py#L559-L688",
+          "version": "repo-lines-v1:sha256:1071d7919ef8b49b4bcc76ac116fae7405ae1ddb6a900023952d7a3772716db1:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMwLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI3MDkzYTg3OWJlOTI2M2U1ZjE0MmZkYjg3OTc3MzU1MDczYTY2NDVkYjdmY2IzNjZlZmM3OThlNTFiZTY2ZTAwIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIwMWJhNDcxOWM4MGI2ZmU5MTFiMDkxYTdjMDUxMjRiNjRlZWVjZTk2NGUwOWMwNThlZjhmOTgwNWRhY2E1NDZiIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJkZTI2NDkxODllNTcxZWU1ZGIxMTA0OTUwM2NhMzFlOWU1NjUxOWI4YTNkMGJjMjg0ZjBmOTNkMWU2M2QxNTQ3IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJjZGIwMzRjMWU4OGEzZjExMTFkODYzNmMwZGY1YzE4MGU0NDM4NDEwYjc4YTU2YjFhYTdlNjRjZjcxZDM2NjE3In0"
         },
         {
-          "resource": "repo://dashboard/routes/tasks.py#L2161-L2235",
-          "version": "repo-lines-v1:sha256:bfe399d4978d72cab81c1d7a29db0feffaece3719900fed0e9e064b94ab2e889:eyJzZWxlY3RlZExpbmVDb3VudCI6NzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNmMjZmODhmMjRlYjFkZTZkYTUzZDdiNDFiZGJjODI5MzY1NmFkOTQ2YWFiMmZlZTk4NTBjYmZmODQ3Njc5NTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVkOTVjM2YwMWJiNjBkNjk5YzYyY2JkNGNiNTgyNjVmNzY3YjhlNTViYmJkMWZmM2NlNjY1Yjk3NjcwY2QzNTgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdmMDMzNTQ0ZTg4YzZkNDM5YTI3YTllYTBmZmYyYjlkZjZiNTFhOTdhZmE5ZDZhYjYyMjE4YTdkMzkwMGY5NjUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhlYzJiZmZiZGVlZWU2YzMyZTg5MWE2ODFlYzBlYmM5ZTJmMGIzYjM1MzYzYzQ4NDA0NTZjZWU4ZjQzODRhMjMifQ"
+          "resource": "repo://dashboard/routes/tasks.py#L2538-L2580",
+          "version": "repo-lines-v1:sha256:d07eb1b9949222c82c306ced6dbd713963ebb6940cb53673554e000fa80c0c7c:eyJzZWxlY3RlZExpbmVDb3VudCI6NDMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNmMjZmODhmMjRlYjFkZTZkYTUzZDdiNDFiZGJjODI5MzY1NmFkOTQ2YWFiMmZlZTk4NTBjYmZmODQ3Njc5NTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFlODk3YzViNDQzOWQxZjQzNGM1MTZjNjM2MzJiM2RmYjI4NGZkNjdkMzVhODA5Njc2MTM0ZTg2NWZlZWE0ZDIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdmMDMzNTQ0ZTg4YzZkNDM5YTI3YTllYTBmZmYyYjlkZjZiNTFhOTdhZmE5ZDZhYjYyMjE4YTdkMzkwMGY5NjUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNhMTZhNjcwZWM1Njc1YmQzNDc3NWQ4ZDdjNmMxODMyNjEwNzdhMTMzY2Q2NDVmNWVkNjgyYWM5YzU0ZTM1OGMifQ"
         }
       ]
     },
@@ -343,12 +347,12 @@
       "statement": "Tasks the idle improvement scanner files queue directly in `todo` assigned to `zf-builder` (--status todo --assignee zf-builder), so the dispatcher claims them on a subsequent cycle (respecting the board's idle_scan_max_todo cap) instead of parking them in `triage` for a human to vet.",
       "evidence": [
         {
-          "resource": "repo://dispatcher/scanner.py#L290-L292",
-          "version": "repo-lines-v1:sha256:8a343b304b83e9a971ce15a68816bd2808f9e156e470f6e71bdf979678f2304a:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjUzMzAwNTBjMjUyMGI1MzhmNjg4OGFkZGZjZWYyODQxNjU3OGRkZTRmM2Q2N2VmZDk3ZmZmZDlmMDBmNDEwYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMWI0ZDMzMjhiMTNhODRmYTBhMjc3YmYyNGZlYjc1ZWY2NjVhOTRlMmMwM2VjYWI5OGRlYzJkNWI2ZGExN2E0ZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNzg4NzkyMTY3YzhhY2YzZDM1NzgxODg0NjFlNDM1YzgxMzAxOTVjMGEzM2U1YTI3YjBiY2UyZmYwMTAwNmJjMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjM4Y2VhNjg4NDNiZWY0OGZjMjliN2ZlODQ1MDNhMGFhZDZlN2Q5ZThhODhmYjE2NTlkYTA2MWQ3NWZlZDcwMCJ9"
+          "resource": "repo://dispatcher/scanner.py#L711-L720",
+          "version": "repo-lines-v1:sha256:64e116972ffb0e951df43f3eec4714c2f956bb4f1d796a1803810b9295bf4118:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNmOTg3MjZkNmRiNDdkODFkYjNjZWM4OGFkOGYyZWZhM2NlMWU4YzU2NmEzYjc0YzliNmMxNTBhMmMwOGY3YWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVmYTlhZmU3YzkyOTc1YjM3ZmM4NjhlZTcxNGU0NDJjZTExOTcwMGY0NDY3MmM4MGFmOGU4ZDI1ZTg3ZDhmYjkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY5ZTFlODMyMTBmYjc4YmQ1YmUzNTY3MWYwMWM2NzY5ZDViMTUxNzlkNDU5NTExM2U5MmE1ZGEzYWQ4MGM2ZDUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZkYjVhZWE5YmRjODU0ODJjZThhOWUyNzYyYWRhNmMyYTNkOTc5MjdmZmQ0Y2EwNThkNTIwYzE0M2Y2OTZlNDYifQ"
         },
         {
-          "resource": "repo://templates/zf-orchestrator/SOUL.md#L20-L20",
-          "version": "repo-lines-v1:sha256:8bfdc061686bdb150ea0f78280f8d2b9f4494ffaaa449d7f0ce043be3affa208:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOGJmZGMwNjE2ODZiZGIxNTBlYTBmNzgyODBmOGQyYjlmNDQ5NGZmYWFhNDQ5ZDdmMGNlMDQzYmUzYWZmYTIwOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOGJmZGMwNjE2ODZiZGIxNTBlYTBmNzgyODBmOGQyYjlmNDQ5NGZmYWFhNDQ5ZDdmMGNlMDQzYmUzYWZmYTIwOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODBkMTAxYjNlMzk2NzhiMGNkY2UzYTNiNzYwZmJmMTJmYjQwMTYxYzhjNGQwYWZkZDdkMWNlNTQzMTRkOTExNiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjc2OTg0YjIyNThjMWVkYzg5NzRlZjJiN2M3YmI2ZTFkMTI5YWVkN2MwMzU3NGJlNjQwZjQ2MDJiODFiM2YwMSJ9"
+          "resource": "repo://templates/zf-orchestrator/SOUL.md#L14-L21",
+          "version": "repo-lines-v1:sha256:a780b4026319ac377003f973963b406186600320477aa5541177278700f2ae4f:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZGFjZTQwN2YzNmJjZjkxODdjN2FmNWMwOGMwMWNmZmFlNDI2MmVhNDczZWUzOWJlNjkxNDRkN2EzNzQ2ZjJkOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNzkxZjQ4NGEwNTJlNThlZjdhYTg5ZjAwYjAzNTJlMzg5ZWYzNDUyZTZjODEzMzU2ZWVkZjJiNGRiOGY3Yzg3YiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDA2OTc1YmIyZmVlMDMzYzllYzU1NTc3Yjc2MGUyYTZiOTdiOWQ4YTllYjdlNTE3NjQyNDQ5MDgyOGExZjM1YiJ9"
         }
       ]
     },
@@ -409,10 +413,80 @@
           "version": "repo-lines-v1:sha256:43ec8ef2a5ec36279875d96f0aa022716abe9a3a45d1e228365bbc3ba6798633:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNWZhOWFmZTdjOTI5NzViMzdmYzg2OGVlNzE0ZTQ0MmNlMTE5NzAwZjQ0NjcyYzgwYWY4ZThkMjVlODdkOGZiOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNzU3YTc2MGY0MDFlZGJhMDRmMzFmM2QzZWMyOTU1ZTJlYTA0Y2M4M2EwYjdkMWQ0ZGI2NWMwY2Y5MTVmM2I5NiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOGEzNDNiMzA0YjgzZTlhOTcxY2UxNWE2ODgxNmJkMjgwOGY5ZTE1NmU0NzBmNmU3MWJkZjk3OTY3OGYyMzA0YSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYTI0YjZiNjRiYzUxYzFiZGVmZWIwNWFiMWMxMmNhOWMxNjFmMjY0YjhkZjFmM2IyZWY4Y2ViYzhiMDU5NTA1NSJ9"
         }
       ]
+    },
+    {
+      "id": "claim_23dabd955af34f879528861297282273",
+      "statement": "The CronModal exposes per-board PO ideation controls — a PO Ideation filter tab, an interval-hours editor with presets and the 'at most 1 unapproved P3 proposal' note, a live wake-gate suppression-reason line per job, and a Run Now action — and the CLI mirrors cron list/sync/run via `hermes zerofactory cron`.",
+      "evidence": [
+        {
+          "resource": "repo://__init__.py#L772-L790",
+          "version": "repo-lines-v1:sha256:6f35b17b27587d75b5496abcdd7138460a4fb42cf13077295ab4bcb6438eccef:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhlNGRlYjcyODNjZmNkZTk5MjRhMzAyOWM3MzlhYzM2ZDM4ZDRiZDYxMDAyMjJmZjMxMDU2OGFmMDNjM2U2NzYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJhYzkwYzljMzBjYjc0NjIxZWNiY2Y4ZTY0ODU3YzZkMDRjODRhN2FiNmM4OWYzNjQ2YWJlN2VkYjIzNjE3OWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYwNjZkZWIyNzMwZjljNDg1MjVmYTM5MDdjNDg4NzliZmQ5ZDY1OWViNTQ3MjE1ODI5ZjEyZjM1NjJjN2NkNjAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM4NDk1ZTRlNjg2MjJkYzA5OWY4NDAwZmUxNmUzMTUzMjdjMWZlNTdiOTA0NDMzZTUzZjg5ZWIxMzMzN2I3YjgifQ"
+        },
+        {
+          "resource": "repo://dashboard/src/modals/CronModal.jsx#L165-L168",
+          "version": "repo-lines-v1:sha256:172c4deed58f4261f2ef7c085c1e3b32c974beed7c6fe807515e9cd51e671ce2:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYTlmYjRiNmRkYmFiYjU0ZTU1YmNkOGNlMjg1MWVhZWM4MzAyY2ZlZWIxMzA3N2M4M2NiMGRhMzZjOWM2ZDE0OSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODNkMTk1NGZjODQ5MzA2MDlhYzE5ODMwMDhjYWE0MTFmZTU1ODUyMWI2ZTEzNjViNTE3NmYwOGJhODUwYmVmZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOTUzZDg3MTg4NjYyYTFlMDU0ZTg5ODZlYzA5ZGYxYTc4ZTZlZDZkMDg2YzcwMDEwNDEwOWE5OGMzZDQ0YjQwNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYjBhZjYyYTQwMDVmNzcwMDU0MDViZjk4MjRjNDU4ZDY3Mjc4Y2M3MDQ4ZjMxNmM3MDUzYTE4N2M3YmQ0ODE5NyJ9"
+        },
+        {
+          "resource": "repo://dashboard/src/modals/CronModal.jsx#L307-L307",
+          "version": "repo-lines-v1:sha256:89e3e44ce488b17acd603080cf7d719c83e9ec6198c22cd496f0c9789b901ede:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODllM2U0NGNlNDg4YjE3YWNkNjAzMDgwY2Y3ZDcxOWM4M2U5ZWM2MTk4YzIyY2Q0OTZmMGM5Nzg5YjkwMWVkZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODllM2U0NGNlNDg4YjE3YWNkNjAzMDgwY2Y3ZDcxOWM4M2U5ZWM2MTk4YzIyY2Q0OTZmMGM5Nzg5YjkwMWVkZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzg2MjA5M2E5ZWMxMzI2ZjJiN2QwNWNiNzE5MDlhNzMyMWUwYWYzNjg1ZjFhMWU2MTdhMDU3N2RiNTQ3MDlkOSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNmJmNmIxNGQwOGE1ZGEwODI0MDA0MjBjZDM4NWQxOWRjMjBkNDY5N2FkOWE0YmVlZDI2MDM0YjQxNmFiOTgzNiJ9"
+        },
+        {
+          "resource": "repo://dashboard/src/modals/CronModal.jsx#L37-L48",
+          "version": "repo-lines-v1:sha256:869faea80cd02f7004a0c1fb0682958a97773ddbcb3d6d7cbfdb8df2e6b6832e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQzZDEwZjkzOTE2ZjFmZGFmMzI0ZjM1ZDJjYzE4M2FhNmI0ZWU3MDBkMDUyZThmZDBlY2E2M2YyMWE5ZGFiNjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjllNmU3ZDdiYjkxNjkzOTE3NDllOGM1ODRlY2VhM2JjZjBiYmQ5MTk2NjUwZmU5N2Q3N2I4MzFlNTdiYzRlZGIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNlYmM0YzIyMjYwYTVhYjZjOTllYjM0MTBkMTMxZDVkMmM5ZGE1YTZiYjQwYWY2ZDlmNDUwODkwMWMxMTIyZDkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjViNzE0N2I2MDIyMzc2NzhhZTM1NTdjN2EzNmEwYzdmNjI4NjY4NjZiZDc4ZDU3ZTQyMzBjMmUwZDU3MzA3ZjgifQ"
+        },
+        {
+          "resource": "repo://dashboard/src/modals/CronModal.jsx#L374-L453",
+          "version": "repo-lines-v1:sha256:e6a51134fb796926fc15a34cf80dd033a36e14bb05f03ae1f68daa14c4b428a0:eyJzZWxlY3RlZExpbmVDb3VudCI6ODAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNmMzQ4YmVhNDU4MjgwNjViYjUxYWUyNDcxZDNhMDIwOWEyYjliMTQ3ZDA5MzE2ZjcwNTFiZjEzYjZhYzc4MWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMzZWMxNjRmMzgyMmVhNGM4OGM0MDgwOTI0ODFmYzUwMjQxYWQ2NjU5MGMxNzFkODg1YWU1ZDQ3YmRhNDM5MGYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYwYzQxMGRmOTEzNWRkNTYxMmFkM2FlNzhkMzRkNDM5OWZjNjI2Njk1MzAyNGUwNDZmMDIzNDQ3MjMxNzE3ZTEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYzNjFkZjhkZjgwMmRhYmQ4ZDU3ZmNiMzYzZDNiOWFlMmU2OWYwODU0YmM0NjAxN2Y3OGQ4OWU5OGIzOGJhNzcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7e06f0c921f34c52a10a4cdd19163216",
+      "statement": "The dashboard surfaces task dismissal: the task detail modal and board card show a 💡 PO Proposal badge and a ✕ Dismiss action with an optional-reason prompt wired to App.jsx handleDismissTask, which calls POST /tasks/{id}/dismiss and toasts the rejected_proposal recording.",
+      "evidence": [
+        {
+          "resource": "repo://dashboard/src/App.jsx#L1867-L1878",
+          "version": "repo-lines-v1:sha256:29e7a9d67a6f0f8481e6edb5d2e72d788e15a06f7d289f4fe6bf87c063de3dd2:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZiNTFmMTMwZDc4OGI4NTAzNTA1ODI1NzY3ZTg5MzNjMTQ0YmViM2UzNWJhNzRjNTU3MjAxYjZiY2M4OTIzMTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIzZTQ5ODVhMzc3YjA2ZTM0MTA3NzI2YjI5NDAzOTEyMTgxZjcxNDk3Mzc5MWQ3OWNkNGU5OWYyMWVmYjhlMDMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRiNzUyOTk0YWFlZjdmYTg4NjYxOTU0MDUyMjVkZmI2YTA2MDUyYThiZjBiNWYwZGRkZmUxZGU4YWY0ZmNjNDEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM2ZWY0NmVmNzI5M2YzMTkwZjVlN2YyMDMwNmMwNDI0NDk2ZDQ4NzQ1Y2U5ZmVkN2U4N2I3YzcxMzM4YTdkZjYifQ"
+        },
+        {
+          "resource": "repo://dashboard/src/components/KanbanBoard.jsx#L247-L247",
+          "version": "repo-lines-v1:sha256:9c55c9d3d0b52ce27d60b3942a0c97ccea55d7c4cbeae4f7bf8c3e23d74f7d6a:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOWM1NWM5ZDNkMGI1MmNlMjdkNjBiMzk0MmEwYzk3Y2NlYTU1ZDdjNGNiZWFlNGY3YmY4YzNlMjNkNzRmN2Q2YSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOWM1NWM5ZDNkMGI1MmNlMjdkNjBiMzk0MmEwYzk3Y2NlYTU1ZDdjNGNiZWFlNGY3YmY4YzNlMjNkNzRmN2Q2YSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTQwYTQ2NDAwYTQ2NjM1ZmI1YTVmN2RhYmQzOTRmYjViOTY2MzYwYTc4NjAxNjE0MzE1ZTFmMWQ4Mzk1NDliZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZGZiOTBiOTI0MWMyOWEwYzY0YzM1NzMxYTc5NjU1MDdlN2RjOGY1MDdkZmUxYmUxOTA5NWZlNTI3OWExZTJjYiJ9"
+        },
+        {
+          "resource": "repo://dashboard/src/modals/TaskDetailModal.jsx#L114-L193",
+          "version": "repo-lines-v1:sha256:fe39ed20d2702489222a63d5d58c40686917b4712aeee86c8855de400a10c219:eyJzZWxlY3RlZExpbmVDb3VudCI6ODAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRiZjQwZjk0MmQ4NTFkYTkzY2NhZDhlNDgzZGNmZGNmNzljNTFjYTA0ZTI2ZTFjMDU0Njc5ZTI3N2MzYmVmM2MiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA0ZmE4MzE3ZjI4Y2E0ZTZkMWM1NWI2OTlkNjE1MTQ0OWUxOTY2NzY3MmUxOWY5MDJiMzJkNGY2ZjRlY2QzNmEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZmODQ0Y2NiNzRkZmEyMDM1YTNmNDM4NzYxYzdiYmVjMWY0NGU0YmUyNzliNjA0OWRhMGVhNjY2MmNlNDM0OTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg5MTEyOGY0MGY5NDYyZmZlYWY4OTM0ZGFkYjU2NDZlMzM2MDBlOTg0ZmY0YzE2M2IzMzdmZGExZGQzNTE5YzcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7915885756604ab59557da83dc21d06f",
+      "statement": "Auto EGM surfaces in the dashboard as a per-card ⚡ Auto EGM triage action (board and task detail modal dispatching POST /tasks/{id}/triage with mode=auto_egm), a board-editor ⚡ Auto EGM (auto_egm_enabled) toggle warning that it runs 2 sessions pinned to default quality with a max of 2 concurrent EGM tasks per board, a new-task hint when Auto EGM will route a created triage task, and pinned assumption/verdict banners rendering metadata.goldfish_audit (✅ APPROVED / 🔴 REVISION REQUESTED with blocker counts / ⚠️ UNPARSEABLE).",
+      "evidence": [
+        {
+          "resource": "repo://dashboard/src/components/KanbanBoard.jsx#L429-L434",
+          "version": "repo-lines-v1:sha256:0bb667dee8cd63244fac803256d425bca96d3e97777889b0db5fdf2af8043032:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTc3Nzk5OTAwNzg1OWIyMDhmZmY1YjA5NWU0M2Q3YTk0ZmY2ODMyMDIyODY1M2RkMDljODI0NjEwM2YxZTU1NiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOTlmZjcxN2VhZGJlN2JjZTRiOWRiNGIzY2Q5NjFlMGExNzk2MDRhMWM5Y2Q2NWU4MjcwM2E4MTVlODk3ZDg4MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZGNiMTJjOWE5NGQyMTYzOGU1NzkyNzU1YmFlNjUxZTYwODZlNjE2MzFiN2M1Y2RiYWM0OWY2NzAxMDU2Mzc0NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYTM3M2I3Mjc0MGIzZDJmM2JmZjcwZTBiZWQ5NGQ3YzhkZGRiMWQxNjg2MDVkZDg0M2QxMzRjZDkwNGUwMzVhMyJ9"
+        },
+        {
+          "resource": "repo://dashboard/src/modals/EditBoardModal.jsx#L545-L568",
+          "version": "repo-lines-v1:sha256:90b3bf3f4c5d7ce6a94793ceae55df6cdb495c1b7fe4a6a956229e8c7c8779a4:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE2NGYwNTY0Yzg3NmJjYmY3ZjQwNWZmY2VlMTI2ODAzNGYwMTYxMzYxNDliMzhhNjQwY2MwYWVjZjBhOTE1ODkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM3MDM5MmQ0MjU2ZTUzODZjYzk1MWVkNWY3MjE5N2U5MjY4Nzk4ODAzYTE3ZjRhYzhkYTgxMzdhNTgzN2FkZWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM0NjYyMDIyODgzNGE3OTA3NmU4MWY2ZmVjMTViNzAxNGIwNzc0YTk1N2M4MTg3OTM4YWMzNTc1ZGZlMDI2NTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM0NjYyMDIyODgzNGE3OTA3NmU4MWY2ZmVjMTViNzAxNGIwNzc0YTk1N2M4MTg3OTM4YWMzNTc1ZGZlMDI2NTkifQ"
+        },
+        {
+          "resource": "repo://dashboard/src/modals/NewTaskModal.jsx#L279-L287",
+          "version": "repo-lines-v1:sha256:c70b18d1f7ddd342ac0124b95261ac02d65a963f6b1cf80a18456b5b42d0a6ac:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMmUzZjNkMGRmYjlhYjk5MjI0YmFjMzAxZWYyODU3ZDA2NmU1MzZlYTMzMjA5NjI3ZmI1YWUxMDBjODEwODk5OSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNThiYWQ3MmY3OWY1OTM0MzEyZWY4NjJiZWY5NDc5YzI4YzliZDQxMDEzNjVhMDIwYTljODA1NmFlZjY3NzY2YSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTBmMDc0YWMwNTNjOWI1ZGUyMDQ1MzE4YWU1OGY0OTY3Y2QxOGFmMGUwNmFhNTU5MTcwODZiY2QzMmJlZjFhMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjM1ODM4MjU4M2UxMTUyYzQ0NWM0YzRmMmJmYzVhZGRmZjU3NzQ2MTdhYjM0ZjhkOTIzM2ExOTAwNjhlNWJiYiJ9"
+        },
+        {
+          "resource": "repo://dashboard/src/modals/TaskDetailModal.jsx#L345-L361",
+          "version": "repo-lines-v1:sha256:b5cb4d6b91b406c1e3a3feeec844978fc86e54699c85fe347dc30feea9598f18:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVlYTk3ZGRjMDIwYmViN2UxZmQwNTUxMjU4OTMyNjI0NTg4YWYxYTA2ZTI5MWE4ZmI3NTE0YjJhZmUxNjZmYjIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA1ZGViM2NiZmUzNWEzNWQ3MDUyZjgyMGYzNDQxYWYzM2RmMmQxODkwYWU0MWMzOGI2YTNmMWJlOGEyNjZiMmUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjUyMzk0M2E1ZjA3MDFjOTQ5YWE2NTQxZmI4YjNhNWQ1MjgwZjU5M2FmNzQ5YjMzYmY4MmY2OWNhOWRmZmRmNzkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk1MjNkNTZiY2Y2NzQ3MzQzNzJhMGY0NmY2ZWJmNzAwNzllZWQ2YTFkYTAzNWJlOWI2MGUwMTE1MzMwZDI2ZDQifQ"
+        },
+        {
+          "resource": "repo://dashboard/src/modals/TaskDetailModal.jsx#L675-L734",
+          "version": "repo-lines-v1:sha256:79b5db9b6a628aac17d8a5519fee15a8f89b9618ee2261482dc843c28c8a49b5:eyJzZWxlY3RlZExpbmVDb3VudCI6NjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYxOGQ5OGM5ZTVjMDg0ZTk4ZTlmOTU2Y2VmNTU3NWE1NmIxN2Y4NWMzMWM0NTU1YWRiMGY4M2ZkOTdlNjQxM2QiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNkNjhlOTI5NjU3OGEyOGEzZjU2NWM1MDJkYjA5YjBiYzJkM2Y3YTU2YjE4ZmQ2YmY4ZTc2ZjA2ZjM5YWJiMjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM5NDhlYTkxODJiM2MwOTlhYWEwZjc0NTc4M2I4ZWMxOWYyMDJiYWRjZmRmYWYyNGZiNzU4ZGJjY2JiMjcyNDUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJmMDViZDkxYzE0NWJmMzU2NTdlZGIyZmM1NjMyYmNiYzQ1YjljYjY4OGJjMzE2NTc3Y2M3OTQ4ZjA1YzQyMzQifQ"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.6.0",
-    "at": "2026-12-06T15:25:38.467Z"
+    "at": "2026-12-07T15:25:26.138Z"
   }
 }

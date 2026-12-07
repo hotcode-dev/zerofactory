@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:070925133ae7806b4a0dfe6d487515983387adc359b41df1c1d53d3f87312613",
+  "pageVersion": "sha256:4283aa8f27e64d69946f3c9b22056cf69f4f93cc5ac3ee500859a551a7d4fd2e",
   "claims": [
     {
       "id": "claim_be552b6d7ec04f239ee42608bf0f568d",
@@ -48,11 +48,11 @@
     },
     {
       "id": "claim_55f7b8a26e7549cf8828eb6de397ac33",
-      "statement": "import_external_issue creates the Kanban task deterministically: it resolves the board, derives the task id and 'issue:' dedup key, infers priority/category unless overridden, builds a '[Triage] [<Type>] [<key>] <title>' title, and passes an explicit task_id plus external_issue/dedup_key metadata through TaskCreate to the dashboard create-task endpoint; a require_ai_request guard rejects issues lacking the human AI-investigation label unless forced.",
+      "statement": "import_external_issue creates the Kanban task deterministically: it resolves the board, derives the task id and 'issue:' dedup key, infers priority/category unless overridden, builds a '[Triage] [<Type>] [<key>] <title>' title, stamps a deterministic normalized metadata source tag (github_issue / jira_issue / <source>_issue), and passes an explicit task_id plus external_issue/dedup_key metadata through TaskCreate to the dashboard create-task endpoint; a require_ai_request guard rejects issues lacking the human AI-investigation label unless forced.",
       "evidence": [
         {
-          "resource": "repo://issues/importer.py#L112-L229",
-          "version": "repo-lines-v1:sha256:df20f18e7c1a19dfb6bebe9bada546239eeff05822edc160fd7b8176d3152c02:eyJzZWxlY3RlZExpbmVDb3VudCI6MTE4LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI3NjJlZjYxMzY3NGI5NmU0NTE0YTRmNjY3Y2E4MGUyODYzZmYyYmE2ZWM5MTY2NGFlYmQ0MThmMWJhMmVmYTExIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI0ODkzZjQwZTM3ODFlYjg5NmM4MmQwNDZhMDgwNjdhMTFlMzVjZGYyZjFkZmFmMjZmZWE5MGI4ZGI2Njc2NDEzIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI3NWRiMTkwNzUxNzdjZTM0Mzg3ZWIzYTNmY2Y5NmFlY2NjZDY1YTA3NmVhNmIxNjM5NTE5ZjUxNWYyOWY1YmE2IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MCwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0"
+          "resource": "repo://issues/importer.py#L112-L232",
+          "version": "repo-lines-v1:sha256:b925982d8d99dce7e7c693118af38c390a4159428857884cc9d8265f74045f85:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIxLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI3NjJlZjYxMzY3NGI5NmU0NTE0YTRmNjY3Y2E4MGUyODYzZmYyYmE2ZWM5MTY2NGFlYmQ0MThmMWJhMmVmYTExIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI0ODkzZjQwZTM3ODFlYjg5NmM4MmQwNDZhMDgwNjdhMTFlMzVjZGYyZjFkZmFmMjZmZWE5MGI4ZGI2Njc2NDEzIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI3NWRiMTkwNzUxNzdjZTM0Mzg3ZWIzYTNmY2Y5NmFlY2NjZDY1YTA3NmVhNmIxNjM5NTE5ZjUxNWYyOWY1YmE2IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MCwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0"
         }
       ]
     },
@@ -92,11 +92,11 @@
     },
     {
       "id": "claim_287e7638e7914772b01ff77c06ae312b",
-      "statement": "tests/unit/issues/test_issues.py covers issue ref parsing, priority/category inference, deterministic task-id and dedup-key derivation, board resolution, import behavior (deterministic and idempotent), the CLI import flow with label enforcement, and setup_github_issues template generation (including align-mode writes) in the unit test tier.",
+      "statement": "tests/unit/issues/test_issues.py covers issue ref parsing, priority/category inference, deterministic task-id and dedup-key derivation, board resolution, import behavior (deterministic and idempotent), normalized source tag metadata (github_issue / jira_issue / generic <source>_issue with case- and whitespace normalization), the CLI import flow with label enforcement, and setup_github_issues template generation (including align-mode writes) in the unit test tier.",
       "evidence": [
         {
-          "resource": "repo://tests/unit/issues/test_issues.py",
-          "version": "repo-file-v1:sha256:e2c3cad8f0757448b37b081c28d6262bc591c5ec9cce8bef83613e6779f68bc1"
+          "resource": "repo://tests/unit/issues/test_issues.py#L342-L375",
+          "version": "repo-lines-v1:sha256:b56377beecf6e08f3c3f20c239f65ae09172da84926f856faf9f8d143270b2f8:eyJzZWxlY3RlZExpbmVDb3VudCI6MzQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM0YTcyODc2ZjM2NzU5Y2MwODM1MDcyYmE5ZDJmZGIyN2Q1NGM5ZGM4NDRiOGNkMTUwZDljYTQyMGMzYWMyYTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjYwNmY3MDhjMGU3Y2RmMTRlZDFhODI2ZWYzYzE1MDM1NWZhMTllNjE1ODk3NzA4ZTcyYTMwYjkwN2UwYmFkMjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFhODk4NWUzZjFiZjIyOWE2ZGYyMTRhNWU0MTBiYjI2YTFlMzIxYjg5MDQxNGY0ODQ0N2I5ZmQ0YzVkM2VhMWQifQ"
         }
       ]
     },
@@ -123,10 +123,24 @@
           "version": "repo-lines-v1:sha256:6f5329e41e2cfa3ed9d6559bf291361b129139019c3c186806c97fa5daaa6579:eyJzZWxlY3RlZExpbmVDb3VudCI6ODgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVlM2NiOTMxOTYxMjY0OGQwOGU4NzY5YzM1ODViMmU3Y2Y3YTdjZjkwYmE0ZjFmMmM0ZjJhMzQwNWM2ZTAxZWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY5OWVmZWRmZDJkOTcwNmQ4OTFjN2JhOTgzZTdmODRlMDVhZDBlMDE5MWMxMzI3OThiZTVlM2MxY2M1MzA0MjYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE0NzgzYjc0NzBkNDJhNTdjZmFhNTViOTQ5MTVlNmFjN2UzYzBlZWViMWE5NjIyZDg3OWNkNzVjMzRmZjBmNTYifQ"
         }
       ]
+    },
+    {
+      "id": "claim_852d6bce9d5248e289ed49d4664d1106",
+      "statement": "External issues are excluded from Auto EGM creation-time routing: the dashboard create-task endpoint skips the Auto EGM route for tasks whose metadata marks them external (external_issue, external_unverified, or source github_issue/jira_issue), so imported issues stay parked in triage assigned to human at 0 tokens and are never auto-dispatched.",
+      "evidence": [
+        {
+          "resource": "repo://dashboard/routes/tasks.py#L493-L527",
+          "version": "repo-lines-v1:sha256:0e2cb9bb78e0eb0bcff131c7e30ccbcf5a90faf6b9a8d6ddfe71d31715ba2354:eyJzZWxlY3RlZExpbmVDb3VudCI6MzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI5MzlhNTdhOGQ4NWM2NmZlMzYxMDY3Y2Y1NDAyZTgzN2Q2MTRmYjc0ZmNkMjQ0MjMzNDZhMjg2ODE0NDdhMmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU0YThlNzRkYmU0MTc2NDJkY2U2MDBjNmIwN2Q0OGM2YmM4ZWI4YjIzNGZjYTE0ODhkY2M0ZGJjZDQyNmQ1ZjYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNmY2VkZDhhOGY5ODNjODUxNWMyMzcxMGFiYzkxNWFhYjlmMmM5YzQwZjg1Y2ZkZWY2MTEwYjFiZmIzYmYwNjUifQ"
+        },
+        {
+          "resource": "repo://issues/importer.py#L179-L192",
+          "version": "repo-lines-v1:sha256:e4fa50cfcbb1801395ee34afb762bb5aa5c3649825899e21d3b92312175d0b80:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA2NzYxNWYzYTNlOTE4NjA5NmI5MDk2YWYxMDgzNjc5YTljNTM1MzRmMGJiNzkwZmE3YWFmZmU1ZTM4ODY0ZWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI5OGE4MmRmMDc5YTdmMmM2YWY3MzhiMTJiZTU0OTBhOTgwMjVlMGY2NGQzNTRiOGRkMTdmMGIxOGNiYzM0ODUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc1NzU2ZWRjYmI3YjQ1MDExMzA0NWM5ZTYyYTFkNTM3ZmMyMWU0OTAzOTEwNDE3MzdjNmJjYWYzMjEyMTAxZWMifQ"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.6.0",
-    "at": "2026-12-06T15:25:38.467Z"
+    "at": "2026-12-07T15:25:26.138Z"
   }
 }
