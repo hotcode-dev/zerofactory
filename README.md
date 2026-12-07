@@ -108,7 +108,7 @@ Watch the task move through **Todo ➔ Running (`building` ➔ `packaging` ➔ `
 # Setup & Diagnostics
 hermes zerofactory setup [--unattended] [--force]   # Provision zf-* profiles and sync root LLM config
 hermes zerofactory doctor                           # Check git, gh auth, profiles, LLM sync drift & settings
-hermes zerofactory sync-profiles                    # Sync SOUL.md prompts and root model/providers/reasoning config
+hermes zerofactory sync-profiles                    # Sync SOUL.md prompts, root LLM config, and disable auto skill updates
 hermes zerofactory start                            # Start foreground dispatcher loop
 
 # Boards & Tooling

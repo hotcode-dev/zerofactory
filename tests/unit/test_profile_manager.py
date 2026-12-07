@@ -361,6 +361,55 @@ class TestProfileManagerUnit(unittest.TestCase):
                 builder_cfg_path.write_text(":::invalid: [yaml", encoding="utf-8")
                 self.assertEqual(PM.read_profile_config("zf-builder"), {})
 
+    def test_auto_skill_update_disabled_across_all_profiles(self):
+        """Fresh setup and sync-profiles disable auto skill updates while preserving sibling keys."""
+        with tempfile.TemporaryDirectory() as td:
+            fake_home = Path(td) / "hermes"
+            fake_home.mkdir()
+            with (
+                patch("profile_manager.get_hermes_home", return_value=fake_home),
+                patch(
+                    "profile_manager.sync_langfuse_profiles",
+                    return_value={"synced": []},
+                ),
+            ):
+                PM.ensure_zf_profiles()
+                for role in PM.ZF_PROFILES:
+                    cfg = PM.read_profile_config(role)
+                    self.assertEqual(cfg["skills"]["creation_nudge_interval"], 0)
+                    self.assertNotIn("write_approval", cfg["skills"])
+                    self.assertIs(cfg["curator"]["enabled"], False)
+
+                # Simulate an existing profile with auto skill updates enabled + custom sibling keys
+                orch_cfg_path = (
+                    fake_home / "profiles" / "zf-orchestrator" / "config.yaml"
+                )
+                orch_cfg = yaml.safe_load(orch_cfg_path.read_text(encoding="utf-8"))
+                orch_cfg["skills"] = {
+                    "creation_nudge_interval": 15,
+                    "write_approval": True,
+                    "disabled": ["custom-disabled-skill"],
+                }
+                orch_cfg["curator"] = {"enabled": True, "interval_hours": 168}
+                orch_cfg_path.write_text(
+                    yaml.dump(orch_cfg, sort_keys=False), encoding="utf-8"
+                )
+
+                res = PM.ensure_zf_profiles(force=False, update_prompts=False)
+                self.assertIn("zf-orchestrator", res["updated"])
+                synced = PM.read_profile_config("zf-orchestrator")
+                self.assertEqual(synced["skills"]["creation_nudge_interval"], 0)
+                self.assertNotIn("write_approval", synced["skills"])
+                self.assertEqual(
+                    synced["skills"]["disabled"], ["custom-disabled-skill"]
+                )
+                self.assertIs(synced["curator"]["enabled"], False)
+                self.assertEqual(synced["curator"]["interval_hours"], 168)
+
+                # Second run is idempotent
+                res_again = PM.ensure_zf_profiles(force=False, update_prompts=False)
+                self.assertEqual(res_again["updated"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -5,6 +5,7 @@ homepage: "https://github.com/hotcode-dev/zerofactory"
 requires_hermes: ">=0.23.0"
 provides_hooks:
   - on_kanban_dispatch_tick
+  - pre_tool_call
 tags:
   - multi-agent
   - kanban

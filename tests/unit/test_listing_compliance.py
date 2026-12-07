@@ -262,3 +262,42 @@ def test_on_kanban_dispatch_tick_gated_when_dispatcher_disabled(monkeypatch):
     result = hooks["on_kanban_dispatch_tick"]()
     assert result == {"ok": True, "skipped": True, "reason": "dispatcher_disabled"}
     assert dispatched == []
+
+
+def test_pre_tool_call_blocks_skill_manage_only_on_zf_profiles(tmp_path, monkeypatch):
+    """pre_tool_call hard-blocks skill_manage on zf-* profiles while preserving reads and personal profiles."""
+    import __init__ as plugin_init
+
+    hooks = {}
+
+    class _FakeCtx:
+        def register_cli_command(self, *args, **kwargs):
+            pass
+
+        def register_dashboard(self, *args, **kwargs):
+            pass
+
+        def register_hook(self, name, fn):
+            hooks[name] = fn
+
+    monkeypatch.setattr(plugin_init, "_should_auto_start_dispatcher", lambda: False)
+    plugin_init.register(_FakeCtx())
+    assert "pre_tool_call" in hooks
+    guard = hooks["pre_tool_call"]
+
+    # Blocked on all four zf-* profiles
+    monkeypatch.delenv("HERMES_PROFILE", raising=False)
+    for role in plugin_init.ZF_PROFILES:
+        monkeypatch.setenv("HERMES_HOME", str(tmp_path / "profiles" / role))
+        res = guard(tool_name="skill_manage", args={"action": "patch", "name": "foo"})
+        assert isinstance(res, dict) and res["action"] == "block"
+        assert "skill_manage" in res["message"]
+        # Read-only skill tools remain allowed
+        assert guard(tool_name="skill_view", args={"name": "ponytail"}) is None
+        assert guard(tool_name="skills_list", args={}) is None
+
+    # Allowed on root ~/.hermes and non-zf user profiles
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path / ".hermes"))
+    assert guard(tool_name="skill_manage", args={"action": "create"}) is None
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "profiles" / "personal"))
+    assert guard(tool_name="skill_manage", args={"action": "create"}) is None

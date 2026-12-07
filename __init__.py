@@ -286,6 +286,17 @@ def _should_auto_start_dispatcher() -> bool:
         return False
 
 
+def _is_zf_profile_session() -> bool:
+    """Return True when the active Hermes session runs under a canonical zf-* profile."""
+    try:
+        from hermes_constants import get_hermes_home as _hermes_active_home
+
+        p = Path(_hermes_active_home())
+        return p.parent.name == "profiles" and p.name in ZF_PROFILES
+    except Exception:
+        return get_active_profile() in ZF_PROFILES
+
+
 def register(ctx: Any):
     """Register plugin CLI commands and lifecycle hooks with Hermes."""
 
@@ -298,7 +309,7 @@ def register(ctx: Any):
     except Exception as e:
         print(f"[zerofactory] Initialization error: {e}")
 
-    # Register tick hook if supported by Hermes
+    # Register lifecycle hooks if supported by Hermes
     if hasattr(ctx, "register_hook"):
         try:
 
@@ -311,7 +322,20 @@ def register(ctx: Any):
                     }
                 return run_dispatch_cycle()
 
+            def _pre_tool_call_guard(tool_name: str = "", **_kw):
+                if tool_name == "skill_manage" and _is_zf_profile_session():
+                    return {
+                        "action": "block",
+                        "message": (
+                            "skill_manage is disabled on Zero Factory profiles. "
+                            "Record board-specific learnings in board memory "
+                            "(`hermes zerofactory memory add`) or repo docs instead."
+                        ),
+                    }
+                return None
+
             ctx.register_hook("on_kanban_dispatch_tick", _on_kanban_dispatch_tick)
+            ctx.register_hook("pre_tool_call", _pre_tool_call_guard)
         except Exception:
             pass
 
