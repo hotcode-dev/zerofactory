@@ -21,6 +21,11 @@ if _DASHBOARD_ROOT not in sys.path:
 from fastapi import APIRouter, Query
 
 try:
+    from ...paths import AGENT_ROLES  # type: ignore
+except (ImportError, ValueError):
+    from paths import AGENT_ROLES  # type: ignore
+
+try:
     from ..db import get_db_conn, init_db, row_to_dict
     from ..models import ACTIVITY_ACTORS
     from ..session_service import resolve_task_session_progress
@@ -205,20 +210,16 @@ def get_activities(
         where_clauses = ["1=1"]
         params: list[Any] = []
 
+        known_actors = (*AGENT_ROLES, "dispatcher", "user")
+        known_actor_placeholders = ", ".join("?" for _ in known_actors)
+
         if actor and actor != "all":
-            if actor in (
-                "zf-orchestrator",
-                "zf-builder",
-                "zf-reviewer",
-                "dispatcher",
-                "user",
-            ):
+            if actor in known_actors:
                 where_clauses.append("a.actor = ?")
                 params.append(actor)
             elif actor == "other":
-                where_clauses.append("""(
-                    a.actor NOT IN ('zf-orchestrator', 'zf-builder', 'zf-reviewer', 'dispatcher', 'user')
-                )""")
+                where_clauses.append(f"(a.actor NOT IN ({known_actor_placeholders}))")
+                params.extend(known_actors)
             else:
                 where_clauses.append("a.actor = ?")
                 params.append(actor)
@@ -257,13 +258,9 @@ def get_activities(
             SELECT 
                 a.id,
                 a.task_id,
-                CASE 
-                    WHEN a.actor = 'zf-orchestrator' THEN 'zf-orchestrator' 
-                    WHEN a.actor = 'zf-builder' THEN 'zf-builder' 
-                    WHEN a.actor = 'zf-reviewer' THEN 'zf-reviewer' 
-                    WHEN a.actor = 'dispatcher' THEN 'dispatcher' 
-                    WHEN a.actor = 'user' THEN 'user'
-                    ELSE 'other' 
+                CASE
+                    WHEN a.actor IN ({known_actor_placeholders}) THEN a.actor
+                    ELSE 'other'
                 END AS actor,
                 a.action,
                 a.details,
@@ -294,7 +291,7 @@ def get_activities(
         except Exception:
             actual_offset = 0
 
-        query_params = list(params) + [actual_limit, actual_offset]
+        query_params = list(known_actors) + list(params) + [actual_limit, actual_offset]
         cursor.execute(query_sql, query_params)
         activities = [dict(r) for r in cursor.fetchall()]
 
@@ -340,6 +337,11 @@ def get_activities(
                 "zf-reviewer",
                 "Reviewer",
                 "Performs thematic reviews (up to 3 rounds), approves or requests changes",
+            ),
+            (
+                "zf-goldfish",
+                "Spec Auditor",
+                "Audits drafted specifications with zero context against Ponytail and acceptance criteria",
             ),
             (
                 "dispatcher",
@@ -571,13 +573,7 @@ def get_activities(
                 "actors": ACTIVITY_ACTORS,
                 "actions": sorted(list(set(actions + ["scan"]))),
                 "boards": boards,
-                "assignees": sorted(
-                    list(
-                        set(
-                            assignees + ["zf-orchestrator", "zf-builder", "zf-reviewer"]
-                        )
-                    )
-                ),
+                "assignees": sorted(list(set(assignees + list(AGENT_ROLES)))),
             },
             "agents": agents_data,
             "stats": {

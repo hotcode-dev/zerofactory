@@ -624,3 +624,81 @@ def test_4_column_move_human_and_stage_derivation(
     assert t3["assignee"] == "zf-builder"
     assert t3["stage"] == "building"
     assert t3["ui_column"] == "todo"
+
+
+def test_auto_egm_triage_spec_timestamp_recover_guard_and_split_strip(
+    api_client: TestClient,
+):
+    """Verify triage auto-egm validation, specification_updated_at stamp, agent recover guard, and split_task metadata stripping."""
+    b_res = api_client.post(
+        "/api/plugins/zerofactory/boards",
+        json={
+            "slug": "aegm-int-board",
+            "repositories": [
+                {"repo_alias": "api", "git_url": "https://github.com/org/api.git"},
+                {"repo_alias": "web", "git_url": "https://github.com/org/web.git"},
+            ],
+        },
+    )
+    assert b_res.status_code == 200
+
+    c_res = api_client.post(
+        "/api/plugins/zerofactory/tasks",
+        json={
+            "title": "Cross-repo Auto EGM feature",
+            "board_slug": "aegm-int-board",
+            "status": "triage",
+            "target_repos": ["api", "web"],
+        },
+    )
+    assert c_res.status_code == 200
+    tid = c_res.json()["id"]
+
+    # Invalid triage mode returns 400
+    bad_triage = api_client.post(
+        f"/api/plugins/zerofactory/tasks/{tid}/triage",
+        json={"mode": "bogus"},
+    )
+    assert bad_triage.status_code == 400
+
+    # Valid auto-egm normalizes to auto_egm
+    ok_triage = api_client.post(
+        f"/api/plugins/zerofactory/tasks/{tid}/triage",
+        json={"mode": "auto-egm"},
+    )
+    assert ok_triage.status_code == 200
+    assert ok_triage.json()["mode"] == "auto_egm"
+
+    # PATCH specification records specification_updated_at
+    u_res = api_client.patch(
+        f"/api/plugins/zerofactory/tasks/{tid}",
+        json={"specification": "## Assumptions & Reversible Defaults\n- API first"},
+    )
+    assert u_res.status_code == 200
+    t_after_spec = api_client.get(f"/api/plugins/zerofactory/tasks/{tid}").json()[
+        "task"
+    ]
+    assert int(t_after_spec["metadata"].get("specification_updated_at") or 0) > 0
+
+    # Agent recover_task on unapproved EGM task is rejected with 400
+    rec_agent = api_client.post(
+        f"/api/plugins/zerofactory/tasks/{tid}/recover",
+        json={"actor": "zf-orchestrator", "guidance": "Try building"},
+    )
+    assert rec_agent.status_code == 400
+
+    # Split task strips egm, auto_egm, triage_phase, goldfish_audit from children
+    s_res = api_client.post(
+        f"/api/plugins/zerofactory/tasks/{tid}/split",
+        json={"repos": ["api", "web"], "actor": "user"},
+    )
+    assert s_res.status_code == 200
+    children = s_res.json()["created_tasks"]
+    assert len(children) == 2
+    for ch in children:
+        ch_detail = api_client.get(f"/api/plugins/zerofactory/tasks/{ch['id']}").json()[
+            "task"
+        ]
+        ch_meta = ch_detail["metadata"]
+        for stripped in ("egm", "auto_egm", "triage_phase", "goldfish_audit"):
+            assert stripped not in ch_meta

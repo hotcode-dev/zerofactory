@@ -344,7 +344,9 @@ export function KanbanBoard(props) {
                                     t.status !== "done" &&
                                     (() => {
                                       const stg = t.stage ? STAGE_META[t.stage] : null;
-                                      const metaStr = typeof t.metadata === "string" ? t.metadata : JSON.stringify(t.metadata || {});
+                                      const parsedMeta = typeof t.metadata === "string"
+                                        ? (() => { try { return JSON.parse(t.metadata); } catch (_) { return {}; } })()
+                                        : (t.metadata || {});
                                       const isMultiRepoTriage = t.status === "triage" && t.target_repos && t.target_repos.length > 1;
                                       if (!stg && !isMultiRepoTriage) return null;
 
@@ -352,9 +354,13 @@ export function KanbanBoard(props) {
                                       let dotClass = stg ? stg.dotClass : "bg-indigo-400";
                                       let labelText = stg ? (stg.icon + " " + stg.label) : "🔀 Multi-Repo Triage • Ready to Split";
 
-                                      if (t.stage === "triage" && isMultiRepoTriage) {
+                                      if (t.stage === "spec_approval" && parsedMeta?.goldfish_audit?.has_blockers) {
+                                        badgeClass = "bg-rose-500/15 border-rose-500/40 text-rose-200";
+                                        dotClass = "bg-amber-400 zfk-pulse-active";
+                                        labelText = "⚠️ Spec Approval • Blocker";
+                                      } else if (t.stage === "triage" && isMultiRepoTriage) {
                                         labelText = "🔀 Multi-Repo Triage • Ready to Split";
-                                      } else if (t.stage === "blocked" && metaStr.includes("\"conflict_retries\"")) {
+                                      } else if (t.stage === "blocked" && Number(parsedMeta?.conflict_retries || 0) > 0) {
                                         badgeClass = "bg-amber-500/15 border-amber-500/30 text-amber-300";
                                         dotClass = "bg-amber-400";
                                         labelText = "🟠 Merge Conflict";
@@ -371,16 +377,14 @@ export function KanbanBoard(props) {
                                         React.createElement("span", { className: "text-[0.6875rem] truncate font-medium" }, labelText)
                                       );
                                     })(),
-                                    // Direct Triage Actions on Triage cards
-                                    (t.stage === "triage" || (t.status === "triage" && !t.worker_pid && t.assignee !== "zf-orchestrator" && t.assignee !== "zf-goldfish")) &&
-                                    (() => {
-                                      const mStr = typeof t.metadata === "string" ? t.metadata : JSON.stringify(t.metadata || {});
-                                      const isSpecAppr = t.stage === "spec_approval" || mStr.includes("human_approval") || mStr.includes("awaiting_approval");
-                                      const isGrill = t.stage === "interview" || mStr.includes("awaiting_interview") || mStr.includes("Grill-with-Docs");
-                                      if (isSpecAppr || isGrill) return null;
-                                      return React.createElement(
+                                    // Direct Triage Actions on canonical Triage cards (compact 2-row footer)
+                                    t.stage === "triage" &&
+                                    React.createElement(
+                                      "div",
+                                      { className: "flex flex-col gap-1 pt-1 border-t border-slate-700/40" },
+                                      React.createElement(
                                         "div",
-                                        { className: "flex items-center gap-1.5 pt-1 border-t border-slate-700/40" },
+                                        { className: "flex items-center gap-1" },
                                         React.createElement(
                                           "button",
                                           {
@@ -390,7 +394,7 @@ export function KanbanBoard(props) {
                                             title: "Grill Me: fast 1-turn clarification & trade-offs interview"
                                           },
                                           React.createElement("span", null, "🧭"),
-                                          React.createElement("span", null, "Grill Me")
+                                          React.createElement("span", null, "Grill")
                                         ),
                                         React.createElement(
                                           "button",
@@ -401,10 +405,21 @@ export function KanbanBoard(props) {
                                             title: "Run EGM Spec: 2-stage spec drafting and adversarial audit"
                                           },
                                           React.createElement("span", null, "🐘"),
-                                          React.createElement("span", null, "Run EGM Spec")
+                                          React.createElement("span", null, "EGM")
                                         )
-                                      );
-                                    })(),
+                                      ),
+                                      React.createElement(
+                                        "button",
+                                        {
+                                          type: "button",
+                                          onClick: (e) => handleTriageTask && handleTriageTask(t.id, "auto_egm", e),
+                                          className: "w-full py-1 px-1.5 rounded text-[10px] font-semibold text-amber-300 hover:text-white bg-amber-950/50 hover:bg-amber-900/70 border border-amber-500/30 transition-all flex items-center justify-center gap-1 cursor-pointer truncate shadow-2xs",
+                                          title: "Auto EGM: no interview; drafts & audits spec and parks for human approval"
+                                        },
+                                        React.createElement("span", null, "⚡"),
+                                        React.createElement("span", null, "Auto EGM")
+                                      )
+                                    ),
                                     React.createElement(
                                       "div",
                                       { className: "flex items-center justify-between pt-1 border-t border-slate-700/40 text-[0.6875rem] text-slate-400" },

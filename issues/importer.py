@@ -179,7 +179,14 @@ def import_external_issue(
     ) and status == "triage":
         effective_assignee = "human"
 
+    src_norm = str(issue.source or "github").strip().lower()
+    source_tag = (
+        "github_issue"
+        if src_norm == "github"
+        else ("jira_issue" if src_norm == "jira" else f"{src_norm}_issue")
+    )
     metadata: dict[str, Any] = {
+        "source": source_tag,
         "external_issue": issue.to_metadata_dict(),
         "dedup_key": dedup_key,
         "category": category,

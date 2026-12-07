@@ -57,6 +57,7 @@ from .config import (
     _REMOTE_BRANCH_DELETE_TIMEOUT,
     _WORKTREE_ADD_TIMEOUT,
     _WORKTREE_REMOVE_TIMEOUT,
+    AUTO_EGM_BOARD_WIP_CAP,
     DEFAULT_IDLE_SCAN_ACTIVE_THRESHOLD,
     DEFAULT_IDLE_SCAN_COOLDOWN_MINUTES,
     DEFAULT_IDLE_SCAN_COOLDOWN_SECONDS,
@@ -80,6 +81,7 @@ from .config import (
     _dispatcher_thread,
     _last_idle_scan_times,
     _log,
+    get_board_auto_egm_enabled,
     get_db_path,
     get_dispatcher_lock_path,
     get_inactivity_timeout_seconds,
@@ -188,6 +190,7 @@ from .worktree import (
 
 __all__ = [
     # Config & Constants
+    "AUTO_EGM_BOARD_WIP_CAP",
     "DEFAULT_TASK_TIMEOUT_SECONDS",
     "DEFAULT_INACTIVITY_TIMEOUT_SECONDS",
     "DEFAULT_MAX_WORKER_RETRIES",
@@ -214,6 +217,7 @@ __all__ = [
     "_WORKTREE_REMOVE_TIMEOUT",
     "_REMOTE_BRANCH_DELETE_TIMEOUT",
     "_log",
+    "get_board_auto_egm_enabled",
     "get_dispatcher_lock_path",
     "is_worker_or_child_process",
     "get_max_worker_retries",

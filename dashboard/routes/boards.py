@@ -89,7 +89,57 @@ def _get_cron_helpers():
     )
 
 
-@router.get("/boards")
+def _serialize_board_row(
+    cursor: Any,
+    row_dict: dict[str, Any],
+    *,
+    include_counts: bool = True,
+) -> dict[str, Any]:
+    """Normalize a boards row and attach linked repositories (and optional task counts)."""
+    b = dict(row_dict)
+    slug = b["slug"]
+    b["architecture"] = (b.get("architecture") or "").strip()
+    b["auto_record_memory"] = bool(b.get("auto_record_memory", 1))
+    b["automerge"] = bool(b.get("automerge", 0))
+    b["quality_mode"] = normalize_quality_mode(b.get("quality_mode"))
+    b["auto_egm_enabled"] = bool(b.get("auto_egm_enabled", 0))
+
+    cursor.execute(
+        "SELECT id, board_slug, repo_alias, git_url, target_branch, additional_reviewer_usernames, created_at, updated_at "
+        "FROM board_repositories WHERE board_slug = ? ORDER BY id ASC",
+        (slug,),
+    )
+    repos = [dict(r) for r in cursor.fetchall()]
+    for r in repos:
+        try:
+            r["additional_reviewer_usernames"] = json.loads(
+                r.get("additional_reviewer_usernames") or "[]"
+            )
+        except Exception:
+            r["additional_reviewer_usernames"] = []
+    b["repositories"] = repos
+    if repos:
+        b["git_url"] = repos[0]["git_url"]
+        b["target_branch"] = repos[0]["target_branch"]
+        b["additional_reviewer_usernames"] = repos[0]["additional_reviewer_usernames"]
+    else:
+        b["git_url"] = ""
+        b["target_branch"] = "main"
+        b["additional_reviewer_usernames"] = []
+
+    if include_counts:
+        cursor.execute(
+            "SELECT COUNT(*) as count FROM tasks WHERE board_slug = ?", (slug,)
+        )
+        b["task_count"] = cursor.fetchone()["count"]
+        cursor.execute(
+            "SELECT COUNT(*) as count FROM tasks WHERE board_slug = ? AND status = 'running'",
+            (slug,),
+        )
+        b["running_count"] = cursor.fetchone()["count"]
+    return b
+
+
 @router.get("/boards")
 def list_boards():
     """List all Kanban boards with their linked repositories."""
@@ -97,47 +147,10 @@ def list_boards():
     with get_db_conn() as conn:
         cursor = conn.cursor()
         cursor.execute("SELECT * FROM boards ORDER BY created_at ASC")
-        boards = [dict(row) for row in cursor.fetchall()]
-
-        for b in boards:
-            b["architecture"] = (b.get("architecture") or "").strip()
-            b["auto_record_memory"] = bool(b.get("auto_record_memory", 1))
-            b["automerge"] = bool(b.get("automerge", 0))
-            b["quality_mode"] = normalize_quality_mode(b.get("quality_mode"))
-            cursor.execute(
-                "SELECT id, board_slug, repo_alias, git_url, target_branch, additional_reviewer_usernames, created_at, updated_at "
-                "FROM board_repositories WHERE board_slug = ? ORDER BY id ASC",
-                (b["slug"],),
-            )
-            repos = [dict(r) for r in cursor.fetchall()]
-            for r in repos:
-                try:
-                    r["additional_reviewer_usernames"] = json.loads(
-                        r.get("additional_reviewer_usernames") or "[]"
-                    )
-                except Exception:
-                    r["additional_reviewer_usernames"] = []
-            b["repositories"] = repos
-            if repos:
-                b["git_url"] = repos[0]["git_url"]
-                b["target_branch"] = repos[0]["target_branch"]
-                b["additional_reviewer_usernames"] = repos[0][
-                    "additional_reviewer_usernames"
-                ]
-            else:
-                b["git_url"] = ""
-                b["target_branch"] = "main"
-                b["additional_reviewer_usernames"] = []
-
-            cursor.execute(
-                "SELECT COUNT(*) as count FROM tasks WHERE board_slug = ?", (b["slug"],)
-            )
-            b["task_count"] = cursor.fetchone()["count"]
-            cursor.execute(
-                "SELECT COUNT(*) as count FROM tasks WHERE board_slug = ? AND status = 'running'",
-                (b["slug"],),
-            )
-            b["running_count"] = cursor.fetchone()["count"]
+        boards = [
+            _serialize_board_row(cursor, dict(row), include_counts=True)
+            for row in cursor.fetchall()
+        ]
         return {"ok": True, "boards": boards}
 
 
@@ -151,45 +164,7 @@ def get_board(slug: str):
         row = cursor.fetchone()
         if not row:
             raise HTTPException(status_code=404, detail=f"Board '{slug}' not found")
-        b = dict(row)
-        b["architecture"] = (b.get("architecture") or "").strip()
-        b["auto_record_memory"] = bool(b.get("auto_record_memory", 1))
-        b["automerge"] = bool(b.get("automerge", 0))
-        b["quality_mode"] = normalize_quality_mode(b.get("quality_mode"))
-        cursor.execute(
-            "SELECT id, board_slug, repo_alias, git_url, target_branch, additional_reviewer_usernames, created_at, updated_at "
-            "FROM board_repositories WHERE board_slug = ? ORDER BY id ASC",
-            (slug,),
-        )
-        repos = [dict(r) for r in cursor.fetchall()]
-        for r in repos:
-            try:
-                r["additional_reviewer_usernames"] = json.loads(
-                    r.get("additional_reviewer_usernames") or "[]"
-                )
-            except Exception:
-                r["additional_reviewer_usernames"] = []
-        b["repositories"] = repos
-        if repos:
-            b["git_url"] = repos[0]["git_url"]
-            b["target_branch"] = repos[0]["target_branch"]
-            b["additional_reviewer_usernames"] = repos[0][
-                "additional_reviewer_usernames"
-            ]
-        else:
-            b["git_url"] = ""
-            b["target_branch"] = "main"
-            b["additional_reviewer_usernames"] = []
-
-        cursor.execute(
-            "SELECT COUNT(*) as count FROM tasks WHERE board_slug = ?", (slug,)
-        )
-        b["task_count"] = cursor.fetchone()["count"]
-        cursor.execute(
-            "SELECT COUNT(*) as count FROM tasks WHERE board_slug = ? AND status = 'running'",
-            (slug,),
-        )
-        b["running_count"] = cursor.fetchone()["count"]
+        b = _serialize_board_row(cursor, dict(row), include_counts=True)
         return {"ok": True, "board": b}
 
 
@@ -273,6 +248,7 @@ def create_board(req: BoardCreate):
     arm = 1 if (req.auto_record_memory is None or req.auto_record_memory) else 0
     am = 1 if req.automerge else 0
     qm = normalize_quality_mode(req.quality_mode)
+    aegm = 1 if req.auto_egm_enabled else 0
 
     with get_db_conn() as conn:
         cursor = conn.cursor()
@@ -282,13 +258,22 @@ def create_board(req: BoardCreate):
                 status_code=409, detail=f"Board '{slug}' already exists"
             )
 
-        cursor.execute(
-            """INSERT INTO boards (
-                slug, description, max_concurrent_running, 
-                auto_record_memory, automerge, quality_mode, architecture, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (slug, desc, mcr, arm, am, qm, architecture, now, now),
-        )
+        try:
+            cursor.execute(
+                """INSERT INTO boards (
+                    slug, description, max_concurrent_running,
+                    auto_record_memory, automerge, quality_mode, auto_egm_enabled, architecture, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (slug, desc, mcr, arm, am, qm, aegm, architecture, now, now),
+            )
+        except Exception:
+            cursor.execute(
+                """INSERT INTO boards (
+                    slug, description, max_concurrent_running,
+                    auto_record_memory, automerge, quality_mode, architecture, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (slug, desc, mcr, arm, am, qm, architecture, now, now),
+            )
 
         for r in repos_to_add:
             cursor.execute(
@@ -381,7 +366,12 @@ def create_board(req: BoardCreate):
                 "Failed to auto-trigger precommit setup for board %s: %s", slug, e
             )
 
-    resp = {"ok": True, "slug": slug, "quality_mode": qm}
+    resp = {
+        "ok": True,
+        "slug": slug,
+        "quality_mode": qm,
+        "auto_egm_enabled": bool(aegm),
+    }
     if setup_task_id:
         resp["setup_task_id"] = setup_task_id
     return resp
@@ -541,6 +531,9 @@ def update_board(slug: str, req: BoardUpdate):
             qm = normalize_quality_mode(req.quality_mode)
             updates.append("quality_mode = ?")
             params.append(qm)
+        if req.auto_egm_enabled is not None:
+            updates.append("auto_egm_enabled = ?")
+            params.append(1 if req.auto_egm_enabled else 0)
         if req.architecture is not None:
             updates.append("architecture = ?")
             params.append(req.architecture.strip())
@@ -619,38 +612,9 @@ def update_board(slug: str, req: BoardUpdate):
 
         cursor.execute("SELECT * FROM boards WHERE slug = ?", (slug,))
         row = cursor.fetchone()
-        board_data = dict(row) if row else {"slug": slug}
-        board_data["architecture"] = (board_data.get("architecture") or "").strip()
-        board_data["auto_record_memory"] = bool(board_data.get("auto_record_memory", 1))
-        board_data["automerge"] = bool(board_data.get("automerge", 0))
-        board_data["quality_mode"] = normalize_quality_mode(
-            board_data.get("quality_mode")
+        board_data = _serialize_board_row(
+            cursor, dict(row) if row else {"slug": slug}, include_counts=False
         )
-
-        cursor.execute(
-            """SELECT id, board_slug, repo_alias, git_url, target_branch, additional_reviewer_usernames, created_at, updated_at
-               FROM board_repositories WHERE board_slug = ? ORDER BY id ASC""",
-            (slug,),
-        )
-        repos = [dict(r) for r in cursor.fetchall()]
-        for r in repos:
-            try:
-                r["additional_reviewer_usernames"] = json.loads(
-                    r.get("additional_reviewer_usernames") or "[]"
-                )
-            except Exception:
-                r["additional_reviewer_usernames"] = []
-        board_data["repositories"] = repos
-        if repos:
-            board_data["git_url"] = repos[0]["git_url"]
-            board_data["target_branch"] = repos[0]["target_branch"]
-            board_data["additional_reviewer_usernames"] = repos[0][
-                "additional_reviewer_usernames"
-            ]
-        else:
-            board_data["git_url"] = ""
-            board_data["target_branch"] = "main"
-            board_data["additional_reviewer_usernames"] = []
 
     try:
         try:

@@ -586,3 +586,313 @@ def test_triage_task_egm_mode(test_db: Path):
         meta = json.loads(row["metadata"])
         assert meta.get("egm") is True
         assert meta.get("triage_phase") == "elephant_drafting"
+
+
+def test_triage_task_auto_egm_and_mode_switching(test_db: Path):
+    """POST /tasks/{id}/triage supports auto-egm/auto_egm, clears stale audit/spec, and rejects invalid modes."""
+    from fastapi import HTTPException
+
+    now = int(time.time())
+    with sqlite3.connect(str(test_db)) as conn:
+        conn.execute(
+            """
+            INSERT INTO tasks (id, title, status, assignee, priority, metadata, created_at, updated_at)
+            VALUES ('task-aegm-1', 'Auto EGM Card', 'triage', 'human', 'P2', ?, ?, ?)
+            """,
+            (
+                json.dumps(
+                    {
+                        "specification": "old spec",
+                        "awaiting_approval": True,
+                        "goldfish_audit": {
+                            "verdict": "revision_requested",
+                            "has_blockers": True,
+                        },
+                    }
+                ),
+                now,
+                now,
+            ),
+        )
+        conn.commit()
+
+    res = triage_task("task-aegm-1", TaskTriageRequest(mode="auto-egm"))
+    assert res["ok"] is True
+    assert res["mode"] == "auto_egm"
+    assert res["assignee"] == "zf-orchestrator"
+
+    with sqlite3.connect(str(test_db)) as conn:
+        conn.row_factory = sqlite3.Row
+        meta = json.loads(
+            conn.execute(
+                "SELECT metadata FROM tasks WHERE id = 'task-aegm-1'"
+            ).fetchone()["metadata"]
+        )
+        assert meta["egm"] is True
+        assert meta["auto_egm"] is True
+        assert meta["triage_phase"] == "elephant_drafting"
+        assert "specification" not in meta
+        assert "awaiting_approval" not in meta
+        assert "goldfish_audit" not in meta
+
+    # Switching back to grill clears auto_egm
+    res_grill = triage_task("task-aegm-1", TaskTriageRequest(mode="grill"))
+    assert res_grill["mode"] == "grill"
+    with sqlite3.connect(str(test_db)) as conn:
+        meta = json.loads(
+            conn.execute(
+                "SELECT metadata FROM tasks WHERE id = 'task-aegm-1'"
+            ).fetchone()[0]
+        )
+        assert meta["egm"] is False
+        assert "auto_egm" not in meta
+
+    # Unknown mode returns HTTP 400
+    with pytest.raises(HTTPException) as exc_info:
+        triage_task("task-aegm-1", TaskTriageRequest(mode="invalid-mode"))
+    assert exc_info.value.status_code == 400
+
+
+def test_creation_time_board_auto_egm_routing_wip_cap_and_exclusions(test_db: Path):
+    """Board auto_egm_enabled routes new non-external triage tasks at creation time up to WIP cap 2."""
+    from dashboard.models import TaskCreate, TaskMove
+    from dashboard.routes.tasks import create_task, move_task
+
+    now = int(time.time())
+    with sqlite3.connect(str(test_db)) as conn:
+        conn.execute(
+            "INSERT INTO boards (slug, description, auto_egm_enabled, created_at, updated_at) VALUES ('b-auto', 'desc', 1, ?, ?)",
+            (now, now),
+        )
+        conn.execute(
+            "INSERT INTO board_repositories (board_slug, repo_alias, git_url, target_branch, created_at, updated_at) "
+            "VALUES ('b-auto', 'main', 'https://github.com/org/b-auto.git', 'main', ?, ?)",
+            (now, now),
+        )
+        # Legacy parked task must stay untouched
+        conn.execute(
+            "INSERT INTO tasks (id, board_slug, title, status, assignee, priority, metadata, created_at, updated_at) "
+            "VALUES ('legacy-t1', 'b-auto', 'Legacy Parked', 'triage', 'human', 'P2', '{}', ?, ?)",
+            (now - 500, now - 500),
+        )
+        conn.commit()
+
+    # External issue is excluded from board-wide Auto EGM
+    ext_res = create_task(
+        TaskCreate(
+            title="External Issue",
+            board_slug="b-auto",
+            status="triage",
+            metadata={"source": "github_issue", "external_unverified": True},
+        )
+    )
+    with sqlite3.connect(str(test_db)) as conn:
+        conn.row_factory = sqlite3.Row
+        r = conn.execute(
+            "SELECT status, assignee, metadata FROM tasks WHERE id = ?",
+            (ext_res["id"],),
+        ).fetchone()
+        assert r["assignee"] == "human"
+        assert "auto_egm" not in json.loads(r["metadata"])
+
+    # First two operator triage tasks route straight into Auto EGM
+    r1 = create_task(
+        TaskCreate(title="Feature 1", board_slug="b-auto", status="triage")
+    )
+    r2 = create_task(
+        TaskCreate(title="Feature 2", board_slug="b-auto", status="triage")
+    )
+    assert r1.get("auto_egm_routed") is True
+    assert r2.get("auto_egm_routed") is True
+
+    # Third hits EGM WIP cap (2) and stays parked in Human: triage with flag
+    r3 = create_task(
+        TaskCreate(title="Feature 3", board_slug="b-auto", status="triage")
+    )
+    assert r3.get("auto_egm_wip_capped") is True
+    assert not r3.get("auto_egm_routed")
+
+    with sqlite3.connect(str(test_db)) as conn:
+        conn.row_factory = sqlite3.Row
+        row1 = conn.execute(
+            "SELECT status, assignee, metadata FROM tasks WHERE id = ?", (r1["id"],)
+        ).fetchone()
+        assert row1["status"] == "triage"
+        assert row1["assignee"] == "zf-orchestrator"
+        meta1 = json.loads(row1["metadata"])
+        assert meta1["auto_egm"] is True
+        assert meta1["triage_phase"] == "elephant_drafting"
+        assert meta1["source"] == "operator"
+
+        row3 = conn.execute(
+            "SELECT status, assignee, metadata FROM tasks WHERE id = ?", (r3["id"],)
+        ).fetchone()
+        assert row3["assignee"] == "human"
+        assert "auto_egm" not in json.loads(row3["metadata"])
+
+        legacy = conn.execute(
+            "SELECT assignee FROM tasks WHERE id = 'legacy-t1'"
+        ).fetchone()
+        assert legacy["assignee"] == "human"
+
+    # Manual drag-back to Human: triage clears triage_phase and awaiting_approval
+    move_task(
+        r1["id"],
+        TaskMove(status="triage", assignee="human", actor="user"),
+    )
+    with sqlite3.connect(str(test_db)) as conn:
+        conn.row_factory = sqlite3.Row
+        r1_after = conn.execute(
+            "SELECT status, assignee, metadata FROM tasks WHERE id = ?", (r1["id"],)
+        ).fetchone()
+        assert r1_after["status"] == "triage"
+        assert r1_after["assignee"] == "human"
+        m1_after = json.loads(r1_after["metadata"])
+        assert "triage_phase" not in m1_after
+        assert "awaiting_approval" not in m1_after
+
+
+def test_step2b_triage_sort_precedence_and_default_quality_pin(test_db: Path):
+    """Triage slot order is recovery > spec_audit > manual > auto_egm; auto_egm pins quality_mode to default and passes post-claim metadata."""
+    now = int(time.time())
+    with sqlite3.connect(str(test_db)) as conn:
+        conn.execute(
+            "INSERT INTO boards (slug, description, quality_mode, created_at, updated_at) VALUES ('b-thorough', '', 'thorough', ?, ?)",
+            (now, now),
+        )
+        # Insert in reverse priority order to prove explicit triage-tier sort
+        conn.execute(
+            "INSERT INTO tasks (id, board_slug, title, status, assignee, priority, metadata, created_at, updated_at) "
+            "VALUES ('t-auto', 'b-thorough', 'Auto EGM', 'triage', 'zf-orchestrator', 'P0', ?, ?, ?)",
+            (
+                json.dumps(
+                    {"egm": True, "auto_egm": True, "triage_phase": "elephant_drafting"}
+                ),
+                now - 40,
+                now - 40,
+            ),
+        )
+        conn.execute(
+            "INSERT INTO tasks (id, board_slug, title, status, assignee, priority, metadata, created_at, updated_at) "
+            "VALUES ('t-manual', 'b-thorough', 'Manual EGM', 'triage', 'zf-orchestrator', 'P2', ?, ?, ?)",
+            (json.dumps({"egm": True}), now - 30, now - 30),
+        )
+        conn.execute(
+            "INSERT INTO tasks (id, board_slug, title, status, assignee, priority, metadata, created_at, updated_at) "
+            "VALUES ('t-audit', 'b-thorough', 'Goldfish Audit', 'todo', 'zf-goldfish', 'P3', ?, ?, ?)",
+            (
+                json.dumps({"triage_phase": "goldfish_auditing", "auto_egm": True}),
+                now - 20,
+                now - 20,
+            ),
+        )
+        conn.execute(
+            "INSERT INTO tasks (id, board_slug, title, status, assignee, priority, metadata, created_at, updated_at) "
+            "VALUES ('t-rec', 'b-thorough', 'Recovery', 'todo', 'zf-orchestrator', 'P3', ?, ?, ?)",
+            (json.dumps({"triage_phase": "recovery"}), now - 10, now - 10),
+        )
+        conn.commit()
+
+    spawned: list[tuple[str, str, str | None, str | None]] = []
+
+    def fake_spawn(task_id, title, desc, prio, assignee, ws, branch, **kwargs):
+        spawned.append(
+            (task_id, assignee, kwargs.get("quality_mode"), kwargs.get("metadata"))
+        )
+        return (1234, f"sess-{task_id}")
+
+    # 1. Recovery wins first
+    with patch.object(dispatcher, "spawn_agent_worker", side_effect=fake_spawn):
+        run_dispatch_cycle(db_path=test_db)
+    assert spawned[-1][0] == "t-rec"
+    assert spawned[-1][2] == "thorough"
+
+    # Mark recovery done -> spec_audit wins next (and inherits default because auto_egm=True)
+    with sqlite3.connect(str(test_db)) as conn:
+        conn.execute("UPDATE tasks SET status = 'done' WHERE id = 't-rec'")
+        conn.commit()
+    with patch.object(dispatcher, "spawn_agent_worker", side_effect=fake_spawn):
+        run_dispatch_cycle(db_path=test_db)
+    assert spawned[-1][0] == "t-audit"
+    assert spawned[-1][2] == "default"
+
+    # Mark audit done -> manual wins over P0 auto_egm, and receives post-claim triage_phase in metadata
+    with sqlite3.connect(str(test_db)) as conn:
+        conn.execute("UPDATE tasks SET status = 'done' WHERE id = 't-audit'")
+        conn.commit()
+    with patch.object(dispatcher, "spawn_agent_worker", side_effect=fake_spawn):
+        run_dispatch_cycle(db_path=test_db)
+    assert spawned[-1][0] == "t-manual"
+    assert spawned[-1][2] == "thorough"
+    passed_meta = json.loads(spawned[-1][3] or "{}")
+    assert passed_meta.get("triage_phase") == "elephant_drafting"
+
+    # Mark manual done -> auto_egm runs last and pins quality_mode to default
+    with sqlite3.connect(str(test_db)) as conn:
+        conn.execute("UPDATE tasks SET status = 'done' WHERE id = 't-manual'")
+        conn.commit()
+    with patch.object(dispatcher, "spawn_agent_worker", side_effect=fake_spawn):
+        run_dispatch_cycle(db_path=test_db)
+    assert spawned[-1][0] == "t-auto"
+    assert spawned[-1][2] == "default"
+
+
+def test_reject_clears_goldfish_audit_and_preserves_auto_egm(test_db: Path):
+    """Requesting revision clears stale goldfish_audit while preserving auto_egm and prior specification."""
+    now = int(time.time())
+    with sqlite3.connect(str(test_db)) as conn:
+        conn.execute(
+            """
+            INSERT INTO tasks (id, title, status, assignee, priority, metadata, created_at, updated_at)
+            VALUES ('t-rev-aegm', 'Rev Auto EGM', 'triage', 'human', 'P2', ?, ?, ?)
+            """,
+            (
+                json.dumps(
+                    {
+                        "egm": True,
+                        "auto_egm": True,
+                        "triage_phase": "human_approval",
+                        "awaiting_approval": True,
+                        "specification": "## Assumptions & Reversible Defaults\n- Use SQLite",
+                        "goldfish_audit": {
+                            "verdict": "revision_requested",
+                            "has_blockers": True,
+                            "blocker_count": 1,
+                        },
+                    }
+                ),
+                now,
+                now,
+            ),
+        )
+        conn.commit()
+
+    reject_task("t-rev-aegm", TaskRejectRequest(feedback="Tighten error handling"))
+    with sqlite3.connect(str(test_db)) as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute("SELECT * FROM tasks WHERE id = 't-rev-aegm'").fetchone()
+        assert row["status"] == "triage"
+        assert row["assignee"] == "zf-orchestrator"
+        meta = json.loads(row["metadata"])
+        assert meta["auto_egm"] is True
+        assert meta["triage_phase"] == "elephant_drafting"
+        assert "goldfish_audit" not in meta
+        assert "Use SQLite" in meta["specification"]
+
+
+def test_step3_excludes_zf_goldfish_from_pr_packaging(test_db: Path, monkeypatch):
+    """Blocked zf-goldfish tasks are never picked up by Step-3 PR packaging."""
+    monkeypatch.delenv("ZEROFACTORY_SKIP_GIT", raising=False)
+    now = int(time.time())
+    with sqlite3.connect(str(test_db)) as conn:
+        conn.execute(
+            "INSERT INTO tasks (id, title, status, assignee, priority, metadata, created_at, updated_at) "
+            "VALUES ('t-gf-blocked', 'Goldfish Blocked', 'blocked', 'zf-goldfish', 'P2', ?, ?, ?)",
+            (json.dumps({"triage_phase": "goldfish_auditing"}), now, now),
+        )
+        conn.commit()
+
+    with patch("dispatcher.scheduler._package_and_open_pr") as mock_pkg:
+        res = run_dispatch_cycle(db_path=test_db)
+        assert res.get("ok")
+        mock_pkg.assert_not_called()

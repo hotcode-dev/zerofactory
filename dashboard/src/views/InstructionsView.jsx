@@ -268,14 +268,14 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
                   title: "Goal Ingestion",
                   badge: "Human: triage",
                   bcolor: "text-indigo-100 bg-indigo-900/90 border-indigo-500/70",
-                  desc: "Submit goals, epics, or synced GitHub issues via CLI or UI. Parked in Human (triage) with 0 tokens until you click Grill Me or Run EGM Spec."
+                  desc: "Submit goals, epics, or synced GitHub issues via CLI or UI. Parked in Human (triage) with 0 tokens until you click Grill, EGM, or Auto EGM (or routed straight into Auto EGM at creation when board Auto EGM is enabled)."
                 },
                 {
                   num: "2",
-                  title: "Sequential EGM",
+                  title: "Sequential EGM / Auto EGM",
                   badge: "Todo ➔ Running",
                   bcolor: "text-purple-100 bg-purple-900/90 border-purple-500/70",
-                  desc: "zf-orchestrator drafts the technical spec (spec_draft, pausing in Human: interview if needed), then zf-goldfish runs a zero-context audit (spec_audit)."
+                  desc: "zf-orchestrator drafts the technical spec (pausing in Human: interview for interactive EGM, or committing to reversible defaults in Auto EGM), then read-only zf-goldfish runs a zero-context audit (spec_audit) whose verdict is harvested deterministically into Human: spec_approval."
                 },
                 {
                   num: "3",
@@ -1060,6 +1060,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
             { cmd: "hermes zerofactory list", desc: "List all active tickets across all boards" },
             { cmd: "hermes zerofactory list --board <slug> --status running", desc: "Filter tickets by board and status" },
             { cmd: "hermes zerofactory create \"<title>\" --description \"<desc>\" --board <slug> --priority P1", desc: "Create a new ticket" },
+            { cmd: "hermes zerofactory triage <task_id> --mode grill|egm|auto-egm", desc: "Dispatch a triage task to Grill-with-Docs, Sequential EGM, or Standalone Auto EGM (non-interactive draft + audit -> human approval)" },
             { cmd: "hermes zerofactory approve <task_id> [--split]", desc: "Approve triage specification and promote/split to Todo" },
             { cmd: "hermes zerofactory reject <task_id> --feedback \"...\"", desc: "Request spec revision back to zf-orchestrator" },
             { cmd: "hermes zerofactory split <task_id> [--repos api,web]", desc: "Decompose multi-repo triage into sibling Todo tasks" },
@@ -1076,8 +1077,8 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
           group: "Board & Dispatcher Operations",
           cmds: [
             { cmd: "hermes zerofactory board list", desc: "List all registered project boards" },
-            { cmd: "hermes zerofactory board create <git_url> [--quality-mode default|thorough]", desc: "Register a new codebase board (use 'thorough' for high reasoning floor, elevated turns, and 3 PR review rounds)" },
-            { cmd: "hermes zerofactory board update <slug> --quality-mode thorough", desc: "Switch an existing board between default and thorough quality modes" },
+            { cmd: "hermes zerofactory board create <git_url> [--quality-mode default|thorough] [--auto-egm on|off]", desc: "Register a new codebase board (configure quality mode or opt in to creation-time Auto EGM for new non-external triage tasks)" },
+            { cmd: "hermes zerofactory board update <slug> [--quality-mode thorough] [--auto-egm on|off]", desc: "Update board quality mode or creation-time Auto EGM routing" },
             { cmd: "hermes zerofactory board delete <slug>", desc: "Delete a board and clear its scheduled scanner job" },
             { cmd: "hermes zerofactory setup-repo --board <slug>", desc: "Create P0 setup task to generate .zerofactory/precommit.sh" },
             { cmd: "hermes zerofactory setup-openwiki --board <slug>", desc: "Create P0 setup task to generate openwiki/ architecture docs" },

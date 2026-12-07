@@ -57,7 +57,7 @@ def list_all_sessions(
     limit: int = 15,
     offset: int = 0,
 ):
-    """List recent and active AI agent sessions across Orchestrator, Builder, and Reviewer."""
+    """List recent and active AI agent sessions across all Zero Factory specialist profiles."""
     return _list_all_sessions(
         role=role, status=status, board_slug=board_slug, limit=limit, offset=offset
     )
@@ -202,7 +202,7 @@ def stop_session(session_id: str):
 
     # Standalone session fallback: mark ended in profile state.db
     stopped_in_db = False
-    for prof in ["zf-builder", "zf-reviewer", "zf-orchestrator"]:
+    for prof in AGENT_ROLES:
         sdb = _resolve_profile_state_db_dyn(prof)
         if sdb and sdb.exists():
             try:

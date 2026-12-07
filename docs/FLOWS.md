@@ -74,6 +74,7 @@ Zero Factory organizes work into **Project Boards** that contain one or more equ
   - `architecture`: Cross-service architectural boundaries, interface schemas, and inter-service contracts (injected into agent prompts).
   - `max_concurrent_running`: Caps concurrent active tasks for this project (default 1).
   - `auto_record_memory`: Automatic convention & gotcha extraction toggle.
+  - `auto_egm_enabled`: Opt-in flag (`0`/`1`, default `0`) enabling creation-time Auto EGM routing for new non-external `triage` tasks while board EGM WIP `< 2`.
   - `jira_url`: Linked Jira Cloud project / filter URL.
 - **Equal Peer Repositories (`board_repositories`)**:
   - Each repository is an equal first-class peer (`board_slug`, `repo_alias`, `git_url`, `target_branch`, `additional_reviewer_usernames`).
@@ -108,6 +109,9 @@ Zero Factory organizes work into **Project Boards** that contain one or more equ
 | `permanently_blocked`, `blocked_reason` | reaper / dispatcher | Hard-stop marker + human-readable cause (display only) |
 | `blocked_reason_type` | `move_task` (from `block --reason <code>`), dispatcher | Canonical routing code — `changes-requested` / `approved` / `human-gate` / `stuck` (retry budget exhausted), matched exactly, never prose |
 | `awaiting_interview`, `last_interview_reply` | orchestrator grill flow | Human interview state |
+| `source` | `create_task`, `issues/importer.py`, `setup_common.py` | Task provenance (`operator`, `idle_scanner`, `github_issue`, `jira_issue`, `setup`) |
+| `auto_egm`, `specification_updated_at` | `create_task`, `triage_task`, `update_task` | Standalone non-interactive Auto EGM flag and Unix timestamp of last non-empty specification save (verified `>= started_at` by `reaper.py`) |
+| `goldfish_audit` | `reaper.py` (`_harvest_goldfish_audit`) | Deterministic audit summary harvested from `zf-goldfish` `state.db`: `{verdict: approved\|revision_requested\|unparseable, has_blockers, blocker_count, summary, audited_at, session_id}` |
 | `target_repos` | task creator, orchestrator, split flow | List of target repo aliases for multi-repo triage tasks |
 | `decomposed_into` | `split_task` API/CLI | IDs of child tasks generated during triage decomposition |
 

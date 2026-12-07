@@ -113,14 +113,15 @@ hermes zerofactory start                            # Start foreground dispatche
 
 # Boards & Tooling
 hermes zerofactory board list
-hermes zerofactory board create <git_url> [--slug <slug>] [--target-branch <branch>] [--quality-mode default|thorough]
-hermes zerofactory board update <slug> [--quality-mode default|thorough]
+hermes zerofactory board create <git_url> [--slug <slug>] [--target-branch <branch>] [--quality-mode default|thorough] [--auto-egm on|off]
+hermes zerofactory board update <slug> [--quality-mode default|thorough] [--auto-egm on|off]
 hermes zerofactory setup-repo --board <slug>        # Generate .zerofactory/precommit.sh
 hermes zerofactory setup-openwiki --board <slug>    # Generate openwiki/ agent docs
 
 # Tasks
 hermes zerofactory list [--status running] [--assignee zf-builder]
 hermes zerofactory create "<title>" [--board <slug>] [--target-repos api,web]
+hermes zerofactory triage <task_id> --mode grill|egm|auto-egm
 hermes zerofactory import-gh-issue <number> [--board <slug>]
 hermes zerofactory approve <task_id> [--split]
 hermes zerofactory reject <task_id> --feedback "..."

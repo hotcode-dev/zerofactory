@@ -62,6 +62,7 @@ Reading the `metadata` blob is the fastest "why" check:
 | `last_worker_failure` | worker crash/timeout detail (retcode, reason, time) |
 | `precommit_retries` / `worker_failure_retries` / `conflict_retries` | which budget is exhausted, and how much is left |
 | `sessions[]` | every LLM handoff: agent, PID, start/end, `quality_mode`, `reasoning_override`, `max_turns_override`, outcome (`finished`/`aborted`/`timed_out`/`failed`) |
+| `auto_egm` / `specification_updated_at` / `goldfish_audit` | standalone Auto EGM flag, timestamp of last spec save, and deterministic `zf-goldfish` verdict (`approved` / `revision_requested` / `unparseable`) harvested from `zf-goldfish` `state.db` |
 | `awaiting_pr` / `close_pr` / `packaged_by` | pending system intent (see FLOWS.md §2.2) |
 | `spawning_at` | claim-time spawn-in-flight marker (Unix epoch). The reaper refuses to orphan-recover a `running` task within `ZEROFACTORY_SPAWN_GRACE_SECONDS` (default 180s) of this stamp — the window where `worker_pid`/`sessions[]` are not yet written. |
 
@@ -123,6 +124,7 @@ Rules of thumb:
 | PR merged/closed on GitHub, board not updated | polling lag (by design) | `gh pr view` vs the task row; the next cycle's `MERGED`/`CLOSED` branch archives it |
 | Nothing dispatches at all | capacity / env | `hermes zerofactory check-stuck`, board `max_concurrent_running`, `ZEROFACTORY_*` env, gateway restart |
 | Badges/UI look wrong | UI derivation | Badges derive from `status`/`assignee`/`metadata` only — if one shows stale state, the bug is in the derivation, never in titles |
+| `spec_approval` shows `UNPARSEABLE` Goldfish verdict | `reaper.py` / `zf-goldfish` `state.db` | Check `task_activity` for `spec_audit_unparseable`, inspect `metadata.goldfish_audit` (`session_id`, `summary`), and verify `zf-goldfish` ended its final assistant message with `### SPEC AUDIT: APPROVED` or `### SPEC AUDIT: REVISION REQUESTED` |
 
 ---
 

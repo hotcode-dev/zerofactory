@@ -1,5 +1,6 @@
 """Unit tests for dispatcher/worker_spawner.py: agent worker spawning, session isolation, and environment injection."""
 
+import json
 import os
 import sqlite3
 import tempfile
@@ -7,6 +8,7 @@ import time
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import dispatcher
 from dispatcher.worker_spawner import (
     _inject_langfuse_env,
     spawn_agent_worker,
@@ -363,3 +365,106 @@ def test_spawn_agent_worker_refuses_without_valid_workspace_path():
         assert pid is None
         assert sess is None
         assert not mock_popen.called
+
+
+def test_spawn_auto_egm_orchestrator_prompt_prior_spec_and_env(
+    tmp_path: Path, monkeypatch
+):
+    """Auto EGM prompt forbids interviews/memory add, requires Assumptions section, injects prior spec on revision, and exports ZEROFACTORY_WORKFLOW_KIND=auto_egm."""
+    monkeypatch.delenv("ZEROFACTORY_SKIP_WORKER_SPAWN", raising=False)
+    mock_proc = MagicMock(pid=4242)
+    mock_proc.poll.return_value = None
+
+    meta = json.dumps(
+        {
+            "egm": True,
+            "auto_egm": True,
+            "triage_phase": "elephant_drafting",
+            "revision_count": 1,
+            "specification": "## Assumptions & Reversible Defaults\n- Prior draft content",
+        }
+    )
+
+    with (
+        patch("subprocess.Popen", return_value=mock_proc) as mock_popen,
+        patch.object(dispatcher, "digest_board_memories_context", return_value=""),
+        patch.object(dispatcher, "digest_board_architecture_context", return_value=""),
+        patch.object(
+            dispatcher, "digest_parent_and_peer_tasks_context", return_value=""
+        ),
+    ):
+        pid, _ = spawn_agent_worker(
+            task_id="t-aegm-sp",
+            title="Auto EGM Spec Task",
+            description="Build feature",
+            priority="P2",
+            assignee="zf-orchestrator",
+            workspace_path=str(tmp_path),
+            branch_name="task/t-aegm-sp",
+            board_slug="demo",
+            metadata=meta,
+        )
+
+    assert pid == 4242
+    args, kwargs = mock_popen.call_args
+    prompt = args[0][-1]
+    assert "Standalone Auto EGM" in prompt
+    assert "## Assumptions & Reversible Defaults" in prompt
+    assert "DO NOT post Grill-with-Docs interview questions" in prompt
+    assert "DO NOT run `hermes zerofactory memory add`" in prompt
+    assert "Prior draft content" in prompt
+    assert kwargs["env"].get("ZEROFACTORY_WORKFLOW_KIND") == "auto_egm"
+
+
+def test_spawn_goldfish_prompt_strips_comments_and_cli_comment_instruction(
+    tmp_path: Path, monkeypatch
+):
+    """zf-goldfish prompt enforces zero-context auditing: no prior task_comments, no CLI comment command, canonical SPEC AUDIT verdict format."""
+    from dashboard.db import init_db
+
+    db_file = tmp_path / "gf_prompt.db"
+    monkeypatch.setenv("ZEROFACTORY_DB", str(db_file))
+    monkeypatch.delenv("ZEROFACTORY_SKIP_WORKER_SPAWN", raising=False)
+    init_db(force=True)
+
+    with sqlite3.connect(str(db_file)) as conn:
+        conn.execute(
+            "INSERT INTO tasks (id, title, status, assignee, priority, created_at, updated_at) "
+            "VALUES ('t-gf-ctx', 'Spec Audit', 'todo', 'zf-goldfish', 'P2', 1, 1)"
+        )
+        conn.execute(
+            "INSERT INTO task_comments (task_id, author, body, created_at) "
+            "VALUES ('t-gf-ctx', 'user', 'SECRET_PRIOR_THREAD_CONTEXT', 2)"
+        )
+        conn.commit()
+
+    mock_proc = MagicMock(pid=4343)
+    mock_proc.poll.return_value = None
+    with (
+        patch("subprocess.Popen", return_value=mock_proc) as mock_popen,
+        patch.object(dispatcher, "digest_board_memories_context", return_value=""),
+        patch.object(dispatcher, "digest_board_architecture_context", return_value=""),
+        patch.object(
+            dispatcher, "digest_parent_and_peer_tasks_context", return_value=""
+        ),
+    ):
+        pid, _ = spawn_agent_worker(
+            task_id="t-gf-ctx",
+            title="Spec Audit",
+            description="Goal",
+            priority="P2",
+            assignee="zf-goldfish",
+            workspace_path=str(tmp_path),
+            branch_name="task/t-gf-ctx",
+            board_slug="demo",
+            metadata=json.dumps({"specification": "### Draft Spec\nDetails"}),
+        )
+
+    assert pid == 4343
+    args, kwargs = mock_popen.call_args
+    prompt = args[0][-1]
+    assert "SECRET_PRIOR_THREAD_CONTEXT" not in prompt
+    assert "hermes zerofactory comment" not in prompt
+    assert "### SPEC AUDIT: APPROVED" in prompt
+    assert "### SPEC AUDIT: REVISION REQUESTED" in prompt
+    assert "ZEROFACTORY_WORKFLOW_KIND" not in kwargs["env"]

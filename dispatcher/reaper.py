@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import time
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -134,6 +136,195 @@ def _compute_stuck_state(
     return is_stuck, stuck_reason, reported_idle
 
 
+_EGM_TRIAGE_PHASES = frozenset(
+    {"elephant_drafting", "goldfish_auditing", "human_approval"}
+)
+
+_SPEC_AUDIT_VERDICT_RE = re.compile(
+    r"^SPEC\s+AUDIT:\s*(APPROVED|REVISION[_ ]REQUESTED)$",
+    re.IGNORECASE,
+)
+_BLOCKER_LINE_RE = re.compile(r"🔴|\bblocker\b", re.IGNORECASE)
+_NO_BLOCKER_LINE_RE = re.compile(r"\b(?:no|zero|0)\s+blockers?\b", re.IGNORECASE)
+
+
+def _is_triage_or_goldfish(status: str, assignee: str, meta: dict[str, Any]) -> bool:
+    """Return True when a task is in triage, EGM, or Goldfish auditing (not builder/reviewer)."""
+    phase = str(meta.get("triage_phase") or "")
+    return (
+        assignee == "zf-goldfish"
+        or status == "triage"
+        or (assignee == "zf-orchestrator" and phase != "recovery")
+        or phase in _EGM_TRIAGE_PHASES
+        or bool(meta.get("awaiting_interview"))
+        or bool(meta.get("awaiting_approval"))
+    )
+
+
+def _parse_goldfish_verdict(body: str) -> tuple[str, bool, int, str]:
+    """Parse canonical Goldfish verdict line and compute (verdict, has_blockers, blocker_count, summary)."""
+    non_empty = [ln.strip() for ln in body.splitlines() if ln.strip()]
+    if not non_empty:
+        return (
+            "unparseable",
+            True,
+            0,
+            "Goldfish audit response was empty",
+        )
+
+    last_line = non_empty[-1]
+    stripped_last = re.sub(r"^#{1,6}\s*", "", last_line.strip("*_` \t")).strip("*_` \t")
+    match = _SPEC_AUDIT_VERDICT_RE.match(stripped_last)
+    if match:
+        raw_verdict = match.group(1).upper().replace(" ", "_")
+        if raw_verdict == "APPROVED":
+            verdict = "approved"
+            has_blockers = False
+        else:
+            verdict = "revision_requested"
+            has_blockers = True
+    else:
+        verdict = "unparseable"
+        has_blockers = True
+
+    content_lines = non_empty[:-1] if match else non_empty
+    blocker_count = sum(
+        1
+        for ln in content_lines
+        if _BLOCKER_LINE_RE.search(ln) and not _NO_BLOCKER_LINE_RE.search(ln)
+    )
+    if verdict == "approved":
+        blocker_count = 0
+
+    summary = ""
+    for ln in content_lines:
+        candidate = re.sub(r"^#{1,6}\s*", "", ln).strip("*_` \t-")
+        if candidate:
+            summary = candidate[:200]
+            break
+    if not summary:
+        if verdict == "unparseable":
+            summary = "Goldfish audit missing canonical SPEC AUDIT verdict line"
+        elif verdict == "approved":
+            summary = "Goldfish audit approved specification"
+        else:
+            summary = "Goldfish audit requested specification revision"
+
+    return verdict, has_blockers, blocker_count, summary[:200]
+
+
+def _harvest_goldfish_audit(
+    conn: sqlite3.Connection,
+    task_id: str,
+    finished_session_id: str | None,
+    run_started_at: int,
+    meta: dict[str, Any],
+    now: int,
+) -> dict[str, Any]:
+    """Read final assistant message from read-only zf-goldfish state.db and persist audit comment + verdict."""
+    from paths import resolve_profile_state_db
+
+    resolved_session_id = str(finished_session_id or "").strip() or None
+    audit_body: str | None = None
+
+    state_db_path = getattr(_d(), "resolve_profile_state_db", resolve_profile_state_db)(
+        "zf-goldfish"
+    )
+    if state_db_path is not None and state_db_path.exists():
+        resolved_state = state_db_path.resolve()
+        uri = resolved_state.as_uri() + "?mode=ro"
+        try:
+            try:
+                s_conn = sqlite3.connect(uri, uri=True, timeout=2.0)
+            except Exception:
+                s_conn = sqlite3.connect(str(resolved_state), timeout=2.0)
+            with closing(s_conn) as s_conn:
+                s_cur = s_conn.cursor()
+                if not resolved_session_id:
+                    min_started = (
+                        max(0, int(run_started_at) - 5) if run_started_at else 0
+                    )
+                    s_row = s_cur.execute(
+                        """
+                        SELECT id FROM sessions
+                        WHERE started_at >= ?
+                          AND title IS NOT NULL
+                          AND title LIKE ?
+                        ORDER BY started_at DESC
+                        LIMIT 1
+                        """,
+                        (min_started, f"%Task ID: {task_id}%"),
+                    ).fetchone()
+                    if s_row:
+                        resolved_session_id = str(s_row[0])
+
+                if resolved_session_id:
+                    m_row = s_cur.execute(
+                        """
+                        SELECT content FROM messages
+                        WHERE session_id = ?
+                          AND role = 'assistant'
+                          AND (tool_calls IS NULL OR tool_calls = '')
+                          AND content IS NOT NULL
+                          AND TRIM(content) != ''
+                        ORDER BY timestamp DESC, id DESC
+                        LIMIT 1
+                        """,
+                        (resolved_session_id,),
+                    ).fetchone()
+                    if m_row and m_row[0]:
+                        audit_body = str(m_row[0]).strip()
+        except Exception as exc:
+            _log.warning(
+                "Failed harvesting zf-goldfish state.db for task %s: %s", task_id, exc
+            )
+
+    if not audit_body:
+        audit_payload = {
+            "verdict": "unparseable",
+            "has_blockers": True,
+            "blocker_count": 0,
+            "summary": "Could not harvest Goldfish audit output from zf-goldfish state.db",
+            "audited_at": now,
+            "session_id": resolved_session_id,
+        }
+        conn.execute(
+            "INSERT INTO task_activity (task_id, actor, action, details, created_at) VALUES (?, 'dispatcher', 'spec_audit_unparseable', ?, ?)",
+            (task_id, audit_payload["summary"], now),
+        )
+        return audit_payload
+
+    prev_audit = meta.get("goldfish_audit")
+    prev_session_id = (
+        prev_audit.get("session_id") if isinstance(prev_audit, dict) else None
+    )
+    if not (resolved_session_id and prev_session_id == resolved_session_id):
+        conn.execute(
+            "INSERT INTO task_comments (task_id, author, body, created_at) VALUES (?, 'zf-goldfish', ?, ?)",
+            (task_id, audit_body, now),
+        )
+
+    verdict, has_blockers, blocker_count, summary = _parse_goldfish_verdict(audit_body)
+    audit_payload = {
+        "verdict": verdict,
+        "has_blockers": has_blockers,
+        "blocker_count": blocker_count,
+        "summary": summary,
+        "audited_at": now,
+        "session_id": resolved_session_id,
+    }
+    if verdict == "unparseable":
+        conn.execute(
+            "INSERT INTO task_activity (task_id, actor, action, details, created_at) VALUES (?, 'dispatcher', 'spec_audit_unparseable', ?, ?)",
+            (
+                task_id,
+                f"Goldfish audit verdict unparseable for session {resolved_session_id or 'unknown'}",
+                now,
+            ),
+        )
+    return audit_payload
+
+
 def _mark_task_session_ended(
     meta: dict[str, Any], now: int, final_status: str = "finished"
 ) -> dict[str, Any]:
@@ -206,15 +397,35 @@ def reap_active_workers(cursor: sqlite3.Cursor, now: int) -> int:
             cleanup_process_artifacts(task_id)
             if retcode == 0:
                 cursor.execute(
-                    "SELECT assignee, status, title FROM tasks WHERE id = ?",
+                    "SELECT assignee, status, title, metadata FROM tasks WHERE id = ?",
                     (task_id,),
                 )
                 t_check = cursor.fetchone()
                 if t_check:
                     curr_asgn = t_check["assignee"] or curr_asgn
                     curr_stat = t_check["status"] or row_status
+                    if "metadata" in t_check.keys() and t_check["metadata"]:
+                        try:
+                            fresh_meta = json.loads(t_check["metadata"])
+                            if isinstance(fresh_meta, dict):
+                                meta = fresh_meta
+                        except Exception:
+                            pass
                 else:
                     curr_stat = row_status
+
+                finished_session_id = meta.get("session_id")
+                run_started_at = int(meta.get("started_at") or 0)
+                if (not finished_session_id or not run_started_at) and isinstance(
+                    meta.get("sessions"), list
+                ):
+                    for _s in reversed(meta["sessions"]):
+                        if isinstance(_s, dict) and _s.get("status") == "ongoing":
+                            if not finished_session_id:
+                                finished_session_id = _s.get("session_id")
+                            if not run_started_at:
+                                run_started_at = int(_s.get("started_at") or 0)
+                            break
 
                 meta = _d()._mark_task_session_ended(meta, now, "finished")
                 # Set to None so transition_task deletes these keys from stored
@@ -226,19 +437,10 @@ def reap_active_workers(cursor: sqlite3.Cursor, now: int) -> int:
                 meta.pop("session_id", None)
                 meta.pop("started_at", None)
 
-                is_triage_task = (
-                    curr_stat == "triage"
-                    or (
-                        curr_asgn in ("zf-orchestrator", "zf-goldfish")
-                        and meta.get("triage_phase") != "recovery"
-                    )
-                    or meta.get("triage_phase")
-                    in ("elephant_drafting", "goldfish_auditing", "human_approval")
-                    or bool(meta.get("awaiting_interview"))
-                    or bool(meta.get("awaiting_approval"))
-                )
+                is_triage_task = _is_triage_or_goldfish(curr_stat, curr_asgn, meta)
                 blocked_reason = str(meta.get("blocked_reason") or "").lower()
                 target_asgn = curr_asgn
+                exit_comment: str | None = None
 
                 if meta.get("triage_phase") == "recovery":
                     if curr_stat == "running":
@@ -253,6 +455,48 @@ def reap_active_workers(cursor: sqlite3.Cursor, now: int) -> int:
                     else:
                         target_status = curr_stat
                         target_asgn = curr_asgn
+                elif (
+                    curr_asgn != "zf-goldfish"
+                    and bool(meta.get("auto_egm"))
+                    and is_triage_task
+                ):
+                    spec_text = str(meta.get("specification") or "").strip()
+                    spec_updated_at = int(meta.get("specification_updated_at") or 0)
+                    has_fresh_spec = bool(spec_text) and (
+                        spec_updated_at >= run_started_at
+                        if run_started_at > 0
+                        else True
+                    )
+                    attempted_interview = (
+                        "grill" in blocked_reason
+                        or "interview" in blocked_reason
+                        or "human" in blocked_reason
+                        or curr_asgn == "human"
+                        or bool(meta.get("awaiting_interview"))
+                    )
+                    if not has_fresh_spec or attempted_interview:
+                        target_status = "triage"
+                        target_asgn = "human"
+                        meta["triage_phase"] = "human_approval"
+                        meta["awaiting_approval"] = True
+                        meta["awaiting_interview"] = None
+                        meta["blocked_reason"] = None
+                        meta["goldfish_audit"] = {
+                            "verdict": "unparseable",
+                            "has_blockers": True,
+                            "blocker_count": 0,
+                            "summary": "Auto EGM exited without saving a fresh specification",
+                            "audited_at": now,
+                            "session_id": finished_session_id,
+                        }
+                        exit_comment = (
+                            "⚠️ Auto EGM exited without saving a fresh specification; "
+                            "parked directly for human review."
+                        )
+                    else:
+                        target_status = "todo"
+                        target_asgn = "zf-goldfish"
+                        meta["triage_phase"] = "goldfish_auditing"
                 elif is_triage_task and (
                     "grill" in blocked_reason
                     or "interview" in blocked_reason
@@ -265,6 +509,14 @@ def reap_active_workers(cursor: sqlite3.Cursor, now: int) -> int:
                     meta["blocked_reason"] = None
                     meta["awaiting_interview"] = True
                 elif curr_asgn == "zf-goldfish":
+                    meta["goldfish_audit"] = _harvest_goldfish_audit(
+                        conn,
+                        task_id,
+                        finished_session_id,
+                        run_started_at,
+                        meta,
+                        now,
+                    )
                     target_status = "triage"
                     target_asgn = "human"
                     meta["triage_phase"] = "human_approval"
@@ -308,6 +560,7 @@ def reap_active_workers(cursor: sqlite3.Cursor, now: int) -> int:
                     target_assignee=target_asgn,
                     metadata_patch=meta,
                     actor="dispatcher",
+                    comment=exit_comment,
                 )
                 cursor.execute(
                     "INSERT INTO task_activity (task_id, actor, action, details, created_at) VALUES (?, 'dispatcher', 'worker_done', ?, ?)",
@@ -399,8 +652,12 @@ def reap_active_workers(cursor: sqlite3.Cursor, now: int) -> int:
                 if fail_retries >= max_worker_retries:
                     reason = f"Worker process failed {fail_retries} times (limit {max_worker_retries})"
                     meta["blocked_reason"] = reason
+                    is_triage_or_gf = _is_triage_or_goldfish(
+                        row_status, curr_asgn, meta
+                    )
                     if (
-                        curr_asgn != "zf-orchestrator"
+                        not is_triage_or_gf
+                        and curr_asgn != "zf-orchestrator"
                         and int(meta.get("orchestrator_recovery_count", 0)) < 1
                     ):
                         meta["awaiting_pr"] = None
@@ -416,7 +673,9 @@ def reap_active_workers(cursor: sqlite3.Cursor, now: int) -> int:
                         )
                     else:
                         meta["permanently_blocked"] = True
-                        meta["blocked_reason_type"] = "stuck"
+                        meta["blocked_reason_type"] = (
+                            "human-gate" if is_triage_or_gf else "stuck"
+                        )
                         transition_task(
                             conn,
                             task_id,
@@ -496,8 +755,12 @@ def reap_active_workers(cursor: sqlite3.Cursor, now: int) -> int:
                         f"Worker lost {fail_retries} times (limit {max_worker_retries})"
                     )
                     meta["blocked_reason"] = reason
+                    is_triage_or_gf = _is_triage_or_goldfish(
+                        row_status, curr_asgn, meta
+                    )
                     if (
-                        curr_asgn != "zf-orchestrator"
+                        not is_triage_or_gf
+                        and curr_asgn != "zf-orchestrator"
                         and int(meta.get("orchestrator_recovery_count", 0)) < 1
                     ):
                         meta["awaiting_pr"] = None
@@ -513,7 +776,9 @@ def reap_active_workers(cursor: sqlite3.Cursor, now: int) -> int:
                         )
                     else:
                         meta["permanently_blocked"] = True
-                        meta["blocked_reason_type"] = "stuck"
+                        meta["blocked_reason_type"] = (
+                            "human-gate" if is_triage_or_gf else "stuck"
+                        )
                         transition_task(
                             conn,
                             task_id,
@@ -631,11 +896,13 @@ def reap_active_workers(cursor: sqlite3.Cursor, now: int) -> int:
             if fail_retries >= max_worker_retries:
                 reason = f"Worker timeout/inactivity {fail_retries} times (limit {max_worker_retries}): {stuck_reason}"
                 meta["blocked_reason"] = reason
+                is_triage_or_gf = _is_triage_or_goldfish(row_status, curr_asgn, meta)
                 if (
-                    curr_asgn != "zf-orchestrator"
+                    not is_triage_or_gf
+                    and curr_asgn != "zf-orchestrator"
                     and int(meta.get("orchestrator_recovery_count", 0)) < 1
                 ):
-                    meta.pop("awaiting_pr", None)
+                    meta["awaiting_pr"] = None
                     meta["triage_phase"] = "recovery"
                     transition_task(
                         conn,
@@ -648,7 +915,9 @@ def reap_active_workers(cursor: sqlite3.Cursor, now: int) -> int:
                     )
                 else:
                     meta["permanently_blocked"] = True
-                    meta["blocked_reason_type"] = "stuck"
+                    meta["blocked_reason_type"] = (
+                        "human-gate" if is_triage_or_gf else "stuck"
+                    )
                     transition_task(
                         conn,
                         task_id,
@@ -847,9 +1116,16 @@ def check_stuck_tasks(
                     meta = {}
 
                 # State 4: Failure exhausted stuck tasks eligible for orchestrator recovery
+                is_triage_or_gf = _is_triage_or_goldfish(
+                    str(row["status"] or ""), str(row["assignee"] or ""), meta
+                )
                 b_type = str(meta.get("blocked_reason_type") or "").strip().lower()
                 is_perm = bool(meta.get("permanently_blocked"))
-                if b_type == "stuck" or is_perm:
+                if (
+                    not is_triage_or_gf
+                    and b_type != "human-gate"
+                    and (b_type == "stuck" or is_perm)
+                ):
                     recovery_count = int(meta.get("orchestrator_recovery_count", 0))
                     if recovery_count < 1:
                         reason = (
