@@ -51,6 +51,7 @@ VALID_MEMORY_CATEGORIES = {
     "gotcha",
     "convention",
     "rejected_path",
+    "rejected_proposal",
     "general",
 }
 
@@ -486,6 +487,17 @@ class MemoryUpdate(BaseModel):
     task_id: str | None = None
 
 
+class TaskDismissRequest(BaseModel):
+    reason: str | None = Field(
+        default=None,
+        description="Optional human reason recorded into rejected_proposal memory",
+    )
+    actor: str | None = Field(
+        default=None,
+        description="Actor dismissing the task (defaults to active profile or 'user')",
+    )
+
+
 class CronToggleRequest(BaseModel):
     enabled: bool | None = Field(
         default=None,
@@ -507,6 +519,12 @@ class CronJobUpdate(BaseModel):
         ge=1,
         le=50,
         description="Max todo tasks before pausing idle scans",
+    )
+    po_ideation_interval_hours: int | None = Field(
+        default=None,
+        ge=6,
+        le=168,
+        description="Hours between scheduled PO ideation runs (6-168)",
     )
     minutes: int | None = Field(default=None, ge=1, description="Interval in minutes")
     cron_expr: str | None = Field(

@@ -1081,3 +1081,112 @@ def test_clean_exit_after_prior_failure_is_packaged(tmp_path: Path):
         assert res["ok"] is True
 
     assert pkg_calls == ["t-gh91"]
+
+
+def test_step4_honors_enable_cron_scheduler_and_caps_global_po_ideation(tmp_path: Path):
+    """Step 4 skips scanner & PO ideation when enable_cron_scheduler=false, and triggers at most 1 PO globally when enabled."""
+    import dispatcher
+
+    db_path = tmp_path / "po_step4.db"
+    _init_test_db(db_path)
+    now = 1000
+    with sqlite3.connect(str(db_path)) as conn:
+        conn.execute(
+            "INSERT INTO boards (slug, name, description, max_concurrent_running, created_at, updated_at) VALUES ('b1', 'B1', 'Goal 1', 1, ?, ?)",
+            (now, now),
+        )
+        conn.execute(
+            "INSERT INTO boards (slug, name, description, max_concurrent_running, created_at, updated_at) VALUES ('b2', 'B2', 'Goal 2', 1, ?, ?)",
+            (now, now),
+        )
+        conn.execute(
+            "INSERT INTO settings VALUES ('cron_enabled_zero-factory-po-ideation-b1', 'true', ?)",
+            (now,),
+        )
+        conn.execute(
+            "INSERT INTO settings VALUES ('cron_enabled_zero-factory-po-ideation-b2', 'true', ?)",
+            (now,),
+        )
+        conn.execute(
+            "INSERT INTO settings VALUES ('enable_cron_scheduler', 'false', ?)",
+            (now,),
+        )
+        conn.commit()
+
+    lock_file = tmp_path / "dispatcher.lock"
+    spawned = []
+
+    def fake_spawn_po(board_slug, manual=False, db_path=None):
+        spawned.append(board_slug)
+        return 55500 + len(spawned)
+
+    with (
+        patch.object(dispatcher, "get_dispatcher_lock_path", return_value=lock_file),
+        patch.object(dispatcher, "spawn_board_po_ideation", side_effect=fake_spawn_po),
+        patch.object(dispatcher, "get_active_scanner_pids", return_value={}),
+        patch.object(dispatcher, "get_active_po_ideation_pids", return_value={}),
+        patch.dict(
+            os.environ,
+            {
+                "ZEROFACTORY_SKIP_WORKER_SPAWN": "1",
+                "ZEROFACTORY_SKIP_GIT": "1",
+                "ZEROFACTORY_SKIP_PO_IDEATION": "",
+            },
+        ),
+    ):
+        res_disabled = run_dispatch_cycle(db_path)
+        assert res_disabled["ok"] is True
+        assert res_disabled["po_ideations_triggered"] == 0
+        assert spawned == []
+
+        with sqlite3.connect(str(db_path)) as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO settings VALUES ('enable_cron_scheduler', 'true', ?)",
+                (now,),
+            )
+            conn.commit()
+
+        res_enabled = run_dispatch_cycle(db_path)
+        assert res_enabled["ok"] is True
+        assert res_enabled["po_ideations_triggered"] == 1
+        # Global cap: at most 1 PO ideation spawned per cycle across b1 and b2
+        assert len(spawned) == 1
+
+
+def test_step2b_counts_active_po_ideation_toward_global_triage_slot(tmp_path: Path):
+    """An active PO ideation worker occupies the global triage slot so queued triage tasks wait."""
+    import dispatcher
+
+    db_path = tmp_path / "po_triage_slot.db"
+    _init_test_db(db_path)
+    now = 1000
+    with sqlite3.connect(str(db_path)) as conn:
+        conn.execute(
+            "INSERT INTO tasks "
+            + _TASK_COLS
+            + " VALUES ('t-triage-1', 'Draft Spec', '', 'triage', 'zf-orchestrator', 'P2', '{\"egm\": true}', '[]', '', '', '', 'b1', '', '', ?, ?)",
+            (now, now),
+        )
+        conn.commit()
+
+    lock_file = tmp_path / "dispatcher.lock"
+    with (
+        patch.object(dispatcher, "get_dispatcher_lock_path", return_value=lock_file),
+        patch.object(
+            dispatcher, "get_active_po_ideation_pids", return_value={"b1": 44444}
+        ),
+        patch.object(dispatcher, "get_active_scanner_pids", return_value={}),
+        patch.dict(
+            os.environ,
+            {"ZEROFACTORY_SKIP_WORKER_SPAWN": "1", "ZEROFACTORY_SKIP_GIT": "1"},
+        ),
+    ):
+        res = run_dispatch_cycle(db_path)
+        assert res["ok"] is True
+        assert res["dispatched"] == 0
+
+    with sqlite3.connect(str(db_path)) as conn:
+        st = conn.execute(
+            "SELECT status FROM tasks WHERE id = 't-triage-1'"
+        ).fetchone()[0]
+        assert st == "triage"

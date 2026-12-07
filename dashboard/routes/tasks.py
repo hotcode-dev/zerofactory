@@ -26,6 +26,7 @@ try:
         VALID_TRIAGE_MODES,
         derive_task_stage,
         get_active_profile,
+        is_unapproved_po_proposal,
     )
 except (ImportError, ValueError):
     from paths import (  # type: ignore
@@ -33,6 +34,7 @@ except (ImportError, ValueError):
         VALID_TRIAGE_MODES,
         derive_task_stage,
         get_active_profile,
+        is_unapproved_po_proposal,
     )
 
 try:
@@ -67,6 +69,8 @@ try:
         compute_dedup_key,
         extract_and_record_memory,
         normalize_file_path,
+        normalize_memory_content,
+        record_rejected_proposal_memory,
         record_rejection_memory,
     )
     from ..models import (
@@ -77,6 +81,7 @@ try:
         InterviewReply,
         TaskApproveRequest,
         TaskCreate,
+        TaskDismissRequest,
         TaskMove,
         TaskRecoverRequest,
         TaskRejectRequest,
@@ -102,6 +107,8 @@ except (ImportError, ValueError):
         compute_dedup_key,
         extract_and_record_memory,
         normalize_file_path,
+        normalize_memory_content,
+        record_rejected_proposal_memory,
         record_rejection_memory,
     )
     from models import (  # type: ignore
@@ -112,6 +119,7 @@ except (ImportError, ValueError):
         InterviewReply,
         TaskApproveRequest,
         TaskCreate,
+        TaskDismissRequest,
         TaskMove,
         TaskRecoverRequest,
         TaskRejectRequest,
@@ -322,16 +330,31 @@ def create_task(req: TaskCreate):
     """Create a new task."""
     init_db()
     now = int(time.time())
-    status_val = req.status if req.status in VALID_STATUSES else "triage"
-    priority_val = req.priority if req.priority in VALID_PRIORITIES else "P2"
-    assignee_val = resolve_status_assignee(
-        status_val,
-        target_assignee=req.assignee,
+    meta_in = dict(req.metadata) if isinstance(req.metadata, dict) else {}
+    req_source = str(meta_in.get("source") or "").strip().lower()
+    is_po_ideation = req_source == "po_ideation" or (
+        not req_source and os.environ.get("ZEROFACTORY_PO_IDEATION") == "1"
     )
+    if is_po_ideation:
+        status_val = "triage"
+        priority_val = "P3"
+        assignee_val = "human"
+    else:
+        status_val = req.status if req.status in VALID_STATUSES else "triage"
+        priority_val = req.priority if req.priority in VALID_PRIORITIES else "P2"
+        assignee_val = resolve_status_assignee(
+            status_val,
+            target_assignee=req.assignee,
+        )
     tags_json = json.dumps(req.tags or [])
     metadata_json = "{}"
 
     with get_db_conn() as conn:
+        if is_po_ideation and not conn.in_transaction:
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+            except Exception:
+                pass
         cursor = conn.cursor()
         board_slug = req.board_slug
         if board_slug and board_slug != "all":
@@ -344,6 +367,36 @@ def create_task(req: TaskCreate):
             cursor.execute("SELECT slug FROM boards ORDER BY created_at ASC LIMIT 1")
             row = cursor.fetchone()
             board_slug = row[0] if row else ""
+
+        if is_po_ideation and board_slug:
+            # 1. Enforce 1-unapproved-PO-proposal cap on board atomically
+            cursor.execute(
+                "SELECT id, status, pr_url, metadata FROM tasks WHERE board_slug = ? AND status != 'done'",
+                (board_slug,),
+            )
+            for _prow in cursor.fetchall():
+                if is_unapproved_po_proposal(_prow):
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"Board '{board_slug}' already has an unapproved PO proposal ({_prow['id']})",
+                    )
+
+            # 2. Deduplicate against previously dismissed/deleted proposals via proposal:<normalized_title> tag
+            proposal_tag = f"proposal:{normalize_memory_content(req.title)}"
+            cursor.execute(
+                "SELECT id, tags FROM board_memories WHERE board_slug = ? AND category = 'rejected_proposal'",
+                (board_slug,),
+            )
+            for _mrow in cursor.fetchall():
+                try:
+                    _mtags = json.loads(_mrow["tags"] or "[]")
+                except Exception:
+                    _mtags = []
+                if proposal_tag in _mtags:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"Proposal '{req.title.strip()}' matches a previously dismissed proposal",
+                    )
 
         task_id = req.task_id or generate_task_id(board_slug)
         branch_name = req.branch_name or f"task/{task_id}"
@@ -428,7 +481,9 @@ def create_task(req: TaskCreate):
             if cleaned_target_repos:
                 meta["target_repos"] = cleaned_target_repos
 
-        if not str(meta.get("source") or "").strip():
+        if is_po_ideation:
+            meta["source"] = "po_ideation"
+        elif not str(meta.get("source") or "").strip():
             meta["source"] = (
                 "idle_scanner"
                 if os.environ.get("ZEROFACTORY_IDLE_SCAN") == "1"
@@ -1286,16 +1341,184 @@ def move_task(task_id: str, req: TaskMove):
     }
 
 
-@router.delete("/tasks/{task_id}")
-def delete_task(task_id: str):
-    """Delete a task and all associated comments, links, and activity."""
+def _delete_task_and_cleanup(
+    task_id: str,
+    *,
+    dismiss: bool = False,
+    reason: str = "",
+    actor: str = "user",
+) -> dict[str, Any]:
+    """Commit SQLite rejection memory + task deletion first, then best-effort stop worker & clean worktree/branch."""
+    init_db()
+    memory_id: str | None = None
+    worker_pid: int | None = None
+    workspace_path: str | None = None
+    branch_name: str | None = None
+    repo_path: Path | None = None
+
     with get_db_conn() as conn:
         cursor = conn.cursor()
-        cursor.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
-        if cursor.rowcount == 0:
+        cursor.execute("SELECT * FROM tasks WHERE id = ?", (task_id,))
+        task_row = cursor.fetchone()
+        if not task_row:
             raise HTTPException(status_code=404, detail=f"Task '{task_id}' not found")
+        task = row_to_dict(task_row)
+        meta = _parse_task_meta(task)
+        stage = derive_task_stage(
+            task.get("status"),
+            task.get("assignee"),
+            pr_url=task.get("pr_url"),
+            metadata=meta,
+        )
+
+        if dismiss:
+            is_post_approval = (
+                task.get("status") == "done"
+                or stage
+                in ("building", "packaging", "review", "awaiting_merge", "done")
+                or bool(meta.get("approved_at"))
+                or bool(task.get("pr_url") and str(task.get("pr_url")).strip())
+            )
+            if is_post_approval:
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        f"Task '{task_id}' cannot be dismissed after approval or implementation "
+                        f"has started (stage='{stage}'). Use DELETE /tasks/{task_id} instead."
+                    ),
+                )
+
+        board_slug = str(task.get("board_slug") or "")
+        repo_alias = task.get("repo_alias")
+        tenant = task.get("tenant")
+        title = str(task.get("title") or "")
+        description = str(task.get("description") or "")
+        workspace_path = task.get("workspace_path")
+        branch_name = task.get("branch_name") or f"task/{task_id}"
+        worker_pid = task.get("worker_pid") or meta.get("worker_pid")
+        is_po_source = str(meta.get("source") or "").strip().lower() == "po_ideation"
+        is_unapproved_po = is_unapproved_po_proposal(task, meta)
+
+        if not os.environ.get("ZEROFACTORY_SKIP_GIT"):
+            try:
+                try:
+                    from ...dispatcher import resolve_task_repo_path
+                except Exception:
+                    from dispatcher import resolve_task_repo_path  # type: ignore
+
+                repo_path = resolve_task_repo_path(
+                    cursor, board_slug, tenant, repo_alias=repo_alias
+                )
+            except Exception as _rp_err:
+                _log.debug(
+                    "resolve_task_repo_path during delete/dismiss failed for %s: %s",
+                    task_id,
+                    _rp_err,
+                )
+
+        if dismiss and board_slug:
+            mem = record_rejected_proposal_memory(
+                conn,
+                board_slug=board_slug,
+                title=title,
+                reason=(reason or "").strip() or "dismissed_by_user",
+                summary=description[:140],
+                author=actor or "user",
+                is_po_proposal=is_po_source,
+            )
+            if mem:
+                memory_id = mem.get("id")
+        elif (not dismiss) and is_unapproved_po and board_slug:
+            mem = record_rejected_proposal_memory(
+                conn,
+                board_slug=board_slug,
+                title=title,
+                reason="deleted_by_user",
+                summary=description[:140],
+                author=actor or "user",
+                is_po_proposal=True,
+            )
+            if mem:
+                memory_id = mem.get("id")
+
+        cursor.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
         conn.commit()
+
+    # Best-effort OS and Git cleanup AFTER SQLite commit (prevents 30s re-claim race)
+    try:
+        try:
+            from ...dispatcher import stop_task_worker
+        except Exception:
+            from dispatcher import stop_task_worker  # type: ignore
+
+        stop_task_worker(task_id, pid=worker_pid)
+    except Exception as _stw_err:
+        _log.debug(
+            "stop_task_worker during delete/dismiss failed for %s: %s",
+            task_id,
+            _stw_err,
+        )
+
+    if (
+        not os.environ.get("ZEROFACTORY_SKIP_GIT")
+        and repo_path is not None
+        and Path(repo_path).exists()
+    ):
+        if workspace_path and Path(workspace_path).exists():
+            try:
+                try:
+                    from ...dispatcher import _remove_worktree
+                except Exception:
+                    from dispatcher import _remove_worktree  # type: ignore
+
+                _remove_worktree(Path(workspace_path), Path(repo_path))
+            except Exception as _wt_err:
+                _log.debug(
+                    "_remove_worktree during delete/dismiss failed for %s: %s",
+                    task_id,
+                    _wt_err,
+                )
+        if branch_name and str(branch_name).startswith("task/"):
+            try:
+                import subprocess
+
+                subprocess.run(
+                    ["git", "branch", "-D", str(branch_name)],
+                    cwd=str(repo_path),
+                    capture_output=True,
+                    timeout=15,
+                )
+            except Exception as _br_err:
+                _log.debug(
+                    "git branch -D %s during delete/dismiss failed: %s",
+                    branch_name,
+                    _br_err,
+                )
+
+    if dismiss:
+        return {"ok": True, "dismissed": task_id, "memory_id": memory_id}
     return {"ok": True, "deleted": task_id}
+
+
+@router.post("/tasks/{task_id}/dismiss")
+def dismiss_task(task_id: str, req: TaskDismissRequest | None = None):
+    """Dismiss a pre-approval task: record rejected_proposal memory, delete task, and clean up worktree."""
+    if req is None:
+        req = TaskDismissRequest()
+    actor = req.actor or get_active_profile() or "user"
+    return _delete_task_and_cleanup(
+        task_id,
+        dismiss=True,
+        reason=(req.reason or "").strip(),
+        actor=actor,
+    )
+
+
+@router.delete("/tasks/{task_id}")
+def delete_task(task_id: str):
+    """Delete a task and all associated comments, links, activity, and live worktree."""
+    actor = get_active_profile() or "user"
+    return _delete_task_and_cleanup(task_id, dismiss=False, actor=actor)
 
 
 @router.get("/tasks/{task_id}/comments")

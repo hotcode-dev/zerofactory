@@ -11,6 +11,7 @@ import logging
 import sqlite3
 import sys
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -34,10 +35,19 @@ try:
     from dispatcher.scanner import (
         DEFAULT_IDLE_SCAN_COOLDOWN_MINUTES,
         DEFAULT_IDLE_SCAN_MAX_TODO,
+        PO_IDEATION_DEFAULT_INTERVAL_HOURS,
+        PO_IDEATION_MAX_INTERVAL_HOURS,
+        PO_IDEATION_MIN_INTERVAL_HOURS,
+        _active_po_ideations,
         _active_scanners,
+        evaluate_po_wake_gate,
+        get_active_po_ideation_pids,
         get_active_scanner_pids,
+        get_po_ideation_config,
         get_scanner_cron_config,
+        kill_board_po_ideation,
         kill_board_scanner,
+        spawn_board_po_ideation,
         spawn_board_scanner,
     )
     from dispatcher.scheduler import run_dispatch_cycle
@@ -48,10 +58,19 @@ except Exception:
         from ...dispatcher.scanner import (
             DEFAULT_IDLE_SCAN_COOLDOWN_MINUTES,
             DEFAULT_IDLE_SCAN_MAX_TODO,
+            PO_IDEATION_DEFAULT_INTERVAL_HOURS,
+            PO_IDEATION_MAX_INTERVAL_HOURS,
+            PO_IDEATION_MIN_INTERVAL_HOURS,
+            _active_po_ideations,
             _active_scanners,
+            evaluate_po_wake_gate,
+            get_active_po_ideation_pids,
             get_active_scanner_pids,
+            get_po_ideation_config,
             get_scanner_cron_config,
+            kill_board_po_ideation,
             kill_board_scanner,
+            spawn_board_po_ideation,
             spawn_board_scanner,
         )
         from ...dispatcher.scheduler import run_dispatch_cycle
@@ -60,11 +79,20 @@ except Exception:
     except Exception:
         DEFAULT_IDLE_SCAN_COOLDOWN_MINUTES = 15
         DEFAULT_IDLE_SCAN_MAX_TODO = 2
+        PO_IDEATION_DEFAULT_INTERVAL_HOURS = 24
+        PO_IDEATION_MIN_INTERVAL_HOURS = 6
+        PO_IDEATION_MAX_INTERVAL_HOURS = 168
         _active_scanners = {}  # type: ignore
+        _active_po_ideations = {}  # type: ignore
         get_active_scanner_pids = lambda: {}  # type: ignore
+        get_active_po_ideation_pids = lambda: {}  # type: ignore
         kill_board_scanner = lambda slug: True  # type: ignore
+        kill_board_po_ideation = lambda slug: True  # type: ignore
         get_scanner_cron_config = None  # type: ignore
+        get_po_ideation_config = None  # type: ignore
+        evaluate_po_wake_gate = None  # type: ignore
         spawn_board_scanner = None  # type: ignore
+        spawn_board_po_ideation = None  # type: ignore
         resolve_task_repo_path = None  # type: ignore
         run_dispatch_cycle = None  # type: ignore
         load_settings = None  # type: ignore
@@ -144,6 +172,10 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
         boards = []
 
     active_pids = get_active_scanner_pids() if get_active_scanner_pids else {}
+    active_po_pids = (
+        get_active_po_ideation_pids() if get_active_po_ideation_pids else {}
+    )
+    now_ts = int(time.time())
 
     for b in boards:
         b_dict = (
@@ -205,6 +237,78 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
                 if is_running
                 else ("ok" if last_run else "idle"),
                 "last_run_at": last_run,
+                "workdir": slug,
+            }
+        )
+
+        # Scheduled PO Ideation job (per-board opt-in)
+        if get_po_ideation_config:
+            try:
+                po_cfg = get_po_ideation_config(slug, cursor=cursor)
+            except Exception:
+                po_cfg = {
+                    "enabled": False,
+                    "interval_hours": PO_IDEATION_DEFAULT_INTERVAL_HOURS,
+                    "last_run_at": 0,
+                    "last_status": "",
+                    "last_error": "",
+                }
+        else:
+            po_cfg = {
+                "enabled": False,
+                "interval_hours": PO_IDEATION_DEFAULT_INTERVAL_HOURS,
+                "last_run_at": 0,
+                "last_status": "",
+                "last_error": "",
+            }
+        po_running = slug in active_po_pids or slug in _active_po_ideations
+        po_enabled = bool(po_cfg.get("enabled", False))
+        po_interval = int(
+            po_cfg.get("interval_hours", PO_IDEATION_DEFAULT_INTERVAL_HOURS)
+        )
+        po_last_ts = int(po_cfg.get("last_run_at") or 0)
+        po_last_iso = (
+            datetime.fromtimestamp(po_last_ts, tz=timezone.utc).isoformat()
+            if po_last_ts > 0
+            else None
+        )
+        po_last_status = (
+            "running" if po_running else (po_cfg.get("last_status") or ("idle"))
+        )
+        po_last_error = po_cfg.get("last_error") or None
+        suppression_reason: str | None = None
+        if not po_running and evaluate_po_wake_gate:
+            try:
+                gate_ok, skip_reason = evaluate_po_wake_gate(
+                    cursor, slug, now_ts, manual=False
+                )
+                if not gate_ok and skip_reason:
+                    suppression_reason = skip_reason
+            except Exception:
+                suppression_reason = None
+
+        jobs.append(
+            {
+                "id": f"zero-factory-po-ideation-{slug}",
+                "name": f"{slug}: PO Ideation",
+                "category": "po_ideation",
+                "description": f"Proposes at most one grounded product feature into Human: triage for {slug} (never auto-builds)",
+                "schedule": {
+                    "kind": "interval",
+                    "hours": po_interval,
+                    "minutes": po_interval * 60,
+                },
+                "schedule_display": f"Every {po_interval}h (wake-gated)",
+                "enabled": po_enabled,
+                "po_ideation_interval_hours": po_interval,
+                "state": "running"
+                if po_running
+                else ("active" if po_enabled else "paused"),
+                "status": "running" if po_running else "idle",
+                "last_status": po_last_status,
+                "last_error": po_last_error,
+                "last_run_at": po_last_iso,
+                "suppression_reason": suppression_reason,
                 "workdir": slug,
             }
         )
@@ -283,6 +387,38 @@ def trigger_builtin_job(job_id: str) -> Dict[str, Any]:
                 return {"ok": False, "error": f"Scanner spawn error: {e}"}
         return {"ok": True, "message": f"Scanner triggered for board '{slug}'"}
 
+    if job_id.startswith("zero-factory-po-ideation-"):
+        slug = job_id.replace("zero-factory-po-ideation-", "")
+        if evaluate_po_wake_gate and spawn_board_po_ideation:
+            try:
+                now_ts = int(time.time())
+                with get_db_conn() as conn:
+                    gate_ok, skip_reason = evaluate_po_wake_gate(
+                        conn.cursor(), slug, now_ts, manual=True
+                    )
+                if not gate_ok:
+                    return {
+                        "ok": True,
+                        "skipped": True,
+                        "suppression_reason": skip_reason,
+                        "message": f"PO ideation skipped for board '{slug}': {skip_reason}",
+                    }
+                pid = spawn_board_po_ideation(slug, manual=True)
+                if pid is not None:
+                    return {
+                        "ok": True,
+                        "pid": pid,
+                        "message": f"PO ideation spawned for board '{slug}' (PID: {pid})",
+                    }
+                return {
+                    "ok": True,
+                    "skipped": True,
+                    "message": f"PO ideation skipped for board '{slug}' (spawn suppressed or worker already active)",
+                }
+            except Exception as e:
+                return {"ok": False, "error": f"PO ideation spawn error: {e}"}
+        return {"ok": True, "message": f"PO ideation triggered for board '{slug}'"}
+
     if job_id == "zero-factory-daily-stats":
         return {"ok": True, "message": "Daily stats triggered"}
 
@@ -313,6 +449,13 @@ def toggle_builtin_job(job_id: str, enabled: bool) -> Dict[str, Any]:
                     kill_board_scanner(slug)
                 except Exception as e:
                     _log.debug("Failed to terminate scanner for %s: %s", slug, e)
+        elif job_id.startswith("zero-factory-po-ideation-"):
+            slug = job_id.replace("zero-factory-po-ideation-", "")
+            if not enabled and kill_board_po_ideation:
+                try:
+                    kill_board_po_ideation(slug)
+                except Exception as e:
+                    _log.debug("Failed to terminate PO ideation for %s: %s", slug, e)
         conn.commit()
     return {"ok": True, "id": job_id, "enabled": enabled}
 
@@ -362,6 +505,28 @@ def update_builtin_job(job_id: str, update_data: Dict[str, Any]) -> Dict[str, An
                         now,
                     ),
                 )
+        elif job_id.startswith("zero-factory-po-ideation-"):
+            slug = job_id.replace("zero-factory-po-ideation-", "")
+            if (
+                "po_ideation_interval_hours" in update_data
+                and update_data["po_ideation_interval_hours"] is not None
+            ):
+                hours = max(
+                    PO_IDEATION_MIN_INTERVAL_HOURS,
+                    min(
+                        PO_IDEATION_MAX_INTERVAL_HOURS,
+                        int(update_data["po_ideation_interval_hours"]),
+                    ),
+                )
+                conn.execute(
+                    "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
+                    (f"po_ideation_interval_hours_{slug}", str(hours), now),
+                )
+            if update_data.get("enabled") is False and kill_board_po_ideation:
+                try:
+                    kill_board_po_ideation(slug)
+                except Exception as e:
+                    _log.debug("Failed to terminate PO ideation for %s: %s", slug, e)
         conn.commit()
     return {"ok": True, "id": job_id, "updated": True}
 
@@ -378,6 +543,22 @@ def reset_builtin_job(job_id: str) -> Dict[str, Any]:
             conn.execute(
                 "DELETE FROM settings WHERE key = ?",
                 (f"scan_on_idle_{slug}",),
+            )
+        elif job_id.startswith("zero-factory-po-ideation-"):
+            slug = job_id.replace("zero-factory-po-ideation-", "")
+            if kill_board_po_ideation:
+                try:
+                    kill_board_po_ideation(slug)
+                except Exception:
+                    pass
+            conn.executemany(
+                "DELETE FROM settings WHERE key = ?",
+                [
+                    (f"po_ideation_interval_hours_{slug}",),
+                    (f"po_ideation_last_run_at_{slug}",),
+                    (f"po_ideation_last_status_{slug}",),
+                    (f"po_ideation_last_error_{slug}",),
+                ],
             )
         conn.commit()
     return {"ok": True, "id": job_id, "reset": True}
@@ -421,10 +602,6 @@ def toggle_cron_scheduler(req: CronToggleRequest | None = None):
             conn.commit()
     except Exception as e:
         _log.debug("Failed to save enable_cron_scheduler: %s", e)
-    return {
-        "ok": True,
-        "scheduler_enabled": enabled,
-    }
     return {
         "ok": True,
         "scheduler_enabled": enabled,

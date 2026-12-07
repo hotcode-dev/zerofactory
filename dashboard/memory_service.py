@@ -334,6 +334,8 @@ def search_board_memories(
                     )
                     meta = item.get("metadata") or {}
                     cat = meta.get("category") or "general"
+                    if str(cat).strip().lower() == "rejected_proposal":
+                        continue
                     tags = meta.get("tags") or []
                     results.append(
                         {
@@ -352,36 +354,66 @@ def search_board_memories(
 
     # 2. SQLite retrieval fallback (or when query is not semantic)
     try:
-        from .db import get_db_conn as _gdb
-
-        with _gdb(db_path) as conn:
+        rows = []
+        if conn is not None:
             cur = conn.cursor()
             rows = cur.execute(
                 """
                 SELECT id, category, content, tags, author
                 FROM board_memories
-                WHERE board_slug = ?
+                WHERE board_slug = ? AND category != 'rejected_proposal'
                 ORDER BY created_at DESC
                 LIMIT ?
                 """,
                 (board_slug, limit),
             ).fetchall()
-            for r in rows:
-                tag_list = []
-                try:
-                    tag_list = json.loads(r["tags"] or "[]")
-                except Exception:
-                    pass
-                results.append(
-                    {
-                        "id": r["id"],
-                        "category": r["category"] or "general",
-                        "content": r["content"] or "",
-                        "tags": tag_list,
-                        "author": r["author"] or "user",
-                        "score": 1.0,
-                    }
-                )
+        elif db_path:
+            direct_conn = sqlite3.connect(str(db_path), timeout=2.0)
+            direct_conn.row_factory = sqlite3.Row
+            try:
+                rows = direct_conn.execute(
+                    """
+                    SELECT id, category, content, tags, author
+                    FROM board_memories
+                    WHERE board_slug = ? AND category != 'rejected_proposal'
+                    ORDER BY created_at DESC
+                    LIMIT ?
+                    """,
+                    (board_slug, limit),
+                ).fetchall()
+            finally:
+                direct_conn.close()
+        else:
+            from .db import get_db_conn as _gdb
+
+            with _gdb() as fallback_conn:
+                rows = fallback_conn.execute(
+                    """
+                    SELECT id, category, content, tags, author
+                    FROM board_memories
+                    WHERE board_slug = ? AND category != 'rejected_proposal'
+                    ORDER BY created_at DESC
+                    LIMIT ?
+                    """,
+                    (board_slug, limit),
+                ).fetchall()
+
+        for r in rows:
+            tag_list = []
+            try:
+                tag_list = json.loads(r["tags"] or "[]")
+            except Exception:
+                pass
+            results.append(
+                {
+                    "id": r["id"],
+                    "category": r["category"] or "general",
+                    "content": r["content"] or "",
+                    "tags": tag_list,
+                    "author": r["author"] or "user",
+                    "score": 1.0,
+                }
+            )
     except Exception as e:
         _log.debug("SQLite memory fallback failed: %s", e)
 
@@ -652,3 +684,126 @@ def record_rejection_memory(
             "updated_at": now,
         }
     ]
+
+
+def record_rejected_proposal_memory(
+    conn: sqlite3.Connection,
+    board_slug: str,
+    title: str,
+    reason: str = "",
+    summary: str = "",
+    author: str = "user",
+    is_po_proposal: bool = True,
+) -> dict[str, Any] | None:
+    """Unconditionally record a dismissed/deleted proposal into board_memories (skipping Mem0)."""
+    clean_title = " ".join(str(title or "").strip().split())
+    if not board_slug or not clean_title:
+        return None
+
+    clean_reason = " ".join(str(reason or "").strip().split())
+    clean_summary = " ".join(str(summary or "").strip().split())
+    parts = [clean_title[:200]]
+    if clean_reason:
+        parts.append(clean_reason[:220])
+    if clean_summary:
+        parts.append(clean_summary[:140])
+    content = " — ".join(parts)[:500].strip()
+
+    proposal_tag = f"proposal:{normalize_memory_content(clean_title)}"
+    tags = [proposal_tag]
+    if is_po_proposal:
+        tags.append("po_ideation")
+    tags_json = json.dumps(tags)
+    now = int(time.time())
+
+    # Deduplicate by normalized proposal:<title> tag within board_slug
+    existing_rows = conn.execute(
+        "SELECT id, tags, created_at FROM board_memories WHERE board_slug = ? AND category = 'rejected_proposal'",
+        (board_slug,),
+    ).fetchall()
+    for er in existing_rows:
+        try:
+            e_tags = json.loads(er["tags"] or "[]")
+        except Exception:
+            e_tags = []
+        if proposal_tag in e_tags:
+            merged_tags = list(dict.fromkeys([*e_tags, *tags]))
+            conn.execute(
+                "UPDATE board_memories SET content = ?, tags = ?, author = ?, updated_at = ? WHERE id = ?",
+                (content, json.dumps(merged_tags), author or "user", now, er["id"]),
+            )
+            return {
+                "id": er["id"],
+                "board_slug": board_slug,
+                "task_id": None,
+                "category": "rejected_proposal",
+                "content": content,
+                "tags": merged_tags,
+                "author": author or "user",
+                "created_at": er["created_at"],
+                "updated_at": now,
+            }
+
+    mem_id = f"mem-{secrets.token_hex(4)}"
+    insert_board_memory(
+        conn,
+        mem_id,
+        board_slug,
+        None,
+        "rejected_proposal",
+        content,
+        tags_json,
+        author or "user",
+        now,
+    )
+    return {
+        "id": mem_id,
+        "board_slug": board_slug,
+        "task_id": None,
+        "category": "rejected_proposal",
+        "content": content,
+        "tags": tags,
+        "author": author or "user",
+        "created_at": now,
+        "updated_at": now,
+    }
+
+
+def list_rejected_proposals(
+    conn: sqlite3.Connection,
+    board_slug: str,
+    limit: int = 25,
+) -> list[dict[str, Any]]:
+    """List dismissed/deleted proposal history for a board ordered newest-first."""
+    if not board_slug:
+        return []
+    rows = conn.execute(
+        """
+        SELECT id, board_slug, task_id, category, content, tags, author, created_at, updated_at
+        FROM board_memories
+        WHERE board_slug = ? AND category = 'rejected_proposal'
+        ORDER BY created_at DESC, id DESC
+        LIMIT ?
+        """,
+        (board_slug, max(1, int(limit))),
+    ).fetchall()
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        try:
+            tags = json.loads(r["tags"] or "[]")
+        except Exception:
+            tags = []
+        out.append(
+            {
+                "id": r["id"],
+                "board_slug": r["board_slug"],
+                "task_id": r["task_id"],
+                "category": r["category"],
+                "content": r["content"] or "",
+                "tags": tags,
+                "author": r["author"] or "user",
+                "created_at": r["created_at"],
+                "updated_at": r["updated_at"],
+            }
+        )
+    return out

@@ -226,3 +226,142 @@ def test_extract_and_record_memory_passes_infer_false(monkeypatch):
     assert len(recorded) == 1
     assert len(calls) == 1
     assert calls[0][1].get("infer") is False
+
+
+def test_search_board_memories_sqlite_fallback_and_rejected_proposal_exclusion(
+    tmp_path, monkeypatch
+):
+    """search_board_memories works with db_path (no TypeError) and excludes rejected_proposal in SQLite and Mem0."""
+    import dashboard.memory_service as ms
+
+    db_file = tmp_path / "mem_search.db"
+    with sqlite3.connect(str(db_file)) as conn:
+        conn.execute(
+            """
+            CREATE TABLE board_memories (
+                id TEXT PRIMARY KEY,
+                board_slug TEXT,
+                task_id TEXT,
+                category TEXT,
+                content TEXT,
+                tags TEXT,
+                author TEXT,
+                created_at INTEGER,
+                updated_at INTEGER
+            )
+            """
+        )
+        conn.execute(
+            "INSERT INTO board_memories VALUES ('m-ok', 'b1', NULL, 'convention', 'Use stdlib json', '[]', 'user', 100, 100)"
+        )
+        conn.execute(
+            "INSERT INTO board_memories VALUES ('m-rej', 'b1', NULL, 'rejected_proposal', 'Dismissed proposal: Use stdlib json UI', '[\"proposal:use stdlib json ui\"]', 'user', 200, 200)"
+        )
+        conn.commit()
+
+    # 1. SQLite fallback (Mem0 disabled) with explicit db_path
+    monkeypatch.setattr(ms, "get_mem0_client", lambda conn=None: None)
+    results = ms.search_board_memories("b1", "stdlib", db_path=str(db_file))
+    assert len(results) == 1
+    assert results[0]["category"] == "convention"
+    assert "Use stdlib json" in results[0]["content"]
+
+    # 2. Mem0 post-filter excludes rejected_proposal even if vector index had a stale entry
+    class _FakeMem0:
+        def search(self, query, user_id=None, limit=10):
+            return {
+                "results": [
+                    {
+                        "memory": "Use stdlib json",
+                        "metadata": {"category": "convention", "tags": []},
+                    },
+                    {
+                        "memory": "Dismissed proposal: Dark Mode",
+                        "metadata": {"category": "rejected_proposal", "tags": []},
+                    },
+                ]
+            }
+
+    monkeypatch.setattr(ms, "get_mem0_client", lambda conn=None: _FakeMem0())
+    mem0_results = ms.search_board_memories("b1", "stdlib", db_path=str(db_file))
+    assert len(mem0_results) == 1
+    assert all(r["category"] != "rejected_proposal" for r in mem0_results)
+
+
+def test_record_rejected_proposal_memory_unconditional_skips_mem0_and_orders_newest_first(
+    monkeypatch,
+):
+    """record_rejected_proposal_memory writes even when auto_record_memory=0, skips Mem0, deduplicates, and lists newest-first."""
+    import json
+    import dashboard.memory_service as ms
+
+    mem0_calls = []
+
+    class _FakeMem0:
+        def add(self, *args, **kwargs):
+            mem0_calls.append((args, kwargs))
+
+    monkeypatch.setattr(ms, "get_mem0_client", lambda conn=None: _FakeMem0())
+
+    conn = _init_memory_db()
+    conn.execute(
+        "INSERT INTO boards (slug, auto_record_memory) VALUES ('b-disabled', 0)"
+    )
+    conn.commit()
+
+    # Record first dismissed proposal (is_po_proposal=True, long reason -> <= 500 chars)
+    first = ms.record_rejected_proposal_memory(
+        conn,
+        "b-disabled",
+        title="Add Dark Mode Toggle",
+        reason="Not aligned with Q2 roadmap " + ("x" * 600),
+        author="user",
+        is_po_proposal=True,
+    )
+    assert first is not None
+    assert first["category"] == "rejected_proposal"
+    assert first["task_id"] is None
+    assert len(first["content"]) <= 500
+    assert "proposal:add dark mode toggle" in first["tags"]
+    assert "po_ideation" in first["tags"]
+    assert mem0_calls == []
+
+    # Deduplicating on same normalized title returns existing record without inserting duplicate
+    dup = ms.record_rejected_proposal_memory(
+        conn,
+        "b-disabled",
+        title="  `Add Dark Mode Toggle` ",
+        reason="Duplicate dismissal",
+        is_po_proposal=True,
+    )
+    assert dup is not None
+    assert dup["id"] == first["id"]
+
+    # Record second (non-PO manual task dismissal -> no po_ideation tag) with later timestamp
+    conn.execute(
+        "UPDATE board_memories SET created_at = 1000 WHERE id = ?", (first["id"],)
+    )
+    second = ms.record_rejected_proposal_memory(
+        conn,
+        "b-disabled",
+        title="Add GraphQL Endpoint",
+        reason="REST is enough",
+        is_po_proposal=False,
+    )
+    assert second is not None
+    assert "po_ideation" not in second["tags"]
+    assert "proposal:add graphql endpoint" in second["tags"]
+    conn.execute(
+        "UPDATE board_memories SET created_at = 2000 WHERE id = ?", (second["id"],)
+    )
+    conn.commit()
+
+    listed = ms.list_rejected_proposals(conn, "b-disabled", limit=25)
+    assert [m["id"] for m in listed] == [second["id"], first["id"]]
+    # Ensure tags persisted cleanly as JSON array in SQLite
+    raw_tags = json.loads(
+        conn.execute(
+            "SELECT tags FROM board_memories WHERE id = ?", (first["id"],)
+        ).fetchone()["tags"]
+    )
+    assert "proposal:add dark mode toggle" in raw_tags

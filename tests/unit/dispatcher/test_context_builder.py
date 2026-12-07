@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 from dispatcher.context_builder import (
+    build_po_ideation_digest,
     digest_board_architecture_context,
     digest_board_memories_context,
     digest_parent_and_peer_tasks_context,
@@ -297,3 +298,130 @@ def test_digest_parent_and_peer_tasks_context(tmp_path: Path):
     assert "(PR: https://github.com/org/common/pull/1)" in ctx
     assert "Related Peer Tasks in this Feature:" in ctx
     assert "#t-3 [gateway]: Update gateway" in ctx
+
+
+def test_digest_board_memories_excludes_rejected_proposal(tmp_path: Path):
+    """digest_board_memories_context excludes rejected_proposal memories from worker prompts."""
+    db_file = tmp_path / "test_rej.db"
+    with sqlite3.connect(str(db_file)) as conn:
+        conn.execute(
+            """
+            CREATE TABLE board_memories (
+                id TEXT PRIMARY KEY,
+                board_slug TEXT,
+                category TEXT,
+                content TEXT,
+                tags TEXT,
+                author TEXT,
+                created_at INTEGER
+            )
+            """
+        )
+        conn.execute(
+            "INSERT INTO board_memories VALUES ('m1', 'b1', 'gotcha', 'Keep WAL mode on', '[]', 'user', 100)"
+        )
+        conn.execute(
+            "INSERT INTO board_memories VALUES ('m2', 'b1', 'rejected_proposal', 'Dismissed proposal: Dark mode', '[\"proposal:dark mode\"]', 'user', 200)"
+        )
+        conn.commit()
+
+    ctx = digest_board_memories_context("b1", db_path=str(db_file))
+    assert "Keep WAL mode on" in ctx
+    assert "Dismissed proposal: Dark mode" not in ctx
+    assert "rejected_proposal" not in ctx
+
+
+def test_build_po_ideation_digest_bounds_size_and_enforces_symlink_confinement(
+    tmp_path: Path,
+):
+    """build_po_ideation_digest preserves dedup lists first under truncation, reads quickstart.md, and blocks symlink escapes."""
+    db_file = tmp_path / "po_digest.db"
+    repo_root = tmp_path / "repo-a"
+    repo_root.mkdir()
+    (repo_root / "openwiki").mkdir()
+    (repo_root / "openwiki" / "quickstart.md").write_text(
+        "# Quickstart\nCore modules overview.\n", encoding="utf-8"
+    )
+    (repo_root / "openwiki" / ".page-manifest.json").write_text(
+        '{"pages": {"arch": {"title": "Architecture"}, "api": {"title": "API Routes"}}}',
+        encoding="utf-8",
+    )
+
+    # Create a secret file outside repo_root and symlink ROADMAP.md to it
+    outside_secret = tmp_path / "outside_secret.txt"
+    outside_secret.write_text("TOP_SECRET_OUTSIDE_REPO_DATA", encoding="utf-8")
+    (repo_root / "ROADMAP.md").symlink_to(outside_secret)
+
+    # Second repo with huge legitimate docs/ROADMAP.md to test size truncation
+    repo_b = tmp_path / "repo-b"
+    (repo_b / "docs").mkdir(parents=True)
+    (repo_b / "docs" / "ROADMAP.md").write_text(
+        "ROADMAP_CHUNK " * 2000, encoding="utf-8"
+    )
+
+    with sqlite3.connect(str(db_file)) as conn:
+        conn.row_factory = sqlite3.Row
+        conn.execute(
+            "CREATE TABLE boards (slug TEXT PRIMARY KEY, description TEXT, architecture TEXT)"
+        )
+        conn.execute(
+            "CREATE TABLE board_repositories (id INTEGER PRIMARY KEY AUTOINCREMENT, board_slug TEXT, repo_alias TEXT, git_url TEXT, target_branch TEXT, additional_reviewer_usernames TEXT DEFAULT '[]')"
+        )
+        conn.execute(
+            "CREATE TABLE tasks (id TEXT PRIMARY KEY, board_slug TEXT, title TEXT, status TEXT, priority TEXT, updated_at INTEGER, created_at INTEGER)"
+        )
+        conn.execute(
+            "CREATE TABLE board_memories (id TEXT PRIMARY KEY, board_slug TEXT, task_id TEXT, category TEXT, content TEXT, tags TEXT, author TEXT, created_at INTEGER, updated_at INTEGER)"
+        )
+        conn.execute(
+            "INSERT INTO boards VALUES ('b-po', ?, ?)",
+            ("Goal prose " * 400, "Architecture notes " * 300),
+        )
+        conn.execute(
+            "INSERT INTO tasks VALUES ('t-open', 'b-po', 'Active Billing Work', 'todo', 'P1', 500, 500)"
+        )
+        conn.execute(
+            "INSERT INTO tasks VALUES ('t-done', 'b-po', 'Shipped Auth Flow', 'done', 'P2', 400, 400)"
+        )
+        conn.execute(
+            "INSERT INTO board_memories VALUES ('m-rej', 'b-po', NULL, 'rejected_proposal', 'Dismissed proposal: Crypto Payments — Reason: out of scope', '[\"proposal:crypto payments\"]', 'user', 600, 600)"
+        )
+        conn.commit()
+
+        digest = build_po_ideation_digest(
+            conn,
+            "b-po",
+            max_bytes=2048,
+            db_path=str(db_file),
+            linked_repos=[
+                {"repo_alias": "repo-a", "path": str(repo_root)},
+                {"repo_alias": "repo-b", "path": str(repo_b)},
+            ],
+        )
+
+    assert len(digest.encode("utf-8")) <= 2048
+    # Dedup lists are preserved first even under aggressive truncation
+    assert "Dismissed proposal: Crypto Payments" in digest
+    assert "Active Billing Work" in digest
+    assert "Shipped Auth Flow" in digest
+    # Symlink outside repo_root MUST NOT leak
+    assert "TOP_SECRET_OUTSIDE_REPO_DATA" not in digest
+
+    # With standard 32 KB budget, quickstart.md, manifest, and docs/ROADMAP.md are included
+    with sqlite3.connect(str(db_file)) as conn:
+        conn.row_factory = sqlite3.Row
+        full_digest = build_po_ideation_digest(
+            conn,
+            "b-po",
+            max_bytes=32768,
+            db_path=str(db_file),
+            linked_repos=[
+                {"repo_alias": "repo-a", "path": str(repo_root)},
+                {"repo_alias": "repo-b", "path": str(repo_b)},
+            ],
+        )
+    assert len(full_digest.encode("utf-8")) <= 32768
+    assert "Core modules overview." in full_digest
+    assert "Architecture" in full_digest
+    assert "ROADMAP_CHUNK" in full_digest
+    assert "TOP_SECRET_OUTSIDE_REPO_DATA" not in full_digest

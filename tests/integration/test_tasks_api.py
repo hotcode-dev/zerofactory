@@ -702,3 +702,179 @@ def test_auto_egm_triage_spec_timestamp_recover_guard_and_split_strip(
         ch_meta = ch_detail["metadata"]
         for stripped in ("egm", "auto_egm", "triage_phase", "goldfish_audit"):
             assert stripped not in ch_meta
+
+
+def test_po_ideation_create_cap_dedup_dismiss_and_delete_semantics(
+    api_client: TestClient, default_board: str, tmp_path, monkeypatch
+):
+    """PO ideation creation clamps P3/triage/human, caps at 1 pending (409), deduplicates dismissed titles (409), and dismiss/delete handle rejected_proposal correctly."""
+    # 1. PO proposal clamps creation-time priority to P3, status=triage, assignee=human (reprioritizable later)
+    r1 = api_client.post(
+        "/api/plugins/zerofactory/tasks",
+        json={
+            "title": "Add Bulk CSV Export",
+            "description": "Export filtered board items as CSV.",
+            "board_slug": default_board,
+            "priority": "P0",
+            "status": "todo",
+            "assignee": "zf-builder",
+            "metadata": {"source": "po_ideation"},
+        },
+    )
+    assert r1.status_code == 200
+    po1_id = r1.json()["id"]
+    po1 = api_client.get(f"/api/plugins/zerofactory/tasks/{po1_id}").json()["task"]
+    assert po1["priority"] == "P3"
+    assert po1["status"] == "triage"
+    assert po1["assignee"] == "human"
+    assert po1["metadata"]["source"] == "po_ideation"
+
+    # Human can reprioritize PO proposal later
+    reprio = api_client.patch(
+        f"/api/plugins/zerofactory/tasks/{po1_id}", json={"priority": "P1"}
+    )
+    assert reprio.status_code == 200
+    assert (
+        api_client.get(f"/api/plugins/zerofactory/tasks/{po1_id}").json()["task"][
+            "priority"
+        ]
+        == "P1"
+    )
+
+    # 2. Second unapproved PO proposal on same board returns 409 Conflict
+    r_cap = api_client.post(
+        "/api/plugins/zerofactory/tasks",
+        json={
+            "title": "Second PO Idea While Pending",
+            "board_slug": default_board,
+            "metadata": {"source": "po_ideation"},
+        },
+    )
+    assert r_cap.status_code == 409
+
+    # 3. Dismissing PO proposal records rejected_proposal memory and deletes task
+    d_res = api_client.post(
+        f"/api/plugins/zerofactory/tasks/{po1_id}/dismiss",
+        json={"reason": "Not needed this quarter", "actor": "user"},
+    )
+    assert d_res.status_code == 200
+    d_body = d_res.json()
+    assert d_body["ok"] is True
+    assert d_body["dismissed"] == po1_id
+    assert d_body["memory_id"]
+    assert api_client.get(f"/api/plugins/zerofactory/tasks/{po1_id}").status_code == 404
+
+    mems = api_client.get(
+        f"/api/plugins/zerofactory/boards/{default_board}/memories?category=rejected_proposal"
+    ).json()["memories"]
+    assert any(m["id"] == d_body["memory_id"] for m in mems)
+
+    # 4. Re-proposing same normalized title returns 409 Conflict
+    r_dup = api_client.post(
+        "/api/plugins/zerofactory/tasks",
+        json={
+            "title": "  add bulk csv export  ",
+            "board_slug": default_board,
+            "metadata": {"source": "po_ideation"},
+        },
+    )
+    assert r_dup.status_code == 409
+
+    # 5. DELETE on an unapproved PO proposal records rejected_proposal with deleted_by_user
+    r2 = api_client.post(
+        "/api/plugins/zerofactory/tasks",
+        json={
+            "title": "Add Webhook Retries",
+            "board_slug": default_board,
+            "metadata": {"source": "po_ideation"},
+        },
+    )
+    assert r2.status_code == 200
+    po2_id = r2.json()["id"]
+    del_po = api_client.delete(f"/api/plugins/zerofactory/tasks/{po2_id}")
+    assert del_po.status_code == 200
+    mems2 = api_client.get(
+        f"/api/plugins/zerofactory/boards/{default_board}/memories?category=rejected_proposal"
+    ).json()["memories"]
+    assert any(
+        "proposal:add webhook retries" in (m.get("tags") or [])
+        and "deleted_by_user" in m.get("content", "")
+        for m in mems2
+    )
+
+    # 6. Post-approval PO task: dismiss returns 400, and DELETE does NOT record rejected_proposal
+    r3 = api_client.post(
+        "/api/plugins/zerofactory/tasks",
+        json={
+            "title": "Approved Feature Proposal",
+            "board_slug": default_board,
+            "metadata": {"source": "po_ideation"},
+        },
+    )
+    assert r3.status_code == 200
+    po3_id = r3.json()["id"]
+    # Save spec & approve -> promotes to todo with approved_at
+    assert (
+        api_client.patch(
+            f"/api/plugins/zerofactory/tasks/{po3_id}",
+            json={"specification": "## Plan\nShip it."},
+        ).status_code
+        == 200
+    )
+    assert (
+        api_client.post(
+            f"/api/plugins/zerofactory/tasks/{po3_id}/approve",
+            json={"actor": "user"},
+        ).status_code
+        == 200
+    )
+
+    # Dismissing post-approval task fails with 400
+    bad_dismiss = api_client.post(
+        f"/api/plugins/zerofactory/tasks/{po3_id}/dismiss",
+        json={"reason": "Too late"},
+    )
+    assert bad_dismiss.status_code == 400
+
+    # Deleting post-approval task succeeds without creating a rejected_proposal memory
+    assert (
+        api_client.delete(f"/api/plugins/zerofactory/tasks/{po3_id}").status_code == 200
+    )
+    mems3 = api_client.get(
+        f"/api/plugins/zerofactory/boards/{default_board}/memories?category=rejected_proposal"
+    ).json()["memories"]
+    assert not any(
+        "proposal:approved feature proposal" in (m.get("tags") or []) for m in mems3
+    )
+
+    # 7. Dismiss cleans up existing worktree when ZEROFACTORY_SKIP_GIT is unset
+    from unittest.mock import MagicMock
+    import dispatcher
+
+    ws_dir = tmp_path / "wt-clean"
+    ws_dir.mkdir()
+    r4 = api_client.post(
+        "/api/plugins/zerofactory/tasks",
+        json={
+            "title": "Cleanup Worktree Proposal",
+            "board_slug": default_board,
+            "status": "triage",
+            "assignee": "human",
+            "workspace_path": str(ws_dir),
+            "branch_name": "task/zf-cleanup",
+        },
+    )
+    assert r4.status_code == 200
+    t4_id = r4.json()["id"]
+    rm_wt = MagicMock()
+    monkeypatch.delenv("ZEROFACTORY_SKIP_GIT", raising=False)
+    monkeypatch.setattr(dispatcher, "resolve_task_repo_path", lambda *a, **kw: tmp_path)
+    monkeypatch.setattr(dispatcher, "_remove_worktree", rm_wt)
+    monkeypatch.setattr(
+        "subprocess.run", lambda *a, **kw: MagicMock(returncode=0, stdout="", stderr="")
+    )
+    d4 = api_client.post(
+        f"/api/plugins/zerofactory/tasks/{t4_id}/dismiss", json={"reason": ""}
+    )
+    assert d4.status_code == 200
+    rm_wt.assert_called_once()

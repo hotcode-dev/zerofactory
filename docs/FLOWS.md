@@ -196,7 +196,7 @@ flowchart TD
     ST -->|review feedback| REVIEW["review routing:<br/>reroute to builder or escalate"] --> S4
     ST -->|approved| HUMAN["blocked + human<br/>awaiting merge"] --> S4
     ST -->|open / no PR| PACK["packaging fallback:<br/>precommit -> commit -> merge -><br/>push -> gh pr create -> todo + zf-reviewer<br/>post_issue_pr_comment"] --> S4
-    S4["Step 4 — idle improvement scanner gate<br/>capacity + cooldown + wake-gate"] --> R["return counters<br/>unblocked/promoted/dispatched/prs_opened/..."]
+    S4["Step 4 — background orchestrator gates<br/>improvement scanner + opt-in PO ideation"] --> R["return counters<br/>unblocked/promoted/dispatched/prs_opened/po_ideations_triggered/..."]
 ```
 
 ### Step 1 — Dependency unblock
@@ -208,8 +208,8 @@ flowchart TD
   `status = 'todo' OR (status='triage' AND assignee='zf-orchestrator')`,
   ordered by priority (`P0`→`P3`) then age.
 - **Capacity guards** (all must pass): global `max_active_tasks`, global
-  `max_concurrent_llm_workers` (counts running tasks + active scanners + in-flight LLM cron jobs),
-  per-board `max_concurrent_running` (default 1).
+  `max_concurrent_llm_workers` (counts running tasks + active scanners + active PO ideation workers + in-flight LLM cron jobs),
+  per-board `max_concurrent_running` (default 1). Global triage concurrency counts running `zf-orchestrator`/`zf-goldfish` task workers plus active PO ideation workers.
 - **Pre-flight (git boards)**: `check_unresolved_conflicts_safe` + `pull_and_merge_main` —
   conflicts route the task to the conflict handler **before** any worker burns tokens
   (fail-closed: unverifiable state → skip claim).
@@ -241,10 +241,10 @@ Polls tasks matching: `pr_url` set and not `done`, OR `blocked` with a builder a
    `todo` + `assignee=zf-reviewer` + `metadata.packaged_by` → worktree removed →
    **issue reply** (§10). No diff vs base ("No commits between") → `done` directly.
 
-### Step 4 — Idle improvement scanner gate
-Spawns the per-board improvement scanner only when the board has spare capacity
-(`running < max`, `todo < idle_scan_max_todo`), past a 15-minute cooldown, and LLM capacity
-remains. Otherwise the cron wake-gate suppresses it at 0 token cost (§11).
+### Step 4 — Idle improvement scanner & Scheduled PO Ideation gates
+Gated by global `enable_cron_scheduler` and per-board mutual exclusion (a board never runs an improvement scanner and PO ideation simultaneously):
+- **Idle Improvement Scanner**: Spawns when the board has spare capacity (`running < max`, `todo < idle_scan_max_todo`), past cooldown, and global LLM capacity remains.
+- **Scheduled PO Ideation (opt-in)**: Evaluates `evaluate_po_wake_gate()` (6 zero-token gates: enabled, no active PO/scanner worker on board & `< 1` global PO worker, no unapproved PO proposal pending, cadence `6–168h` elapsed, no queued `P0–P2` non-human triage/recovery tasks, global LLM capacity). When awake, synchronously builds a `<= 32 KB` multi-repo pre-digest (`build_po_ideation_digest()`) and spawns `zf-orchestrator` (`ZEROFACTORY_PO_IDEATION=1`, max 25 turns, 600s timeout) to file at most 1 `P3` proposal into `Human: triage` (incrementing `po_ideations_triggered`). Reaped exits record `filed | no_proposal | failed | timed_out` in `settings` KV. Otherwise suppressed at 0 token cost (§11).
 
 ---
 
@@ -480,16 +480,18 @@ When packaging successfully opens a PR for a task with `metadata.external_issue`
 
 ```mermaid
 flowchart TD
-    subgraph ZERO["0-token gate scripts (pure Python)"]
-        W1["zf_queue_watchdog.py"] 
-        W2["zf_scanner_gate.py"]
+    subgraph ZERO["0-token deterministic gates (pure Python)"]
+        W1["zf_queue_watchdog.py"]
+        W2["dispatcher Step 4<br/>scanner + PO wake-gate"]
         W3["zf_openwiki_gate.py"]
     end
     W1 -->|"healthy"| SUP1["emit {'wakeAgent': false} — silent exit"]
     W1 -->|"stuck/bottleneck"| AL1["markdown alert to operator<br/>+ reaps + run_dispatch_cycle"]
-    W2 -->|"no git changes since last scan<br/>or capacity/cooldown guard"| SUP2["{'wakeAgent': false}"]
-    W2 -->|"new commits + spare capacity"| WAKE2["wakeAgent + pre-digested context"]
-    WAKE2 --> ORCH["zf-orchestrator session<br/>files at most 1 Todo task"]
+    W2 -->|"busy / cooldown / pending PO /<br/>cadence not elapsed"| SUP2["suppressed (0 tokens)"]
+    W2 -->|"scanner idle + capacity"| WAKE2["spawn_board_scanner<br/>zf-orchestrator (≤15 turns)"]
+    WAKE2 --> ORCH1["files ≤1 Todo task for zf-builder"]
+    W2 -->|"PO opt-in + 6 gates pass"| WAKEPO["build_po_ideation_digest (≤32 KB)<br/>spawn_board_po_ideation (≤25 turns, 600s)"]
+    WAKEPO --> ORCH2["files ≤1 P3 proposal in Human: triage<br/>(or Auto EGM if board opted in)"]
     W3 -->|"no doc-relevant changes / task queued"| SUP3["{'wakeAgent': false}"]
     W3 -->|"stale docs"| WAKE3["creates 1 OpenWiki update task"]
 ```
@@ -497,11 +499,11 @@ flowchart TD
 | Job | Cadence | Mode | Suppression conditions | Action when awake |
 |---|---|---|---|---|
 | `zero-factory-task-queue-check` | 120m | **no-agent** (0 tokens) | healthy queue → `wakeAgent: false` | auto-sync GitHub issues, reap stuck workers, run dispatch cycle, emit stats/alert |
-| `zero-factory-improvement-scanner-{slug}` | on-idle / 60m | agent (`zf-orchestrator`, `continuity: false`) | all board repositories unchanged, `running >= 2`, `todo >= 2`, 15m cooldown | exactly **1 job per board** evaluates all peer repositories in `board_repositories`, selects most recently updated (or round-robin on idle), files **≤ 1** `Todo` task with `--board <slug> --repo <alias>` |
+| `zero-factory-improvement-scanner-{slug}` | on-idle / 60m | agent (`zf-orchestrator`, `dispatcher/scanner.py`) | `enable_cron_scheduler=false`, `running >= 2`, `todo >= 2`, 15m cooldown, active PO ideation on board, global LLM cap | evaluates board repos and files **≤ 1** `Todo` task with `--board <slug> --repo <alias>` |
+| `zero-factory-po-ideation-{slug}` | 24h (opt-in, `6–168h`) | agent (`zf-orchestrator`, `dispatcher/scanner.py`, `ZEROFACTORY_PO_IDEATION=1`) | disabled (default), `enable_cron_scheduler=false`, active PO/scanner on board or another global PO run, unapproved PO proposal exists, cadence not elapsed, queued `P0–P2` triage/recovery work, global LLM cap | builds synchronous `<= 32 KB` multi-repo pre-digest (goals, architecture, `ROADMAP.md`, `openwiki/quickstart.md`, recent titles, `rejected_proposal` memories) and files **≤ 1** `P3` proposal in `Human: triage` (deduped under `BEGIN IMMEDIATE`) |
 | `zero-factory-openwiki-update-{slug}` | daily | **no-agent** (0 tokens) | docs fresh across all repos / task already queued | exactly **1 job per board** synchronizes OpenWiki workspace (`~/.openwiki/wiki-workspaces.json`), evaluates all repositories on board, files targeted OpenWiki refresh task |
 
-Global LLM capacity (`max_concurrent_llm_workers`) counts scanners and cron LLM jobs together
-with running tasks — busy boards suppress scans automatically. Sibling repositories on a multi-repo board are registered as members of an OpenWiki workspace (`id={board_slug}`), enabling cross-service contract querying via `openwiki_search`.
+Global LLM capacity (`max_concurrent_llm_workers`) counts running tasks, active scanners, active PO ideation workers (capped at 1 globally), and cron LLM jobs together — busy boards suppress background runs automatically. Sibling repositories on a multi-repo board are registered as members of an OpenWiki workspace (`id={board_slug}`), enabling cross-service contract querying via `openwiki_search`.
 
 ---
 
@@ -517,11 +519,12 @@ flowchart LR
     PROMPT --> SRC
 ```
 
-- Categories: `convention`, `gotcha`, `decision`, `rejected_path`, `general`.
+- Categories: `convention`, `gotcha`, `decision`, `rejected_path`, `rejected_proposal`, `general`.
+- `rejected_proposal` isolation: written unconditionally to SQLite `board_memories` (never Mem0) by `POST /tasks/{id}/dismiss`, `hermes zerofactory dismiss <task_id> [--reason "..."]`, or deleting an unapproved PO proposal (`DELETE /tasks/{id}`). Excluded from `search_board_memories()` and `digest_board_memories_context()` so dismissed ideas are injected strictly into `build_po_ideation_digest()` for deduplication and never into builder/reviewer/triage prompts.
 - Noise protection: only prefixed lines are extracted; routine approvals are ignored.
 - Controls: global setting + per-board `auto_record_memory` toggle (Settings modal / board edit /
   ⚡ button in Agents → Repository Memory).
-- CLI: `hermes zerofactory memory list|add|delete`.
+- CLI: `hermes zerofactory memory list|add|delete` and `hermes zerofactory dismiss <task_id> [--reason "..."]`.
 
 ---
 
@@ -545,7 +548,7 @@ the pinned test stack — the dispatcher's bare `python3` may lack project depen
 
 | Profile | Does | Never does | Config highlights (`default` / `thorough`) |
 |---|---|---|---|
-| `zf-orchestrator` | triage, decomposition, grill-with-docs interviews, improvement scans | write/review code, mark tasks done | 120 / 150 turns, root-synced LLM config |
+| `zf-orchestrator` | triage, decomposition, grill-with-docs interviews, Auto EGM drafting, improvement scans, opt-in PO ideation | write/review code, mark tasks done | 120 / 150 turns, root-synced LLM config |
 | `zf-builder` | implementation, tests, conflict resolution, precommit fixes | git push/PR, review | 90 / 120 turns, OpenWiki MCP |
 | `zf-reviewer` | themed PR review (2 rounds `default` / 3 rounds `thorough`), Ponytail gatekeeping, memory tips | merge, `--approve`, open PRs | 60 / 80 turns |
 | `zf-goldfish` | EGM spec audit before implementation | write code, terminal/web tools | 30 / 45 turns, read-only `file` toolset |
@@ -561,7 +564,10 @@ On `thorough` boards, workers also receive `--reasoning high` as a floor (omitte
 | `ZEROFACTORY_DB` | `~/.hermes/zerofactory.db` | kanban SQLite path |
 | `ZEROFACTORY_LOCK_PATH` | under state dir | cross-process dispatch lock |
 | `ZEROFACTORY_SKIP_GIT` | unset | disables all git/PR handling (tests) |
-| `ZEROFACTORY_SKIP_WORKER_SPAWN` | unset | claim tasks but don't spawn LLM workers |
+| `ZEROFACTORY_SKIP_WORKER_SPAWN` | unset | claim tasks but don't spawn LLM workers (also skips scanner & PO ideation spawns) |
+| `ZEROFACTORY_SKIP_PO_IDEATION` | unset | skip spawning Scheduled PO Ideation background workers (tests/maintenance) |
+| `ZEROFACTORY_PO_IDEATION` | unset | set to `1` in PO Ideation child env; restricts CLI to read commands + `create` and clamps created tasks to `P3` `triage` `human` with `source="po_ideation"` |
+| `ZEROFACTORY_WORKFLOW_KIND` | unset | set to `auto_egm` in Auto EGM child env; blocks `approve`, `split`, `move`, `memory add`, and status updates |
 | `ZEROFACTORY_SKIP_DISPATCHER` / `ZEROFACTORY_DISABLE_DISPATCHER` | unset | don't auto-start/trigger dispatch |
 | `ZEROFACTORY_SKIP_PRECOMMIT` | unset | gate returns pass without running |
 | `ZEROFACTORY_PRECOMMIT_TIMEOUT_SECONDS` | `300` | gate hard timeout |
@@ -575,7 +581,7 @@ On `thorough` boards, workers also receive `--reasoning high` as a floor (omitte
 | `ZEROFACTORY_SKIP_PRECOMMIT_SETUP` | unset | skip auto precommit-setup task on board create |
 | `ZEROFACTORY_SKIP_GH_API` | unset | skip GitHub API calls |
 
-- **Storage & Migrations**: Backed by embedded SQLite (`kanban.db` / `zerofactory.db`) in WAL mode. Schema is initialized via single consolidated migration `migrations/0001_initial_schema.sql`.
-- **Board Settings (`boards`)**: `slug`, `description`, `architecture`, `max_concurrent_running`, `auto_record_memory`, `jira_url`.
+- **Storage & Migrations**: Backed by embedded SQLite (`kanban.db` / `zerofactory.db`) in WAL mode. Schema is managed via ordered migrations (`migrations/0001_initial_schema.sql` through `migrations/0003_po_ideation_and_auto_egm.sql`).
+- **Board Settings (`boards`)**: `slug`, `description` (product goals for PO Ideation), `architecture`, `max_concurrent_running`, `auto_record_memory`, `automerge`, `quality_mode`, `auto_egm_enabled`, `jira_url`.
 - **Repository Settings (`board_repositories`)**: `repo_alias`, `git_url`, `target_branch`, `additional_reviewer_usernames`.
 - **Global Settings (dashboard)**: `max_active_tasks`, `max_concurrent_llm_workers`, Langfuse tracing, auto-record toggle.

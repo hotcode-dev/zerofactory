@@ -127,6 +127,7 @@ try:
         SettingsUpdate,
         TaskApproveRequest,
         TaskCreate,
+        TaskDismissRequest,
         TaskMove,
         TaskRecoverRequest,
         TaskRejectRequest,
@@ -153,6 +154,7 @@ except (ImportError, ValueError):
         SettingsUpdate,
         TaskApproveRequest,
         TaskCreate,
+        TaskDismissRequest,
         TaskMove,
         TaskRecoverRequest,
         TaskRejectRequest,
@@ -168,8 +170,10 @@ try:
         AUTO_MEMORY_PREFIX_REGEX,
         compute_dedup_key,
         extract_and_record_memory,
+        list_rejected_proposals,
         normalize_file_path,
         normalize_memory_content,
+        record_rejected_proposal_memory,
         record_rejection_memory,
     )
 except (ImportError, ValueError):
@@ -177,8 +181,10 @@ except (ImportError, ValueError):
         AUTO_MEMORY_PREFIX_REGEX,
         compute_dedup_key,
         extract_and_record_memory,
+        list_rejected_proposals,
         normalize_file_path,
         normalize_memory_content,
+        record_rejected_proposal_memory,
         record_rejection_memory,
     )
 
@@ -332,6 +338,7 @@ try:
         approve_task,
         create_task,
         delete_task,
+        dismiss_task,
         get_comments,
         get_task,
         get_task_session,
@@ -412,6 +419,7 @@ except (ImportError, ValueError):
         approve_task,
         create_task,
         delete_task,
+        dismiss_task,
         get_comments,
         get_task,
         get_task_session,

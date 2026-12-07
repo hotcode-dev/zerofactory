@@ -394,6 +394,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
           responsibilities: [
             "Drafts end-to-end technical specifications, system contracts, and acceptance criteria in Triage",
             "Autonomously scans projects via Codebase Improvement Scanner using the Ponytail ladder of laziness to file evidence-backed Todo tasks for zf-builder",
+            "Optionally runs Scheduled PO Ideation (off by default) to propose at most 1 grounded P3 feature card in Human: triage using a <= 32 KB multi-repo pre-digest",
             "Audits repository for dead code (Rung 1), stdlib reuse (Rungs 2-3), and anti-overengineering (Rung 6)",
             "Decomposes high-level goals into structured sub-tasks using kanban_decomposer",
             "Diagnoses failure logs and executes autonomous self-recovery for stuck tasks (strictly capped at 1 attempt)",
@@ -962,12 +963,13 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
           ),
           React.createElement(
             "div",
-            { className: "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 text-xs" },
+            { className: "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs" },
             [
               { cat: "convention", color: "text-indigo-300 bg-indigo-950/80 border-indigo-800/60", desc: "Coding styles, project layouts, test frameworks" },
               { cat: "gotcha", color: "text-rose-300 bg-rose-950/80 border-rose-800/60", desc: "Concurrency race conditions, fragile mocks, edge cases" },
               { cat: "decision", color: "text-emerald-300 bg-emerald-950/80 border-emerald-800/60", desc: "Key design choices that govern future implementations" },
               { cat: "rejected_path", color: "text-amber-300 bg-amber-950/80 border-amber-800/60", desc: "Discarded attempts to prevent repeating failed paths" },
+              { cat: "rejected_proposal", color: "text-fuchsia-300 bg-fuchsia-950/80 border-fuchsia-800/60", desc: "Dismissed PO proposals (SQLite-only, isolated from Mem0 & builder/reviewer prompts)" },
               { cat: "general", color: "text-slate-300 bg-slate-950/80 border-slate-700/80", desc: "Broad repository context and dependency nuances" }
             ].map((t, idx) =>
               React.createElement(
@@ -1063,6 +1065,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
             { cmd: "hermes zerofactory triage <task_id> --mode grill|egm|auto-egm", desc: "Dispatch a triage task to Grill-with-Docs, Sequential EGM, or Standalone Auto EGM (non-interactive draft + audit -> human approval)" },
             { cmd: "hermes zerofactory approve <task_id> [--split]", desc: "Approve triage specification and promote/split to Todo" },
             { cmd: "hermes zerofactory reject <task_id> --feedback \"...\"", desc: "Request spec revision back to zf-orchestrator" },
+            { cmd: "hermes zerofactory dismiss <task_id> [--reason \"...\"]", desc: "Dismiss a pre-approval task or PO proposal, delete it, and record a SQLite-only rejected_proposal memory" },
             { cmd: "hermes zerofactory split <task_id> [--repos api,web]", desc: "Decompose multi-repo triage into sibling Todo tasks" },
             { cmd: "hermes zerofactory move <task_id> running", desc: "Transition ticket status" },
             { cmd: "hermes zerofactory recover <task_id> [--guidance \"...\"]", desc: "Recover stuck task to Todo with builder advice" },
@@ -1091,7 +1094,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
         {
           group: "Memory & Repository Knowledge",
           cmds: [
-            { cmd: "hermes zerofactory memory list --board <slug>", desc: "List persistent repository memories and conventions" },
+            { cmd: "hermes zerofactory memory list --board <slug> [--category rejected_proposal]", desc: "List persistent repository memories, conventions, or dismissed proposal history" },
             { cmd: "hermes zerofactory memory add --board <slug> \"<content>\" --category convention", desc: "Record a new repository memory or gotcha" },
             { cmd: "hermes zerofactory memory delete <memory_id>", desc: "Delete a repository memory by ID" }
           ]
@@ -1144,11 +1147,19 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
         },
         {
           id: "zero-factory-improvement-scanner-{slug}",
-          title: "Codebase Improvement Scanner (zf-orchestrator)",
+          title: "Improvement Scanner (Tech Debt -> Todo)",
           interval: "On Idle (Active < 2)",
           tokens: "0 Tokens when Busy / Cooldown",
-          desc: "Executed autonomously by zf-orchestrator inside the codebase workdir with wake-gate change detection (scripts/zf_scanner_gate.py) and independent sessions (continuity: false). When the pipeline is busy (running >= 2 or todo >= 2) or during the 15-minute cooldown, it emits {'wakeAgent': false} (0 tokens). When the board is idle, it wakes zf-orchestrator to audit the codebase for tech debt, refactoring, or missing tests, creating at most 1 actionable TODO task on the board assigned to zf-builder.",
+          desc: "Evaluated deterministically in dispatcher Step 4 (dispatcher/scanner.py) with 0 LLM tokens when the board is busy, during cooldown, or when todo backlog meets max_todo. When idle, launches zf-orchestrator (up to 15 turns) to audit tech debt, refactoring, or missing tests and file at most 1 actionable Todo task for zf-builder.",
           badge: "Wake-Gate • zf-orchestrator"
+        },
+        {
+          id: "zero-factory-po-ideation-{slug}",
+          title: "PO Ideation (Product Proposals -> Human: triage)",
+          interval: "Every 24h (Opt-In, 6–168h)",
+          tokens: "0 Tokens when Suppressed",
+          desc: "Off by default; opt in per board in Cron Automation. Evaluates a 6-gate zero-token wake-gate (enabled, no active PO/scanner worker, no unapproved PO proposal pending, cadence elapsed, no queued P0–P2 triage/recovery work, global LLM capacity). Builds a synchronous <= 32 KB pre-digest (board description, ROADMAP.md, openwiki/quickstart.md, recent tasks, and rejected_proposal memories) and wakes zf-orchestrator (max 25 turns, 600s timeout) to file at most 1 P3 proposal in Human: triage (or route into Auto EGM if enabled). Dismissing a proposal records a SQLite-only rejected_proposal memory to prevent repeat ideas.",
+          badge: "Opt-In • zf-orchestrator"
         },
         {
           id: "zero-factory-openwiki-update-{slug}",

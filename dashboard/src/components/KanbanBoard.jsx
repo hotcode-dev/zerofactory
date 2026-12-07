@@ -236,6 +236,20 @@ export function KanbanBoard(props) {
                                         "⏳ " + t.blocking_parent_count + " blocker"
                                       ),
                                       (() => {
+                                        const meta = typeof t.metadata === "string" ? (() => { try { return JSON.parse(t.metadata); } catch(e) { return {}; } })() : (t.metadata || {});
+                                        if (meta && meta.source === "po_ideation") {
+                                          return React.createElement(
+                                            "span",
+                                            {
+                                              className: "inline-flex items-center gap-1 text-fuchsia-300 font-mono text-[0.625rem] bg-fuchsia-950/60 border border-fuchsia-800/60 px-1.5 py-0.5 rounded truncate max-w-[130px] shadow-xs",
+                                              title: "Scheduled PO Ideation Proposal"
+                                            },
+                                            "💡 PO Proposal"
+                                          );
+                                        }
+                                        return null;
+                                      })(),
+                                      (() => {
                                         const tags = Array.isArray(t.tags) ? t.tags : (typeof t.tags === "string" ? t.tags.split(",") : []);
                                         const cleanTags = tags.map(x => String(x).trim().toLowerCase());
                                         if (cleanTags.some(x => x === "hitl" || x === "manual-review" || x === "tag:hitl" || x === "tag:manual-review")) return null;

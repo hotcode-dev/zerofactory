@@ -45,7 +45,7 @@ Zero Factory provisions four isolated Hermes profiles in `~/.hermes/profiles/` s
 
 | Profile | Role | Responsibility |
 |---|---|---|
-| **`zf-orchestrator`** | Planner & Recovery | Drafts technical specs, runs idle improvement scans, and diagnoses 3× failed tasks (capped at 1 autonomous recovery attempt). |
+| **`zf-orchestrator`** | Planner & Recovery | Drafts technical specs (interactive EGM or standalone Auto EGM), runs idle improvement scans and opt-in Scheduled PO Ideation, and diagnoses 3× failed tasks (capped at 1 autonomous recovery attempt). |
 | **`zf-goldfish`** | Spec Auditor | Runs zero-context adversarial reviews on drafted specs to cut bloat before human sign-off. |
 | **`zf-builder`** | Software Engineer | Implements minimal diffs and tests inside isolated Git worktrees (`~/.zerofactory/workspaces/<board>/worktrees/<task_id>`). |
 | **`zf-reviewer`** | PR Gatekeeper | Reviews opened GitHub PRs in up to 2 thematic rounds (Correctness & Tests ➔ Verification & Polish) before human merge. |
@@ -125,8 +125,13 @@ hermes zerofactory triage <task_id> --mode grill|egm|auto-egm
 hermes zerofactory import-gh-issue <number> [--board <slug>]
 hermes zerofactory approve <task_id> [--split]
 hermes zerofactory reject <task_id> --feedback "..."
+hermes zerofactory dismiss <task_id> [--reason "..."]  # Dismiss pre-approval task/proposal & record rejected_proposal memory
 hermes zerofactory recover <task_id> [--guidance "..."]
 hermes zerofactory block <task_id> --reason "..."
+
+# Scheduled Automation (opt-in PO Ideation via Cron Automation UI or CLI)
+hermes zerofactory cron list
+hermes zerofactory cron run zero-factory-po-ideation-<board_slug>
 ```
 
 ---

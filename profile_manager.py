@@ -982,6 +982,34 @@ def _load_zerofactory_settings() -> dict[str, Any]:
     }
 
 
+def _find_enabled_po_ideation_boards() -> list[str]:
+    """Return board slugs with cron_enabled_zero-factory-po-ideation-{slug} enabled."""
+    try:
+        import sqlite3
+
+        try:
+            from .dashboard.db import get_db_path
+        except (ImportError, ValueError):
+            from dashboard.db import get_db_path  # type: ignore
+
+        db_path = get_db_path()
+        if not db_path.exists():
+            return []
+        prefix = "cron_enabled_zero-factory-po-ideation-"
+        with sqlite3.connect(str(db_path), timeout=2.0) as conn:
+            rows = conn.execute(
+                "SELECT key, value FROM settings WHERE key LIKE ?",
+                (f"{prefix}%",),
+            ).fetchall()
+            return sorted(
+                str(r[0])[len(prefix) :]
+                for r in rows
+                if str(r[1] or "").strip().lower() in ("1", "true", "yes", "on")
+            )
+    except Exception:
+        return []
+
+
 def _check_profile_llm_config_drift(hermes_home: Path) -> tuple[bool, str]:
     """Compare existing ``zf-*/config.yaml`` files against root LLM config keys.
 
@@ -1202,6 +1230,23 @@ def run_doctor(*, use_cache: bool = False) -> dict[str, Any]:
             "hint": "",
         }
     )
+
+    # 7b. PO Ideation vs global cron scheduler
+    if not bool(zf_settings.get("enable_cron_scheduler", True)):
+        po_boards = _find_enabled_po_ideation_boards()
+        if po_boards:
+            checks.append(
+                {
+                    "id": "po_ideation_scheduler",
+                    "label": "PO Ideation cron scheduler",
+                    "status": "warn",
+                    "detail": (
+                        f"PO Ideation enabled on {', '.join(po_boards)} "
+                        "but enable_cron_scheduler is false"
+                    ),
+                    "hint": "Enable 'enable_cron_scheduler' in Dashboard Settings or pause PO Ideation in Cron Jobs.",
+                }
+            )
 
     # 8. Optional npx (OpenWiki MCP)
     npx_path = shutil.which("npx")

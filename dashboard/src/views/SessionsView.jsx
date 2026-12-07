@@ -116,6 +116,7 @@ export function SessionsView(props) {
         { id: "gotcha", label: "Gotcha", icon: "⚠️", count: boardMemories.filter(m => m.category === "gotcha").length },
         { id: "decision", label: "Decision", icon: "💡", count: boardMemories.filter(m => m.category === "decision").length },
         { id: "rejected_path", label: "Rejected Path", icon: "🚫", count: boardMemories.filter(m => m.category === "rejected_path").length },
+        { id: "rejected_proposal", label: "Rejected Proposal", icon: "🙅", count: boardMemories.filter(m => m.category === "rejected_proposal").length },
         { id: "general", label: "General", icon: "📝", count: boardMemories.filter(m => m.category === "general").length },
       ];
 
@@ -814,6 +815,7 @@ export function SessionsView(props) {
                     gotcha: { icon: "⚠️", label: "Gotcha", bg: "bg-amber-500/10 text-amber-300 border-amber-500/30" },
                     convention: { icon: "📐", label: "Convention", bg: "bg-sky-500/10 text-sky-300 border-sky-500/30" },
                     rejected_path: { icon: "🚫", label: "Rejected Path", bg: "bg-purple-500/10 text-purple-300 border-purple-500/30" },
+                    rejected_proposal: { icon: "🙅", label: "Rejected Proposal", bg: "bg-rose-500/10 text-rose-300 border-rose-500/30" },
                     general: { icon: "📝", label: "General", bg: "bg-slate-700/40 text-slate-300 border-slate-600/50" }
                   };
                   const badge = catBadges[m.category] || catBadges.general;

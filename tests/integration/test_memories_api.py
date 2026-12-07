@@ -56,3 +56,55 @@ def test_memories_lifecycle(api_client: TestClient, default_board: str):
         f"/api/plugins/zerofactory/boards/{default_board}/memories"
     ).json()["memories"]
     assert not any(m["id"] == mem_id for m in list_after)
+
+
+def test_memories_rejected_proposal_skips_and_deletes_mem0_vectors(
+    api_client: TestClient, default_board: str, monkeypatch
+):
+    """POST with category=rejected_proposal skips Mem0 add; PUT recategorizing to rejected_proposal deletes Mem0 vector."""
+    import dashboard.memory_service as ms
+
+    added = []
+    deleted = []
+
+    class _FakeMem0:
+        def add(self, content, **kwargs):
+            added.append((content, kwargs))
+
+        def delete(self, mem_id):
+            deleted.append(mem_id)
+
+    monkeypatch.setattr(ms, "get_mem0_client", lambda conn=None: _FakeMem0())
+
+    # 1. Creating a rejected_proposal memory writes to SQLite only (no Mem0 add)
+    r_rej = api_client.post(
+        f"/api/plugins/zerofactory/boards/{default_board}/memories",
+        json={
+            "category": "rejected_proposal",
+            "content": "Dismissed proposal: Native mobile app",
+            "tags": ["proposal:native mobile app"],
+        },
+    )
+    assert r_rej.status_code == 200
+    assert r_rej.json()["memory"]["category"] == "rejected_proposal"
+    assert added == []
+
+    # 2. Creating a normal memory adds to Mem0, and recategorizing it to rejected_proposal deletes from Mem0
+    r_norm = api_client.post(
+        f"/api/plugins/zerofactory/boards/{default_board}/memories",
+        json={
+            "category": "decision",
+            "content": "Initial product note",
+        },
+    )
+    assert r_norm.status_code == 200
+    norm_id = r_norm.json()["memory"]["id"]
+    assert len(added) == 1
+
+    r_recat = api_client.put(
+        f"/api/plugins/zerofactory/memories/{norm_id}",
+        json={"category": "rejected_proposal"},
+    )
+    assert r_recat.status_code == 200
+    assert r_recat.json()["memory"]["category"] == "rejected_proposal"
+    assert norm_id in deleted

@@ -227,7 +227,7 @@ def digest_board_memories_context(
                         """
                         SELECT category, content, tags, author
                         FROM board_memories
-                        WHERE board_slug = ?
+                        WHERE board_slug = ? AND category != 'rejected_proposal'
                         ORDER BY created_at DESC
                         LIMIT ?
                         """,
@@ -580,3 +580,257 @@ def format_conventional_message(title: str, task_id: str = "") -> tuple[str, str
     body = "\n\n".join(body_lines)
 
     return subject, body
+
+
+def _truncate_utf8(text: str, max_bytes: int) -> str:
+    """Truncate text so its UTF-8 encoding does not exceed max_bytes."""
+    if max_bytes <= 0 or not text:
+        return ""
+    encoded = text.encode("utf-8")
+    if len(encoded) <= max_bytes:
+        return text
+    suffix = "\n... [truncated]"
+    suffix_bytes = len(suffix.encode("utf-8"))
+    if max_bytes <= suffix_bytes:
+        return encoded[:max_bytes].decode("utf-8", errors="ignore")
+    return encoded[: max_bytes - suffix_bytes].decode("utf-8", errors="ignore") + suffix
+
+
+def _safe_read_repo_file(repo_root: Path, rel_path: str, max_bytes: int) -> str:
+    """Read a local file confined strictly inside repo_root (rejecting symlink escapes)."""
+    try:
+        root_resolved = repo_root.resolve()
+        target = (repo_root / rel_path).resolve()
+        if not target.is_relative_to(root_resolved):
+            return ""
+        if not target.is_file():
+            return ""
+        with open(target, "rb") as f:
+            raw = f.read(max_bytes + 1)
+        truncated = len(raw) > max_bytes
+        text = raw[:max_bytes].decode("utf-8", errors="replace").strip()
+        if truncated and text:
+            text = _truncate_utf8(text + "\n... [truncated]", max_bytes)
+        return text
+    except Exception:
+        return ""
+
+
+def _summarize_openwiki_manifest(repo_root: Path, max_bytes: int = 1024) -> str:
+    """Read optional openwiki/.page-manifest.json safely and return a compact page index."""
+    raw = _safe_read_repo_file(repo_root, "openwiki/.page-manifest.json", 16384)
+    if not raw:
+        return ""
+    try:
+        data = json.loads(raw)
+    except Exception:
+        return ""
+    pages: list[str] = []
+    if isinstance(data, dict):
+        items = data.get("pages")
+        if isinstance(items, list):
+            for entry in items:
+                if isinstance(entry, dict):
+                    p = entry.get("path") or entry.get("file") or entry.get("id") or ""
+                    t = entry.get("title") or ""
+                    if p or t:
+                        pages.append(f"- {p}: {t}" if (p and t) else f"- {p or t}")
+                elif isinstance(entry, str):
+                    pages.append(f"- {entry}")
+        elif isinstance(items, dict):
+            for k, v in items.items():
+                title = v.get("title", "") if isinstance(v, dict) else str(v)
+                pages.append(f"- {k}: {title}" if title else f"- {k}")
+    elif isinstance(data, list):
+        for entry in data:
+            if isinstance(entry, dict):
+                p = entry.get("path") or entry.get("file") or ""
+                t = entry.get("title") or ""
+                if p or t:
+                    pages.append(f"- {p}: {t}" if (p and t) else f"- {p or t}")
+    if not pages:
+        return ""
+    return _truncate_utf8("\n".join(pages), max_bytes)
+
+
+def build_po_ideation_digest(
+    conn: sqlite3.Connection,
+    board_slug: str,
+    max_bytes: int = 32768,
+    db_path: str | Path | None = None,
+    linked_repos: list[dict[str, Any]] | None = None,
+) -> str:
+    """Synchronously assemble a <= max_bytes operator-owned PO ideation context digest.
+
+    Preserves rejected_proposal history and recent task titles first so prose truncation
+    never drops deduplication context. Performs read-only local reads only (zero network/git I/O).
+    """
+    if not board_slug or max_bytes <= 0:
+        return ""
+
+    # 1. Deduplication sections (preserved first)
+    rejected_lines: list[str] = []
+    try:
+        try:
+            from ..dashboard.memory_service import list_rejected_proposals
+        except (ImportError, ValueError):
+            from dashboard.memory_service import list_rejected_proposals  # type: ignore
+
+        for item in list_rejected_proposals(conn, board_slug, limit=25):
+            snippet = (item.get("content") or "").strip().replace("\n", " ")[:160]
+            if snippet:
+                rejected_lines.append(f"- {snippet}")
+    except Exception as e:
+        _log.debug(
+            "Could not load rejected_proposal memories for %s: %s", board_slug, e
+        )
+
+    rejected_section = "### Previously Dismissed Proposals (DO NOT Re-Propose)\n" + (
+        "\n".join(rejected_lines) if rejected_lines else "- (None)"
+    )
+
+    non_done_lines: list[str] = []
+    done_lines: list[str] = []
+    try:
+        cur = conn.cursor()
+        for r in cur.execute(
+            """
+            SELECT id, status, priority, title
+            FROM tasks
+            WHERE board_slug = ? AND status != 'done'
+            ORDER BY created_at DESC
+            LIMIT 40
+            """,
+            (board_slug,),
+        ).fetchall():
+            non_done_lines.append(
+                f"- [{r['status']}|{r['priority']}] {str(r['title'] or '')[:120]}"
+            )
+        for r in cur.execute(
+            """
+            SELECT id, priority, title
+            FROM tasks
+            WHERE board_slug = ? AND status = 'done'
+            ORDER BY updated_at DESC, created_at DESC
+            LIMIT 20
+            """,
+            (board_slug,),
+        ).fetchall():
+            done_lines.append(f"- [done|{r['priority']}] {str(r['title'] or '')[:120]}")
+    except Exception as e:
+        _log.debug("Could not load recent tasks for PO digest on %s: %s", board_slug, e)
+
+    tasks_section_parts = [
+        "### Existing & Recently Completed Board Tasks (Avoid Duplicates)"
+    ]
+    if non_done_lines:
+        tasks_section_parts.append(
+            "#### Active / Backlog Tasks:\n" + "\n".join(non_done_lines)
+        )
+    else:
+        tasks_section_parts.append("#### Active / Backlog Tasks:\n- (None)")
+    if done_lines:
+        tasks_section_parts.append(
+            "#### Recently Completed Tasks:\n" + "\n".join(done_lines)
+        )
+    tasks_section = "\n".join(tasks_section_parts)
+
+    dedup_block = rejected_section + "\n\n" + tasks_section
+    dedup_bytes = len(dedup_block.encode("utf-8"))
+    if dedup_bytes >= max_bytes:
+        return _truncate_utf8(dedup_block, max_bytes)
+
+    # 2. Operator-owned prose sections (trimmed to fit remaining budget)
+    prose_sections: list[str] = []
+
+    board_desc = ""
+    try:
+        b_row = conn.execute(
+            "SELECT description FROM boards WHERE slug = ?", (board_slug,)
+        ).fetchone()
+        if b_row:
+            board_desc = str(b_row["description"] or "").strip()
+    except Exception:
+        pass
+    if board_desc:
+        prose_sections.append(
+            f"### Board Product Goals (boards.description)\n{board_desc}"
+        )
+
+    eff_db_str = str(db_path) if db_path else None
+    arch_ctx = digest_board_architecture_context(board_slug, db_path=eff_db_str)
+    if arch_ctx:
+        prose_sections.append(arch_ctx)
+
+    repos: list[dict[str, Any]] = []
+    if linked_repos is not None:
+        repos = list(linked_repos)
+    else:
+        try:
+            try:
+                from ..dashboard.openwiki_service import get_board_linked_repos
+            except (ImportError, ValueError):
+                from dashboard.openwiki_service import get_board_linked_repos  # type: ignore
+
+            repos = get_board_linked_repos(board_slug, db_path=db_path)
+        except Exception:
+            repos = []
+        if not repos:
+            try:
+                from .worktree import resolve_task_repo_path
+
+                single = resolve_task_repo_path(conn.cursor(), board_slug, None)
+                if single and single.is_dir():
+                    repos = [{"alias": single.name, "path": single}]
+            except Exception:
+                pass
+
+    for repo_info in repos:
+        alias = str(repo_info.get("alias") or "repo")
+        rpath_raw = repo_info.get("path")
+        if not rpath_raw:
+            continue
+        rpath = Path(rpath_raw)
+        if not rpath.is_dir():
+            continue
+
+        roadmap_text = _safe_read_repo_file(rpath, "ROADMAP.md", 8192)
+        if not roadmap_text:
+            roadmap_text = _safe_read_repo_file(rpath, "docs/ROADMAP.md", 8192)
+        if roadmap_text:
+            prose_sections.append(f"### Repository Roadmap ({alias})\n{roadmap_text}")
+
+        quickstart_text = _safe_read_repo_file(rpath, "openwiki/quickstart.md", 4096)
+        if quickstart_text:
+            prose_sections.append(
+                f"### OpenWiki Quickstart ({alias})\n{quickstart_text}"
+            )
+
+        manifest_summary = _summarize_openwiki_manifest(rpath, max_bytes=1024)
+        if manifest_summary:
+            prose_sections.append(f"### OpenWiki Pages ({alias})\n{manifest_summary}")
+
+    sep = "\n\n"
+    sep_bytes = len(sep.encode("utf-8"))
+    remaining = max_bytes - dedup_bytes - sep_bytes
+    chosen_prose: list[str] = []
+    for sec in prose_sections:
+        if remaining <= 32:
+            break
+        sec_bytes = len(sec.encode("utf-8"))
+        if sec_bytes <= remaining:
+            chosen_prose.append(sec)
+            remaining -= sec_bytes + sep_bytes
+        else:
+            trimmed = _truncate_utf8(sec, remaining)
+            if trimmed:
+                chosen_prose.append(trimmed)
+            remaining = 0
+            break
+
+    if chosen_prose:
+        full_text = sep.join(chosen_prose) + sep + dedup_block
+    else:
+        full_text = dedup_block
+
+    return _truncate_utf8(full_text, max_bytes)

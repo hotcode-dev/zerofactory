@@ -149,3 +149,112 @@ def test_cron_job_pause_persists_status(api_client: TestClient, default_board: s
     assert scanner2 is not None
     assert scanner2["enabled"] is True
     assert scanner2["state"] == "active"
+
+
+def test_po_ideation_cron_list_update_run_toggle_and_reset(
+    api_client: TestClient, default_board: str, monkeypatch
+):
+    """PO ideation cron job supports list with ISO last_run_at & suppression_reason, update (6-168h), manual run, toggle-off kill, and reset."""
+    import sqlite3
+    from unittest.mock import MagicMock
+    from dashboard.db import get_db_path
+    import dashboard.routes.cron as cron_mod
+
+    job_id = f"zero-factory-po-ideation-{default_board}"
+
+    # 1. Listed by default as disabled with category po_ideation and live suppression_reason
+    res = api_client.get("/api/plugins/zerofactory/cron")
+    assert res.status_code == 200
+    po_job = next((j for j in res.json()["jobs"] if j["id"] == job_id), None)
+    assert po_job is not None
+    assert po_job["category"] == "po_ideation"
+    assert po_job["enabled"] is False
+    assert po_job["po_ideation_interval_hours"] == 24
+    assert po_job["suppression_reason"] == "disabled"
+
+    # 2. Update interval validates 6-168h and persists
+    bad_low = api_client.put(
+        f"/api/plugins/zerofactory/cron/{job_id}",
+        json={"po_ideation_interval_hours": 2},
+    )
+    assert bad_low.status_code == 422
+
+    ok_upd = api_client.put(
+        f"/api/plugins/zerofactory/cron/{job_id}",
+        json={"po_ideation_interval_hours": 12, "enabled": True},
+    )
+    assert ok_upd.status_code == 200
+
+    # Persist a Unix timestamp in settings KV and verify GET /cron serializes ISO-8601 UTC
+    with sqlite3.connect(str(get_db_path())) as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO settings VALUES (?, ?, ?)",
+            (f"po_ideation_last_run_at_{default_board}", "1700000000", 1700000000),
+        )
+        conn.execute(
+            "INSERT OR REPLACE INTO settings VALUES (?, ?, ?)",
+            (f"po_ideation_last_status_{default_board}", "no_proposal", 1700000000),
+        )
+        conn.commit()
+
+    res_after = api_client.get("/api/plugins/zerofactory/cron")
+    po_after = next((j for j in res_after.json()["jobs"] if j["id"] == job_id), None)
+    assert po_after["enabled"] is True
+    assert po_after["po_ideation_interval_hours"] == 12
+    assert po_after["last_status"] == "no_proposal"
+    assert po_after["last_run_at"].startswith("2023-11-14T") and po_after[
+        "last_run_at"
+    ].endswith(("Z", "+00:00"))
+
+    # 3. Manual run invokes spawn_board_po_ideation(manual=True) when eligible
+    spawn_mock = MagicMock(return_value=77111)
+    monkeypatch.setattr(cron_mod, "spawn_board_po_ideation", spawn_mock)
+    run_ok = api_client.post(f"/api/plugins/zerofactory/cron/{job_id}/run")
+    assert run_ok.status_code == 200
+    assert run_ok.json()["ok"] is True
+    assert run_ok.json()["pid"] == 77111
+    spawn_mock.assert_called_once_with(default_board, manual=True)
+
+    # 4. Manual run returns exact skip reason when an unapproved PO proposal exists
+    t_res = api_client.post(
+        "/api/plugins/zerofactory/tasks",
+        json={
+            "title": "Existing PO Proposal",
+            "board_slug": default_board,
+            "status": "triage",
+            "assignee": "human",
+            "metadata": {"source": "po_ideation"},
+        },
+    )
+    assert t_res.status_code == 200
+    po_tid = t_res.json()["id"]
+    run_suppressed = api_client.post(f"/api/plugins/zerofactory/cron/{job_id}/run")
+    assert run_suppressed.status_code == 200
+    assert run_suppressed.json()["skipped"] is True
+    assert f"pending_proposal_exists:{po_tid}" in run_suppressed.json()["message"]
+
+    # 5. Toggle off kills active PO worker for board
+    kill_mock = MagicMock(return_value=True)
+    monkeypatch.setattr(cron_mod, "kill_board_po_ideation", kill_mock)
+    tog_off = api_client.post(
+        f"/api/plugins/zerofactory/cron/{job_id}/toggle",
+        json={"enabled": False},
+    )
+    assert tog_off.status_code == 200
+    assert tog_off.json()["enabled"] is False
+    kill_mock.assert_called_once_with(default_board)
+
+    # 6. Reset restores default interval (24h), disabled state, and clears status/error
+    rst = api_client.post(f"/api/plugins/zerofactory/cron/{job_id}/reset")
+    assert rst.status_code == 200
+    po_reset = next(
+        (
+            j
+            for j in api_client.get("/api/plugins/zerofactory/cron").json()["jobs"]
+            if j["id"] == job_id
+        ),
+        None,
+    )
+    assert po_reset["enabled"] is False
+    assert po_reset["po_ideation_interval_hours"] == 24
+    assert po_reset["last_status"] == "idle"

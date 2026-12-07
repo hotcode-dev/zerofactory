@@ -58,6 +58,7 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
     prs_opened = 0
     reaped = 0
     scans_triggered = 0
+    po_ideations_triggered = 0
     now = int(time.time())
 
     with _dispatcher_lock:
@@ -163,7 +164,11 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                     cursor.execute(
                         "SELECT COUNT(*) FROM tasks WHERE status = 'running' AND assignee IN ('zf-orchestrator', 'zf-goldfish')"
                     )
-                    running_triage_workers = cursor.fetchone()[0]
+                    running_triage_workers = cursor.fetchone()[0] + (
+                        len(_disp.get_active_po_ideation_pids())
+                        if hasattr(_disp, "get_active_po_ideation_pids")
+                        else 0
+                    )
 
                     try:
                         cursor.execute("""
@@ -825,12 +830,15 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                                 f"no candidate (assignee={assignee}, status={row['status']}, pr={bool(row['pr_url'])}, awaiting_pr={bool(meta.get('awaiting_pr'))})",
                             )
 
-                # 4. Capacity-driven / Idle Improvement Scanner Check
+                # 4. Capacity-driven Background Cron Checks (Improvement Scanner + Scheduled PO Ideation)
                 _disp.reap_active_scanners()
                 active_count = cursor.execute(
                     "SELECT COUNT(*) FROM tasks WHERE status = 'running'"
                 ).fetchone()[0]
                 llm_workers = _disp._global_llm_occupancy(active_count)
+                enable_cron_scheduler = bool(
+                    settings.get("enable_cron_scheduler", True)
+                )
 
                 try:
                     b_rows = cursor.execute(
@@ -849,81 +857,124 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                 except Exception:
                     pass
 
-                for b_row in b_rows:
-                    if llm_workers >= max_llm_workers:
-                        break
-                    board_slug = str(b_row["slug"] or "")
-                    if not board_slug:
-                        continue
+                if enable_cron_scheduler:
+                    for b_row in b_rows:
+                        if llm_workers >= max_llm_workers:
+                            break
+                        board_slug = str(b_row["slug"] or "")
+                        if not board_slug:
+                            continue
 
-                    cron_cfg = _disp.get_scanner_cron_config(board_slug)
-                    if not cron_cfg.get("scan_on_idle"):
-                        continue
+                        cron_cfg = _disp.get_scanner_cron_config(board_slug)
+                        if not cron_cfg.get("scan_on_idle"):
+                            continue
 
-                    cooldown_minutes = int(
-                        cron_cfg.get(
-                            "idle_scan_cooldown_minutes",
-                            DEFAULT_IDLE_SCAN_COOLDOWN_MINUTES,
-                        )
-                    )
-                    cooldown_seconds = cooldown_minutes * 60
-                    max_todo = int(
-                        cron_cfg.get("idle_scan_max_todo", DEFAULT_IDLE_SCAN_MAX_TODO)
-                    )
-
-                    board_mcr = max(
-                        1,
-                        int(b_row["max_concurrent_running"])
-                        if (
-                            "max_concurrent_running" in b_row.keys()
-                            and b_row["max_concurrent_running"]
-                        )
-                        else DEFAULT_MAX_CONCURRENT_WORKERS,
-                    )
-                    board_active_running = running_per_board.get(board_slug, 0)
-                    board_todo_count = todo_per_board.get(board_slug, 0)
-
-                    if board_active_running < board_mcr and board_todo_count < max_todo:
-                        active_scanners = (
-                            _disp.get_active_scanner_pids()
-                            if hasattr(_disp, "get_active_scanner_pids")
-                            else _active_scanners
-                        )
-                        if board_slug not in active_scanners:
-                            last_scan = max(
-                                _last_idle_scan_times.get(board_slug, 0),
-                                int(cron_cfg.get("last_run_timestamp") or 0),
+                        cooldown_minutes = int(
+                            cron_cfg.get(
+                                "idle_scan_cooldown_minutes",
+                                DEFAULT_IDLE_SCAN_COOLDOWN_MINUTES,
                             )
-                            if (now - last_scan) >= cooldown_seconds:
-                                repo_for_task = _disp.resolve_task_repo_path(
-                                    cursor, board_slug, None
+                        )
+                        cooldown_seconds = cooldown_minutes * 60
+                        max_todo = int(
+                            cron_cfg.get(
+                                "idle_scan_max_todo", DEFAULT_IDLE_SCAN_MAX_TODO
+                            )
+                        )
+
+                        board_mcr = max(
+                            1,
+                            int(b_row["max_concurrent_running"])
+                            if (
+                                "max_concurrent_running" in b_row.keys()
+                                and b_row["max_concurrent_running"]
+                            )
+                            else DEFAULT_MAX_CONCURRENT_WORKERS,
+                        )
+                        board_active_running = running_per_board.get(board_slug, 0)
+                        board_todo_count = todo_per_board.get(board_slug, 0)
+
+                        if (
+                            board_active_running < board_mcr
+                            and board_todo_count < max_todo
+                        ):
+                            active_scanners = (
+                                _disp.get_active_scanner_pids()
+                                if hasattr(_disp, "get_active_scanner_pids")
+                                else _active_scanners
+                            )
+                            active_pos = (
+                                _disp.get_active_po_ideation_pids()
+                                if hasattr(_disp, "get_active_po_ideation_pids")
+                                else {}
+                            )
+                            if (
+                                board_slug not in active_scanners
+                                and board_slug not in active_pos
+                            ):
+                                last_scan = max(
+                                    _last_idle_scan_times.get(board_slug, 0),
+                                    int(cron_cfg.get("last_run_timestamp") or 0),
                                 )
-                                pid = _disp.spawn_board_scanner(
-                                    board_slug, repo_for_task
+                                if (now - last_scan) >= cooldown_seconds:
+                                    repo_for_task = _disp.resolve_task_repo_path(
+                                        cursor, board_slug, None
+                                    )
+                                    pid = _disp.spawn_board_scanner(
+                                        board_slug, repo_for_task
+                                    )
+                                    if pid is not None:
+                                        _last_idle_scan_times[board_slug] = now
+                                        scans_triggered += 1
+                                        llm_workers += 1
+                                        _log.info(
+                                            "Triggered idle improvement scan for board '%s' (running: %d < %d, todo: %d, PID: %d)",
+                                            board_slug,
+                                            board_active_running,
+                                            board_mcr,
+                                            board_todo_count,
+                                            pid,
+                                        )
+                                    else:
+                                        _log.warning(
+                                            "Idle improvement scan spawn failed for board '%s'; cooldown NOT consumed, will retry next cycle",
+                                            board_slug,
+                                        )
+
+                    # 4b. Scheduled PO Ideation (at most 1 active PO ideation worker globally)
+                    if llm_workers < max_llm_workers and hasattr(
+                        _disp, "evaluate_po_wake_gate"
+                    ):
+                        for b_row in b_rows:
+                            if llm_workers >= max_llm_workers:
+                                break
+                            board_slug = str(b_row["slug"] or "")
+                            if not board_slug:
+                                continue
+                            gate_ok, _skip_reason = _disp.evaluate_po_wake_gate(
+                                cursor, board_slug, now, manual=False
+                            )
+                            if not gate_ok:
+                                continue
+                            pid = _disp.spawn_board_po_ideation(
+                                board_slug, manual=False
+                            )
+                            if pid is not None:
+                                po_ideations_triggered += 1
+                                llm_workers += 1
+                                _log.info(
+                                    "Triggered scheduled PO ideation for board '%s' (PID: %d)",
+                                    board_slug,
+                                    pid,
                                 )
-                                if pid is not None:
-                                    _last_idle_scan_times[board_slug] = now
-                                    scans_triggered += 1
-                                    llm_workers += 1
-                                    _log.info(
-                                        "Triggered idle improvement scan for board '%s' (running: %d < %d, todo: %d, PID: %d)",
-                                        board_slug,
-                                        board_active_running,
-                                        board_mcr,
-                                        board_todo_count,
-                                        pid,
-                                    )
-                                else:
-                                    _log.warning(
-                                        "Idle improvement scan spawn failed for board '%s'; cooldown NOT consumed, will retry next cycle",
-                                        board_slug,
-                                    )
+                                break
 
                 conn.commit()
 
             cycle_summary = (
                 f"{unblocked} unblocked, {promoted} promoted, {dispatched} dispatched, "
-                f"{reaped} reaped, {prs_opened} PRs, {scans_triggered} scans"
+                f"{reaped} reaped, {prs_opened} PRs, {scans_triggered} scans, "
+                f"{po_ideations_triggered} po_ideations"
             )
             # Rate-limited heartbeat: repeats of an identical outcome log at most
             # once per interval; any change logs immediately.
@@ -937,6 +988,7 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                 "reaped": reaped,
                 "prs_opened": prs_opened,
                 "scans_triggered": scans_triggered,
+                "po_ideations_triggered": po_ideations_triggered,
                 "message": f"Dispatch cycle complete: {cycle_summary}.",
             }
         except Exception as e:

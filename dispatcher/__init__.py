@@ -71,6 +71,12 @@ from .config import (
     DEFAULT_TASK_TIMEOUT_SECONDS,
     DISPATCH_INTERVAL_SECONDS,
     HUMAN,
+    PO_IDEATION_DEFAULT_INTERVAL_HOURS,
+    PO_IDEATION_MAX_DIGEST_BYTES,
+    PO_IDEATION_MAX_INTERVAL_HOURS,
+    PO_IDEATION_MAX_TURNS,
+    PO_IDEATION_MIN_INTERVAL_HOURS,
+    PO_IDEATION_TIMEOUT_SECONDS,
     PROFILE_MAP,
     UNASSIGNED,
     VALID_PROFILES,
@@ -99,6 +105,7 @@ from .config import (
     resolve_status_assignee,
 )
 from .context_builder import (
+    build_po_ideation_digest,
     digest_board_architecture_context,
     digest_board_memories_context,
     digest_parent_and_peer_tasks_context,
@@ -152,10 +159,17 @@ from .reaper import (
 )
 from .scanner import (
     _global_llm_occupancy,
+    evaluate_po_wake_gate,
+    get_active_background_pids,
+    get_active_po_ideation_pids,
     get_active_scanner_pids,
+    get_po_ideation_config,
     get_scanner_cron_config,
+    kill_board_background_jobs,
+    kill_board_po_ideation,
     kill_board_scanner,
     reap_active_scanners,
+    spawn_board_po_ideation,
     spawn_board_scanner,
 )
 from .scheduler import (
@@ -191,6 +205,12 @@ from .worktree import (
 __all__ = [
     # Config & Constants
     "AUTO_EGM_BOARD_WIP_CAP",
+    "PO_IDEATION_DEFAULT_INTERVAL_HOURS",
+    "PO_IDEATION_MIN_INTERVAL_HOURS",
+    "PO_IDEATION_MAX_INTERVAL_HOURS",
+    "PO_IDEATION_MAX_TURNS",
+    "PO_IDEATION_TIMEOUT_SECONDS",
+    "PO_IDEATION_MAX_DIGEST_BYTES",
     "DEFAULT_TASK_TIMEOUT_SECONDS",
     "DEFAULT_INACTIVITY_TIMEOUT_SECONDS",
     "DEFAULT_MAX_WORKER_RETRIES",
@@ -248,6 +268,7 @@ __all__ = [
     "clean_stale_git_locks",
     "pull_and_merge_main",
     # Context & GitHub
+    "build_po_ideation_digest",
     "digest_reviewer_git_context",
     "digest_board_memories_context",
     "digest_board_architecture_context",
@@ -278,13 +299,20 @@ __all__ = [
     "reap_active_workers",
     "check_stuck_tasks",
     "reap_stuck_tasks",
-    # Scanner
+    # Scanner & PO Ideation
     "get_scanner_cron_config",
+    "get_po_ideation_config",
+    "evaluate_po_wake_gate",
     "get_active_scanner_pids",
+    "get_active_po_ideation_pids",
+    "get_active_background_pids",
     "kill_board_scanner",
+    "kill_board_po_ideation",
+    "kill_board_background_jobs",
     "reap_active_scanners",
     "_global_llm_occupancy",
     "spawn_board_scanner",
+    "spawn_board_po_ideation",
     # Worktree & Slop Gate
     "_find_checked_out_worktree",
     "resolve_board_repo_path",

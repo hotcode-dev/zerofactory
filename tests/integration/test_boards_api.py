@@ -601,3 +601,55 @@ def test_board_auto_egm_enabled_lifecycle_and_partial_patch(api_client: TestClie
     }
     assert list_by_slug[slug_off]["auto_egm_enabled"] is False
     assert list_by_slug[slug_on]["auto_egm_enabled"] is False
+
+
+def test_delete_board_kills_background_jobs_and_cleans_po_settings(
+    api_client: TestClient, monkeypatch
+):
+    """DELETE /boards/{slug} calls kill_board_background_jobs and removes all per-board PO settings KV keys."""
+    import sqlite3
+    from unittest.mock import MagicMock
+    import dispatcher
+    from dashboard.db import get_db_path
+
+    c_res = api_client.post(
+        "/api/plugins/zerofactory/boards",
+        json={
+            "git_url": "https://github.com/org/cleanup-po.git",
+            "slug": "cleanup-po",
+        },
+    )
+    assert c_res.status_code == 200
+
+    po_keys = [
+        "cron_enabled_zero-factory-po-ideation-cleanup-po",
+        "po_ideation_interval_hours_cleanup-po",
+        "po_ideation_last_run_at_cleanup-po",
+        "po_ideation_last_status_cleanup-po",
+        "po_ideation_last_error_cleanup-po",
+    ]
+    with sqlite3.connect(str(get_db_path())) as conn:
+        for k in po_keys:
+            conn.execute(
+                "INSERT OR REPLACE INTO settings VALUES (?, 'val', 1000)", (k,)
+            )
+        conn.commit()
+
+    kill_mock = MagicMock(return_value=True)
+    monkeypatch.setattr(dispatcher, "kill_board_background_jobs", kill_mock)
+
+    del_res = api_client.delete("/api/plugins/zerofactory/boards/cleanup-po")
+    assert del_res.status_code == 200
+    kill_mock.assert_called_once_with("cleanup-po")
+
+    with sqlite3.connect(str(get_db_path())) as conn:
+        remaining = [
+            r[0]
+            for r in conn.execute(
+                "SELECT key FROM settings WHERE key IN ({})".format(
+                    ",".join("?" for _ in po_keys)
+                ),
+                po_keys,
+            ).fetchall()
+        ]
+    assert remaining == []

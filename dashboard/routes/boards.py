@@ -831,7 +831,27 @@ def update_board_architecture(slug: str, req: BoardArchitectureUpdate):
 
 @router.delete("/boards/{slug}")
 def delete_board(slug: str):
-    """Delete a board and its associated tasks."""
+    """Delete a board, terminate active background jobs, and remove associated tasks and PO settings."""
+    init_db()
+    try:
+        try:
+            from ...dispatcher import kill_board_background_jobs
+        except Exception:
+            from dispatcher import kill_board_background_jobs  # type: ignore
+
+        kill_board_background_jobs(slug)
+    except Exception as e:
+        _log.debug("Failed terminating background jobs for board %s: %s", slug, e)
+
+    po_setting_keys = (
+        f"cron_enabled_zero-factory-po-ideation-{slug}",
+        f"po_ideation_interval_hours_{slug}",
+        f"po_ideation_last_run_at_{slug}",
+        f"po_ideation_last_status_{slug}",
+        f"po_ideation_last_error_{slug}",
+        f"cron_enabled_zero-factory-improvement-scanner-{slug}",
+        f"scan_on_idle_{slug}",
+    )
     with get_db_conn() as conn:
         cursor = conn.cursor()
         cursor.execute("DELETE FROM board_memories WHERE board_slug = ?", (slug,))
@@ -839,6 +859,10 @@ def delete_board(slug: str):
         cursor.execute("DELETE FROM boards WHERE slug = ?", (slug,))
         if cursor.rowcount == 0:
             raise HTTPException(status_code=404, detail=f"Board '{slug}' not found")
+        cursor.executemany(
+            "DELETE FROM settings WHERE key = ?",
+            [(k,) for k in po_setting_keys],
+        )
         conn.commit()
 
     if not os.environ.get("ZEROFACTORY_SKIP_CRON_SYNC"):

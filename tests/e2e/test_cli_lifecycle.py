@@ -466,6 +466,112 @@ class TestZeroFactoryCLIE2E(unittest.TestCase):
             else:
                 os.environ["ZEROFACTORY_WORKFLOW_KIND"] = prev_wk
 
+    def test_10_cli_dismiss_memory_rejected_proposal_and_po_ideation_guard(self):
+        """CLI supports dismiss, memory add/list --category rejected_proposal, and ZEROFACTORY_PO_IDEATION=1 guard."""
+        self._run_cli(
+            [
+                "board",
+                "create",
+                "https://github.com/example/po-cli.git",
+                "--slug",
+                "po-cli",
+            ]
+        )
+
+        # 1. ZEROFACTORY_PO_IDEATION=1 allows reads + clamped create, blocks mutating commands
+        prev_po = os.environ.get("ZEROFACTORY_PO_IDEATION")
+        os.environ["ZEROFACTORY_PO_IDEATION"] = "1"
+        try:
+            # Allowed reads
+            self.assertIn("Zero Factory Kanban", self._run_cli(["list"]))
+            self.assertIn("Zero Factory Kanban Statistics", self._run_cli(["stats"]))
+            self.assertIn("po-cli", self._run_cli(["board", "list"]))
+            self.assertIn(
+                "Repository Memories",
+                self._run_cli(["memory", "list", "--board", "po-cli"]),
+            )
+            self.assertIn(
+                "Zero Factory Built-in Cron Jobs", self._run_cli(["cron", "list"])
+            )
+
+            # Allowed create (clamped to P3, triage, human, source=po_ideation)
+            out_po = self._run_cli(
+                [
+                    "create",
+                    "PO CLI Feature Idea",
+                    "--board",
+                    "po-cli",
+                    "--priority",
+                    "P0",
+                    "--status",
+                    "todo",
+                    "--assignee",
+                    "zf-builder",
+                ]
+            )
+            m = re.search(r"Created task (\S+):", out_po)
+            self.assertIsNotNone(m)
+            po_task_id = m.group(1)
+
+            with sqlite3.connect(str(self.db_path)) as conn:
+                row = conn.execute(
+                    "SELECT status, assignee, priority, metadata FROM tasks WHERE id = ?",
+                    (po_task_id,),
+                ).fetchone()
+                self.assertEqual(row[0], "triage")
+                self.assertEqual(row[1], "human")
+                self.assertEqual(row[2], "P3")
+                self.assertEqual(json.loads(row[3]).get("source"), "po_ideation")
+
+            # Blocked mutations under ZEROFACTORY_PO_IDEATION=1
+            for blocked_args in (
+                ["move", po_task_id, "todo"],
+                ["approve", po_task_id],
+                ["dismiss", po_task_id],
+                ["memory", "add", "--board", "po-cli", "Blocked"],
+                ["board", "delete", "po-cli"],
+                ["cron", "run", "zero-factory-task-queue-check"],
+            ):
+                with self.assertRaises(SystemExit) as cm:
+                    self._run_cli(blocked_args)
+                self.assertEqual(cm.exception.code, 1)
+        finally:
+            if prev_po is None:
+                os.environ.pop("ZEROFACTORY_PO_IDEATION", None)
+            else:
+                os.environ["ZEROFACTORY_PO_IDEATION"] = prev_po
+
+        # 2. Normal operator dismiss deletes task and records rejected_proposal memory
+        out_dismiss = self._run_cli(
+            ["dismiss", po_task_id, "--reason", "Out of roadmap scope"]
+        )
+        self.assertIn(f"Dismissed task {po_task_id}", out_dismiss)
+
+        # 3. CLI memory list/add accepts --category rejected_proposal
+        out_mlist = self._run_cli(
+            [
+                "memory",
+                "list",
+                "--board",
+                "po-cli",
+                "--category",
+                "rejected_proposal",
+            ]
+        )
+        self.assertIn("rejected_prop", out_mlist)
+        out_madd = self._run_cli(
+            [
+                "memory",
+                "add",
+                "--board",
+                "po-cli",
+                "Dismissed proposal: Legacy SOAP bridge",
+                "--category",
+                "rejected_proposal",
+            ]
+        )
+        self.assertIn("[rejected_proposal]", out_madd)
+
 
 if __name__ == "__main__":
     unittest.main()

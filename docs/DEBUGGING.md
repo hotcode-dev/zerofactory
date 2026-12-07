@@ -51,6 +51,20 @@ sqlite3 -readonly "$DB" "SELECT datetime(created_at,'unixepoch'), actor, action,
 # What did it tell the humans? (precommit output, review notes, blockers)
 sqlite3 -readonly "$DB" "SELECT datetime(created_at,'unixepoch'), author, substr(body,1,300)
                         FROM task_comments WHERE task_id='<task_id>' ORDER BY id DESC LIMIT 10;"
+
+# Scheduled PO Ideation KV state (enabled flag, cadence, last run/status/error)
+sqlite3 -readonly "$DB" "SELECT key, value, datetime(updated_at,'unixepoch')
+                        FROM settings
+                        WHERE key LIKE 'po_ideation_%'
+                           OR key LIKE 'cron_enabled_zero-factory-po-ideation-%'
+                           OR key = 'enable_cron_scheduler'
+                        ORDER BY key;"
+
+# Dismissed PO proposals stored for deduplication (SQLite-only)
+sqlite3 -readonly "$DB" "SELECT id, board_slug, datetime(created_at,'unixepoch'), tags, content
+                        FROM board_memories
+                        WHERE category='rejected_proposal'
+                        ORDER BY created_at DESC LIMIT 25;"
 ```
 
 Reading the `metadata` blob is the fastest "why" check:
@@ -125,6 +139,8 @@ Rules of thumb:
 | Nothing dispatches at all | capacity / env | `hermes zerofactory check-stuck`, board `max_concurrent_running`, `ZEROFACTORY_*` env, gateway restart |
 | Badges/UI look wrong | UI derivation | Badges derive from `status`/`assignee`/`metadata` only — if one shows stale state, the bug is in the derivation, never in titles |
 | `spec_approval` shows `UNPARSEABLE` Goldfish verdict | `reaper.py` / `zf-goldfish` `state.db` | Check `task_activity` for `spec_audit_unparseable`, inspect `metadata.goldfish_audit` (`session_id`, `summary`), and verify `zf-goldfish` ended its final assistant message with `### SPEC AUDIT: APPROVED` or `### SPEC AUDIT: REVISION REQUESTED` |
+| Scheduled PO Ideation never runs or skips | Step 4 wake-gate / `settings` KV | Inspect `suppression_reason` in Cron Automation modal (`GET /cron`), check `po_ideation_last_status_<slug>` / `po_ideation_last_error_<slug>` in `settings`, verify `enable_cron_scheduler = true` (flagged by `hermes zerofactory doctor`), and confirm no unapproved PO proposal is still parked in `Human: triage` |
+| Headless worker / PO run stalls silently with no tool calls | approvals config (`allow_unattended_approvals`) | Run `hermes zerofactory doctor` — if `unattended_approvals` warns `Disabled`, headless `hermes` workers pause waiting for interactive tool approval. Enable via `hermes zerofactory setup --unattended` or Dashboard Settings (`Allow Unattended Approvals`). |
 
 ---
 
@@ -199,7 +215,8 @@ gh pr view task/<task_id> --json state,reviewDecision,mergeable
 | `hermes zerofactory check-stuck` | audit long-running / hung workers |
 | `hermes zerofactory comment <id> "…"` | leave findings on the card for the next agent |
 | `hermes zerofactory move <id> todo` | revive a task (resets worker failure bookkeeping) |
-| `hermes zerofactory memory add\|list\|delete` | repository knowledge (GOTCHA/CONVENTION/…) |
+| `hermes zerofactory dismiss <id> [--reason "…"]` | dismiss a pre-approval task/PO proposal and record a SQLite-only `rejected_proposal` memory |
+| `hermes zerofactory memory add\|list\|delete` | repository knowledge (`GOTCHA`/`CONVENTION`/`rejected_proposal`/…) |
 | dashboard **Agents** tab | live worker status, session transcripts, resume links |
 | dashboard **Activity/Cron** tabs | decision timeline, cron health (`wakeAgent` gating) |
 | `docs/FLOWS.md` | the authoritative "how it should work" reference |

@@ -31,19 +31,22 @@ export function CronModal(props) {
     loadCronJobs = () => {}
   } = props;
 
+  const getJobCategory = (job) => {
+    if (job && job.category) return job.category;
+    const jid = (job && job.id) || "";
+    if (jid.startsWith("zero-factory-po-ideation-")) return "po_ideation";
+    if (jid.startsWith("zero-factory-improvement-scanner-")) return "scanner";
+    if (jid.startsWith("zero-factory-openwiki-update-")) return "openwiki";
+    return "core";
+  };
+
   const filteredCronJobs = React.useMemo(() => {
     return (cronJobs || []).filter((job) => {
-      if (cronFilterTab === "core") {
-        const isScanner = job.id.startsWith("zero-factory-improvement-scanner-") || job.category === "scanner";
-        const isOpenWiki = job.id.startsWith("zero-factory-openwiki-update-") || job.category === "openwiki";
-        if (isScanner || isOpenWiki) return false;
-      } else if (cronFilterTab === "scanners") {
-        const isScanner = job.id.startsWith("zero-factory-improvement-scanner-") || job.category === "scanner";
-        if (!isScanner) return false;
-      } else if (cronFilterTab === "openwiki") {
-        const isOpenWiki = job.id.startsWith("zero-factory-openwiki-update-") || job.category === "openwiki";
-        if (!isOpenWiki) return false;
-      }
+      const cat = getJobCategory(job);
+      if (cronFilterTab === "core" && cat !== "core") return false;
+      if (cronFilterTab === "scanners" && cat !== "scanner") return false;
+      if (cronFilterTab === "po_ideation" && cat !== "po_ideation") return false;
+      if (cronFilterTab === "openwiki" && cat !== "openwiki") return false;
       if (cronSearchQuery && cronSearchQuery.trim()) {
         const q = cronSearchQuery.toLowerCase().trim();
         const matchesName = (job.name || "").toLowerCase().includes(q);
@@ -63,7 +66,7 @@ export function CronModal(props) {
       isOpen: showCronModal,
       onClose: () => setShowCronModal(false),
       title: "Zero Factory Cron Automation",
-      subtitle: "Manage periodic health checks, daily metrics, and per-board improvement scanners",
+      subtitle: "Manage periodic health checks, daily metrics, improvement scanners, and opt-in PO ideation",
       icon: "⏰",
       iconBg: "bg-gradient-to-br from-amber-500 to-indigo-600",
       headerExtra: React.createElement(
@@ -146,7 +149,7 @@ export function CronModal(props) {
                 className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "core" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
                 onClick: () => setCronFilterTab("core")
               },
-              "Core (" + cronJobs.filter(j => !j.id.startsWith("zero-factory-improvement-scanner-") && !j.id.startsWith("zero-factory-openwiki-update-") && j.category !== "scanner" && j.category !== "openwiki").length + ")"
+              "Core (" + cronJobs.filter(j => getJobCategory(j) === "core").length + ")"
             ),
             React.createElement(
               "button",
@@ -154,7 +157,15 @@ export function CronModal(props) {
                 className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "scanners" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
                 onClick: () => setCronFilterTab("scanners")
               },
-              "Scanners (" + cronJobs.filter(j => j.id.startsWith("zero-factory-improvement-scanner-") || j.category === "scanner").length + ")"
+              "Scanners (" + cronJobs.filter(j => getJobCategory(j) === "scanner").length + ")"
+            ),
+            React.createElement(
+              "button",
+              {
+                className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "po_ideation" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
+                onClick: () => setCronFilterTab("po_ideation")
+              },
+              "PO Ideation (" + cronJobs.filter(j => getJobCategory(j) === "po_ideation").length + ")"
             ),
             React.createElement(
               "button",
@@ -162,7 +173,7 @@ export function CronModal(props) {
                 className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "openwiki" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
                 onClick: () => setCronFilterTab("openwiki")
               },
-              "OpenWiki (" + cronJobs.filter(j => j.id.startsWith("zero-factory-openwiki-update-") || j.category === "openwiki").length + ")"
+              "OpenWiki (" + cronJobs.filter(j => getJobCategory(j) === "openwiki").length + ")"
             )
           ),
           React.createElement(
@@ -183,12 +194,35 @@ export function CronModal(props) {
                 !loadingCron && filteredCronJobs.map(job => {
                   const isEditing = editingCronId === job.id;
                   const form = cronEditForms[job.id] || {};
-                  const isScanner = job.id.startsWith("zero-factory-improvement-scanner-") || job.category === "scanner";
-                  const isOpenWiki = job.id.startsWith("zero-factory-openwiki-update-") || job.category === "openwiki";
-                  const boardSlug = isScanner
-                    ? job.id.replace("zero-factory-improvement-scanner-", "")
-                    : (isOpenWiki ? job.id.replace("zero-factory-openwiki-update-", "") : null);
+                  const cat = getJobCategory(job);
+                  const isScanner = cat === "scanner";
+                  const isPoIdeation = cat === "po_ideation";
+                  const isOpenWiki = cat === "openwiki";
+                  const boardSlug = job.board_slug || (
+                    isScanner
+                      ? job.id.replace("zero-factory-improvement-scanner-", "")
+                      : isPoIdeation
+                        ? job.id.replace("zero-factory-po-ideation-", "")
+                        : isOpenWiki
+                          ? job.id.replace("zero-factory-openwiki-update-", "")
+                          : null
+                  );
                   const isRunning = runningCronId === job.id;
+                  const poStatusMap = {
+                    filed: { label: "💡 Filed", cls: "bg-emerald-950/60 text-emerald-300 border-emerald-800/60" },
+                    no_proposal: { label: "✓ No Proposal", cls: "bg-sky-950/60 text-sky-300 border-sky-800/60" },
+                    timed_out: { label: "⏱ Timed Out", cls: "bg-rose-950/60 text-rose-300 border-rose-800/60" },
+                    failed: { label: "✕ Failed", cls: "bg-rose-950/60 text-rose-300 border-rose-800/60" }
+                  };
+                  const statusPill = !job.enabled
+                    ? { label: "⏸ Paused", cls: "bg-amber-950/60 text-amber-300 border-amber-800/60" }
+                    : (isPoIdeation && poStatusMap[job.last_status])
+                      ? poStatusMap[job.last_status]
+                      : job.last_status === "ok"
+                        ? { label: "✓ OK", cls: "bg-emerald-950/60 text-emerald-300 border-emerald-800/60" }
+                        : (job.last_status === "error" || job.last_status === "failed")
+                          ? { label: "✕ Failed", cls: "bg-rose-950/60 text-rose-300 border-rose-800/60" }
+                          : { label: "⏳ Scheduled", cls: "bg-slate-950 text-slate-300 border-slate-800" };
 
                   return React.createElement(
                     "div",
@@ -207,18 +241,27 @@ export function CronModal(props) {
                           "span",
                           {
                             className: "px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider shrink-0 mt-0.5 " +
-                              (isScanner
-                                ? "bg-purple-950/80 text-purple-300 border border-purple-800/60"
-                                : isOpenWiki
-                                  ? "bg-sky-950/80 text-sky-300 border border-sky-800/60"
-                                  : "bg-indigo-950/80 text-indigo-300 border border-indigo-800/60")
+                              (isPoIdeation
+                                ? "bg-fuchsia-950/80 text-fuchsia-300 border border-fuchsia-800/60"
+                                : isScanner
+                                  ? "bg-purple-950/80 text-purple-300 border border-purple-800/60"
+                                  : isOpenWiki
+                                    ? "bg-sky-950/80 text-sky-300 border border-sky-800/60"
+                                    : "bg-indigo-950/80 text-indigo-300 border border-indigo-800/60")
                           },
-                          isScanner ? "Scanner" : isOpenWiki ? "OpenWiki" : "Core"
+                          isPoIdeation ? "PO Ideation" : isScanner ? "Scanner" : isOpenWiki ? "OpenWiki" : "Core"
                         ),
                         React.createElement(
                           "div",
                           null,
                           React.createElement("h3", { className: "text-sm font-semibold text-white m-0" }, job.name),
+                          (isPoIdeation || isScanner) && React.createElement(
+                            "p",
+                            { className: "text-[11px] text-slate-400 m-0 mt-0.5" },
+                            isPoIdeation
+                              ? "PO Ideation (Product Proposals -> Human: triage)"
+                              : "Improvement Scanner (Tech Debt -> Todo)"
+                          ),
                           React.createElement(
                             "div",
                             { className: "flex flex-wrap items-center gap-2 mt-1 text-[11px] text-slate-400" },
@@ -260,22 +303,20 @@ export function CronModal(props) {
                           "span",
                           { className: "px-2 py-0.5 rounded-md bg-slate-950 border border-slate-800 font-mono text-[11px] text-indigo-300 font-medium" },
                           "⏱️ " + (
-                            (job.scan_on_idle || job.schedule_display === "every 10080m" || (job.schedule && job.schedule.minutes === 10080))
-                              ? "on idle"
-                              : (job.schedule_display || "on idle")
+                            isPoIdeation
+                              ? (job.schedule_display || ("every " + (job.po_ideation_interval_hours || 24) + "h"))
+                              : (isScanner && (job.scan_on_idle || job.schedule_display === "every 10080m" || (job.schedule && job.schedule.minutes === 10080)))
+                                ? "on idle"
+                                : (job.schedule_display || "on idle")
                           )
                         ),
                         // Status pill
                         React.createElement(
                           "span",
                           {
-                            className: "px-2 py-0.5 rounded-md text-[11px] font-medium border " +
-                              (!job.enabled ? "bg-amber-950/60 text-amber-300 border-amber-800/60"
-                                : job.last_status === "ok" ? "bg-emerald-950/60 text-emerald-300 border-emerald-800/60"
-                                  : job.last_status === "error" ? "bg-rose-950/60 text-rose-300 border-rose-800/60"
-                                    : "bg-slate-950 text-slate-300 border-slate-800")
+                            className: "px-2 py-0.5 rounded-md text-[11px] font-medium border " + statusPill.cls
                           },
-                          !job.enabled ? "⏸ Paused" : job.last_status === "ok" ? "✓ OK" : job.last_status === "error" ? "✕ Failed" : "⏳ Scheduled"
+                          statusPill.label
                         ),
                         // Last Run
                         job.last_run_at && React.createElement("span", { className: "text-slate-400 text-[11px]" }, "Last: " + timeAgo(new Date(job.last_run_at).getTime() / 1000)),
@@ -330,6 +371,12 @@ export function CronModal(props) {
                         )
                       )
                     ),
+                    // Suppression Reason (live wake-gate status)
+                    job.suppression_reason && React.createElement(
+                      "div",
+                      { className: "mt-2.5 p-2 rounded-lg bg-amber-950/30 border border-amber-800/50 text-xs text-amber-300 font-mono break-all" },
+                      "ℹ️ Wake-gate: " + job.suppression_reason
+                    ),
                     // Last Error Box if failed
                     job.last_error && React.createElement(
                       "div",
@@ -340,10 +387,95 @@ export function CronModal(props) {
                     isEditing && React.createElement(
                       "div",
                       { className: "mt-3.5 pt-3.5 border-t border-slate-800/80 space-y-3.5 bg-slate-950/40 -mx-4 -mb-4 p-4 rounded-b-xl" },
-                      React.createElement(
-                        "div",
-                        { className: "space-y-1.5" },
-                        React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "Schedule Presets"),
+                      isPoIdeation
+                        ? React.createElement(
+                            React.Fragment,
+                            null,
+                            React.createElement(
+                              "div",
+                              { className: "space-y-1.5" },
+                              React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "PO Ideation Cadence Presets"),
+                              React.createElement(
+                                "div",
+                                { className: "flex flex-wrap gap-1.5" },
+                                [
+                                  { label: "Every 6h", hours: 6 },
+                                  { label: "Every 12h", hours: 12 },
+                                  { label: "Daily (24h)", hours: 24 },
+                                  { label: "Every 48h", hours: 48 },
+                                  { label: "Weekly (168h)", hours: 168 }
+                                ].map((preset) => {
+                                  const isSel = parseInt(form.po_ideation_interval_hours, 10) === preset.hours;
+                                  return React.createElement(
+                                    "button",
+                                    {
+                                      key: preset.hours,
+                                      type: "button",
+                                      className: "px-2.5 py-1 rounded-md text-xs font-medium border transition-colors cursor-pointer " +
+                                        (isSel
+                                          ? "bg-fuchsia-600 text-white border-fuchsia-500 shadow-xs"
+                                          : "bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800"),
+                                      onClick: () => setCronEditForms({
+                                        ...cronEditForms,
+                                        [job.id]: { ...form, po_ideation_interval_hours: preset.hours }
+                                      })
+                                    },
+                                    preset.label
+                                  );
+                                })
+                              )
+                            ),
+                            React.createElement(
+                              "div",
+                              { className: "space-y-1" },
+                              React.createElement("label", { className: "block text-xs font-medium text-slate-400" }, "PO Ideation Interval (Hours, 6–168)"),
+                              React.createElement("input", {
+                                type: "number",
+                                min: 6,
+                                max: 168,
+                                step: 1,
+                                className: "w-full max-w-xs bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 outline-none focus:border-indigo-500",
+                                value: form.po_ideation_interval_hours ?? 24,
+                                onChange: (e) => setCronEditForms({
+                                  ...cronEditForms,
+                                  [job.id]: { ...form, po_ideation_interval_hours: e.target.value }
+                                })
+                              }),
+                              React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Minimum interval between scheduled PO proposals. Always parks at most 1 unapproved P3 proposal in Human: triage.")
+                            ),
+                            React.createElement(
+                              "div",
+                              { className: "flex items-center justify-between p-3 rounded-xl bg-slate-900/90 border border-slate-800" },
+                              React.createElement(
+                                "div",
+                                null,
+                                React.createElement("span", { className: "text-xs font-semibold text-white block" }, "Schedule Status"),
+                                React.createElement("span", { className: "text-[11px] text-slate-400 block mt-0.5" }, form.enabled !== false ? "PO Ideation runs on cadence when wake-gates pass." : "Schedule is paused — PO Ideation will not trigger automatically.")
+                              ),
+                              React.createElement(
+                                "button",
+                                {
+                                  type: "button",
+                                  className: "px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer border " +
+                                    (form.enabled !== false
+                                      ? "bg-emerald-950 text-emerald-300 border-emerald-700/80 hover:bg-emerald-900"
+                                      : "bg-rose-950 text-rose-300 border-rose-700/80 hover:bg-rose-900"),
+                                  onClick: () => setCronEditForms({
+                                    ...cronEditForms,
+                                    [job.id]: { ...form, enabled: form.enabled === false }
+                                  })
+                                },
+                                form.enabled !== false ? "✓ Scheduled (Active)" : "⏸ Paused (Disabled)"
+                              )
+                            )
+                          )
+                        : React.createElement(
+                            React.Fragment,
+                            null,
+                            React.createElement(
+                              "div",
+                              { className: "space-y-1.5" },
+                              React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "Schedule Presets"),
                         React.createElement(
                           "div",
                           { className: "flex flex-wrap gap-1.5" },
@@ -582,6 +714,7 @@ export function CronModal(props) {
                             [job.id]: { ...form, prompt: e.target.value }
                           })
                         })
+                      )
                       ),
                       // Drawer Action Buttons
                       React.createElement(

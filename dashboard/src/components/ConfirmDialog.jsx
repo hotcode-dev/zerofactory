@@ -25,7 +25,7 @@ export function ConfirmDialog({ dialog, onResolve }) {
   const handleSubmit = (e) => {
     if (e && e.preventDefault) e.preventDefault();
     if (isPrompt) {
-      if (!inputValue.trim()) return;
+      if (!dialog.allowEmpty && !inputValue.trim()) return;
       onResolve(inputValue.trim());
     } else {
       onResolve(true);
@@ -60,7 +60,7 @@ export function ConfirmDialog({ dialog, onResolve }) {
           "button",
           {
             type: "submit",
-            disabled: isPrompt && !inputValue.trim(),
+            disabled: isPrompt && !dialog.allowEmpty && !inputValue.trim(),
             className:
               "px-4 py-1.5 rounded-lg text-xs font-semibold text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed " +
               (isDanger

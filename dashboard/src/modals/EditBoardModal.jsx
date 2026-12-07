@@ -29,7 +29,8 @@ export function EditBoardModal(props) {
     isSettingUpGhIssues = false,
     handleTriggerGhIssuesSetup = () => {},
     handleAddBoardRepo = () => {},
-    handleDeleteBoardRepo = () => {}
+    handleDeleteBoardRepo = () => {},
+    onOpenCronModal = null
   } = props;
 
   const [newRepoAlias, setNewRepoAlias] = React.useState("");
@@ -451,13 +452,15 @@ export function EditBoardModal(props) {
         React.createElement(
           "div",
           { className: "space-y-1.5" },
-          React.createElement("label", { className: "block text-xs font-semibold text-slate-400 tracking-wide" }, "Description"),
-          React.createElement("input", {
-            className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors",
-            placeholder: "Short description of this board's scope",
+          React.createElement("label", { className: "block text-xs font-semibold text-slate-400 tracking-wide" }, "Product Goals & Scope (description)"),
+          React.createElement("textarea", {
+            rows: 3,
+            className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors resize-y leading-relaxed",
+            placeholder: "Target users, core product goals, and near-term priorities for this board",
             value: editBoardForm.description || "",
             onChange: (e) => setEditBoardForm({ ...editBoardForm, description: e.target.value })
-          })
+          }),
+          React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Scheduled PO Ideation uses this field as its primary product goals when proposing new features.")
         ),
 
         // Max Concurrent Running
@@ -563,6 +566,27 @@ export function EditBoardModal(props) {
             "div",
             { className: "p-2 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] leading-relaxed" },
             "⚠️ Auto EGM runs 2 sessions (Elephant draft + Goldfish audit, pinned to default quality, max 2 concurrent EGM tasks per board) and always parks in Human: spec_approval. Legacy parked cards and synced GitHub/Jira issues are never auto-dispatched."
+          )
+        ),
+
+        // Cross-link to Scheduled PO Ideation in CronModal (single source of truth in Cron Jobs)
+        onOpenCronModal && React.createElement(
+          "div",
+          { className: "pt-2 border-t border-slate-800/60 flex flex-wrap items-center justify-between gap-2" },
+          React.createElement(
+            "div",
+            null,
+            React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "💡 Scheduled PO Ideation"),
+            React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Enable opt-in product proposals and adjust cadence (6–168h) in Cron Automation.")
+          ),
+          React.createElement(
+            "button",
+            {
+              type: "button",
+              onClick: () => onOpenCronModal("po_ideation", editBoardForm.slug || ""),
+              className: "px-3 py-1.5 rounded-lg text-xs font-semibold text-fuchsia-300 hover:text-white bg-fuchsia-950/60 hover:bg-fuchsia-900/70 border border-fuchsia-800/60 transition-colors cursor-pointer shrink-0"
+            },
+            "⏰ Manage in Cron Jobs →"
           )
         )
       ),

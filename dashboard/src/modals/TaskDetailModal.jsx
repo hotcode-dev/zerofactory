@@ -13,6 +13,7 @@ export function TaskDetailModal(props) {
     boards = [],
     handleUpdateTask,
     handleDeleteTask,
+    handleDismissTask,
     handleRunAgent,
     handleStopTaskSession,
     stoppingSessionId,
@@ -103,6 +104,15 @@ export function TaskDetailModal(props) {
         "div",
         { className: "flex items-center gap-2 sm:gap-3 min-w-0" },
         React.createElement("span", { className: "font-mono text-xs font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700/60 shrink-0" }, selectedTask.id),
+        taskMeta && taskMeta.source === "po_ideation" &&
+          React.createElement(
+            "span",
+            {
+              className: "font-mono text-xs font-semibold px-2 py-0.5 rounded bg-fuchsia-950/80 text-fuchsia-300 border border-fuchsia-800/60 shadow-xs shrink-0",
+              title: "Scheduled PO Ideation Proposal"
+            },
+            "💡 PO Proposal"
+          ),
         (() => {
           const tags = Array.isArray(selectedTask.tags) ? selectedTask.tags : (typeof selectedTask.tags === "string" ? selectedTask.tags.split(",") : []);
           const cleanTags = tags.map(x => String(x).trim().toLowerCase());
@@ -142,13 +152,46 @@ export function TaskDetailModal(props) {
         React.Fragment,
         null,
         React.createElement(
-          "button",
-          {
-            type: "button",
-            className: "px-3.5 py-1.5 rounded-lg text-xs font-medium text-rose-400 hover:text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 transition-colors cursor-pointer shrink-0",
-            onClick: () => handleDeleteTask(selectedTask.id)
-          },
-          "Delete Task"
+          "div",
+          { className: "flex items-center gap-2 shrink-0" },
+          React.createElement(
+            "button",
+            {
+              type: "button",
+              className: "px-3.5 py-1.5 rounded-lg text-xs font-medium text-rose-400 hover:text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 transition-colors cursor-pointer shrink-0",
+              onClick: () => handleDeleteTask(selectedTask.id)
+            },
+            "Delete Task"
+          ),
+          !["building", "packaging", "review", "awaiting_merge", "done"].includes(selectedTask.stage) &&
+            selectedTask.status !== "done" &&
+            !taskMeta?.approved_at &&
+            !selectedTask.pr_url &&
+            React.createElement(
+              "button",
+              {
+                type: "button",
+                className: "px-3.5 py-1.5 rounded-lg text-xs font-medium text-amber-300 hover:text-amber-200 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 transition-colors cursor-pointer shrink-0",
+                title: "Dismiss this pre-approval proposal or task and record a rejected_proposal memory",
+                onClick: async () => {
+                  const reason = props.promptAction
+                    ? await props.promptAction({
+                        title: "Dismiss Proposal / Task",
+                        message: "Optionally explain why this proposal or task is not wanted. Zero Factory will delete the card and store a rejected_proposal memory so Scheduled PO Ideation avoids re-proposing it.",
+                        placeholder: "Optional reason (leave blank to dismiss without a note)...",
+                        confirmLabel: "Dismiss",
+                        variant: "danger",
+                        allowEmpty: true
+                      })
+                    : "";
+                  if (reason === null || reason === undefined) return;
+                  if (handleDismissTask) {
+                    await handleDismissTask(selectedTask.id, reason);
+                  }
+                }
+              },
+              "✕ Dismiss"
+            )
         ),
         React.createElement(
           "div",

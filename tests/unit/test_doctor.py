@@ -211,3 +211,54 @@ def test_doctor_warns_on_profile_llm_drift_without_leaking_secrets(
         report2 = pm.run_doctor()
         by_id2 = {c["id"]: c for c in report2["checks"]}
         assert by_id2["profile_llm_config"]["status"] == "ok"
+
+
+def test_doctor_warns_when_po_ideation_enabled_but_cron_scheduler_disabled(
+    tmp_path, monkeypatch
+):
+    """run_doctor emits a warning when PO ideation is enabled on a board while enable_cron_scheduler=false."""
+    db_file = tmp_path / "doctor_po.db"
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setenv("ZEROFACTORY_DB", str(db_file))
+    monkeypatch.setenv("GH_TOKEN", "ghp_test")
+    pm.ensure_zf_profiles(force=True)
+
+    with sqlite3.connect(str(db_file)) as conn:
+        conn.execute(
+            "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT, updated_at INTEGER)"
+        )
+        conn.execute(
+            "INSERT INTO settings VALUES ('enable_cron_scheduler', 'false', 1000)"
+        )
+        conn.execute(
+            "INSERT INTO settings VALUES ('cron_enabled_zero-factory-po-ideation-my-app', 'true', 1000)"
+        )
+        conn.commit()
+
+    with (
+        mock.patch.object(
+            pm.shutil, "which", side_effect=lambda cmd: f"/usr/bin/{cmd}"
+        ),
+        mock.patch.object(pm, "check_gh_auth_status", return_value=True),
+    ):
+        report_warn = pm.run_doctor(use_cache=False)
+    by_id = {c["id"]: c for c in report_warn["checks"]}
+    assert "po_ideation_scheduler" in by_id
+    assert by_id["po_ideation_scheduler"]["status"] == "warn"
+    assert "my-app" in by_id["po_ideation_scheduler"]["detail"]
+
+    # Enabling global cron scheduler clears the warning
+    with sqlite3.connect(str(db_file)) as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO settings VALUES ('enable_cron_scheduler', 'true', 1001)"
+        )
+        conn.commit()
+
+    with (
+        mock.patch.object(
+            pm.shutil, "which", side_effect=lambda cmd: f"/usr/bin/{cmd}"
+        ),
+        mock.patch.object(pm, "check_gh_auth_status", return_value=True),
+    ):
+        report_ok = pm.run_doctor(use_cache=False)
+    assert "po_ideation_scheduler" not in {c["id"] for c in report_ok["checks"]}

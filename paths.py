@@ -121,6 +121,58 @@ VALID_QUALITY_MODES = ("default", "thorough")
 VALID_TRIAGE_MODES = ("grill", "egm", "auto_egm")
 
 
+def is_unapproved_po_proposal(
+    task_row: Any,
+    meta: dict[str, Any] | str | None = None,
+) -> bool:
+    """Return True iff task is an unapproved PO ideation proposal (safe against post-approval/split tasks)."""
+    if meta is None and task_row is not None:
+        raw_m = (
+            task_row.get("metadata")
+            if isinstance(task_row, dict)
+            else (
+                task_row["metadata"]
+                if hasattr(task_row, "keys") and "metadata" in task_row.keys()
+                else None
+            )
+        )
+        meta = raw_m
+    if isinstance(meta, str):
+        try:
+            parsed = json.loads(meta or "{}")
+            meta_dict = parsed if isinstance(parsed, dict) else {}
+        except Exception:
+            meta_dict = {}
+    elif isinstance(meta, dict):
+        meta_dict = meta
+    else:
+        meta_dict = {}
+
+    if str(meta_dict.get("source") or "").strip().lower() != "po_ideation":
+        return False
+    if meta_dict.get("approved_at"):
+        return False
+    if meta_dict.get("decomposed_from"):
+        return False
+
+    if isinstance(task_row, dict):
+        pr_url = task_row.get("pr_url")
+        status = task_row.get("status")
+    elif task_row is not None and hasattr(task_row, "keys"):
+        keys = task_row.keys()
+        pr_url = task_row["pr_url"] if "pr_url" in keys else None
+        status = task_row["status"] if "status" in keys else None
+    else:
+        pr_url = None
+        status = None
+
+    if pr_url and str(pr_url).strip():
+        return False
+    if str(status or "").strip().lower() == "done":
+        return False
+    return True
+
+
 def normalize_quality_mode(value: Any) -> str:
     """Normalize a board ``quality_mode`` value onto ``"default"`` or ``"thorough"``."""
     if not isinstance(value, str):

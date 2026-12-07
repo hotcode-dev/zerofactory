@@ -14,12 +14,14 @@ from typing import Any, Dict, List, Optional
 try:
     from .dashboard.plugin_api import (
         ACTIVITY_ACTORS,
+        VALID_MEMORY_CATEGORIES,
         BoardCreate,
         BoardUpdate as _BoardUpdate,
         CommentCreate,
         MemoryCreate,
         TaskApproveRequest,
         TaskCreate,
+        TaskDismissRequest,
         TaskMove,
         TaskRecoverRequest,
         TaskRejectRequest,
@@ -34,6 +36,7 @@ try:
     )
     from .dashboard.plugin_api import (
         approve_task as _approve_task,
+        dismiss_task as _dismiss_task,
         recover_task as _recover_task,
         reject_task as _reject_task,
         report_task_bug as _report_task_bug,
@@ -105,12 +108,14 @@ except ImportError:
         sys.path.insert(0, str(current_dir / "dashboard"))
     from plugin_api import (  # type: ignore
         ACTIVITY_ACTORS,
+        VALID_MEMORY_CATEGORIES,
         BoardCreate,
         BoardUpdate as _BoardUpdate,
         CommentCreate,
         MemoryCreate,
         TaskApproveRequest,
         TaskCreate,
+        TaskDismissRequest,
         TaskMove,
         TaskRecoverRequest,
         TaskRejectRequest,
@@ -125,6 +130,7 @@ except ImportError:
     )
     from plugin_api import (
         approve_task as _approve_task,
+        dismiss_task as _dismiss_task,
         recover_task as _recover_task,
         reject_task as _reject_task,
         report_task_bug as _report_task_bug,
@@ -641,6 +647,23 @@ def register(ctx: Any):
             help="Author/actor requesting the revision",
         )
 
+        # dismiss
+        p_dismiss = subparsers.add_parser(
+            "dismiss",
+            help="Dismiss a pre-approval task or PO proposal and record a rejected_proposal memory",
+        )
+        p_dismiss.add_argument("task_id", help="Task ID to dismiss")
+        p_dismiss.add_argument(
+            "--reason",
+            default="",
+            help="Optional reason why the proposal or task was dismissed",
+        )
+        p_dismiss.add_argument(
+            "--actor",
+            default=None,
+            help="Author/actor dismissing the task (defaults to HERMES_PROFILE or 'user')",
+        )
+
         # triage
         p_triage = subparsers.add_parser(
             "triage",
@@ -844,6 +867,7 @@ def register(ctx: Any):
         p_bdelete.add_argument("slug", help="Board slug to delete")
 
         # memory
+        _memory_categories = sorted(VALID_MEMORY_CATEGORIES)
         p_mem = subparsers.add_parser(
             "memory", help="Manage native board memories & repository knowledge"
         )
@@ -853,7 +877,7 @@ def register(ctx: Any):
         p_mlist.add_argument(
             "--category",
             default=None,
-            help="Category filter (decision, gotcha, convention, rejected_path, general)",
+            help=f"Category filter ({', '.join(_memory_categories)})",
         )
         p_mlist.add_argument("--query", "-q", default=None, help="Keyword search query")
 
@@ -869,7 +893,7 @@ def register(ctx: Any):
         p_madd.add_argument(
             "--category",
             default="general",
-            choices=["decision", "gotcha", "convention", "rejected_path", "general"],
+            choices=_memory_categories,
             help="Category",
         )
         p_madd.add_argument("--tags", default=None, help="Comma-separated tags")
@@ -920,6 +944,31 @@ def register(ctx: Any):
     def cmd_run(args: argparse.Namespace):
         init_db()
         action = getattr(args, "action", "list")
+
+        if os.environ.get("ZEROFACTORY_PO_IDEATION") == "1":
+            allowed_po_ideation = (
+                action in ("list", "stats", "create")
+                or not action
+                or (
+                    action == "board"
+                    and (getattr(args, "board_action", "list") or "list") == "list"
+                )
+                or (
+                    action == "memory"
+                    and (getattr(args, "memory_action", "list") or "list") == "list"
+                )
+                or (
+                    action == "cron"
+                    and (getattr(args, "cron_action", "list") or "list") == "list"
+                )
+            )
+            if not allowed_po_ideation:
+                print(
+                    f"Error: CLI action '{action}' is blocked during PO Ideation sessions "
+                    "(only read commands and 'create' are allowed).",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
 
         workflow_kind = (
             (os.environ.get("ZEROFACTORY_WORKFLOW_KIND") or "").strip().lower()
@@ -1109,12 +1158,23 @@ def register(ctx: Any):
                 if tags_arg
                 else None
             )
+            is_po_ideation_env = os.environ.get("ZEROFACTORY_PO_IDEATION") == "1"
+            is_idle_scan_env = os.environ.get("ZEROFACTORY_IDLE_SCAN") == "1"
+            create_status = "triage" if is_po_ideation_env else args.status
+            create_priority = "P3" if is_po_ideation_env else args.priority
+            create_assignee = "human" if is_po_ideation_env else args.assignee
+            create_meta: Optional[Dict[str, Any]] = None
+            if is_po_ideation_env:
+                create_meta = {"source": "po_ideation"}
+            elif is_idle_scan_env:
+                create_meta = {"source": "idle_scanner"}
+
             req = TaskCreate(
                 title=args.title,
                 description=desc,
-                status=args.status,
-                priority=args.priority,
-                assignee=args.assignee,
+                status=create_status,
+                priority=create_priority,
+                assignee=create_assignee,
                 board_slug=args.board,
                 repo_alias=getattr(args, "repo", None),
                 target_repos=target_repos_list,
@@ -1124,8 +1184,14 @@ def register(ctx: Any):
                 dedup_key=getattr(args, "dedup_key", None),
                 tags=tags_list,
                 actor=actor_val,
+                metadata=create_meta,
             )
-            res = _create_task(req)
+            try:
+                res = _create_task(req)
+            except Exception as e:
+                err_msg = getattr(e, "detail", str(e))
+                print(f"Error creating task: {err_msg}", file=sys.stderr)
+                sys.exit(1)
             if res.get("duplicate"):
                 print(
                     f"[Duplicate Skipped] {res.get('message', 'Task already exists')}"
@@ -1383,6 +1449,24 @@ def register(ctx: Any):
             print(
                 f"\n✓ Revision requested for task {args.task_id} → status {res.get('status')} ({res.get('assignee')})\n"
             )
+
+        elif action == "dismiss":
+            actor = getattr(args, "actor", None) or get_active_profile() or "user"
+            reason = getattr(args, "reason", "") or ""
+            try:
+                res = _dismiss_task(
+                    args.task_id, TaskDismissRequest(reason=reason, actor=actor)
+                )
+                print(
+                    f"\n✓ Dismissed task {args.task_id} (recorded rejected_proposal memory {res.get('memory_id')})\n"
+                )
+            except Exception as e:
+                err_msg = getattr(e, "detail", str(e))
+                print(
+                    f"✗ Failed to dismiss task '{args.task_id}': {err_msg}",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
 
         elif action == "triage":
             actor = getattr(args, "actor", None) or get_active_profile() or "user"

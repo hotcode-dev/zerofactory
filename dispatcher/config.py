@@ -114,6 +114,14 @@ VALID_PROFILES = tuple(PROFILE_MAP)
 # Per-board EGM WIP cap (spec_draft + spec_audit + spec_approval) for creation-time Auto EGM routing.
 AUTO_EGM_BOARD_WIP_CAP = 2
 
+# Scheduled PO Ideation bounds and defaults.
+PO_IDEATION_DEFAULT_INTERVAL_HOURS = 24
+PO_IDEATION_MIN_INTERVAL_HOURS = 6
+PO_IDEATION_MAX_INTERVAL_HOURS = 168
+PO_IDEATION_MAX_TURNS = 25
+PO_IDEATION_TIMEOUT_SECONDS = 600
+PO_IDEATION_MAX_DIGEST_BYTES = 32768
+
 # Per-board quality_mode dispatch policy constants.
 THOROUGH_MAX_TURNS: dict[str, int] = {
     "zf-orchestrator": 150,
@@ -327,6 +335,8 @@ def is_worker_or_child_process() -> bool:
     if profile in ("zf-builder", "zf-reviewer", "zf-orchestrator", "zf-goldfish"):
         return True
     if os.environ.get("ZEROFACTORY_IDLE_SCAN") == "1":
+        return True
+    if os.environ.get("ZEROFACTORY_PO_IDEATION") == "1":
         return True
     if os.environ.get("ZEROFACTORY_WORKFLOW_KIND"):
         return True

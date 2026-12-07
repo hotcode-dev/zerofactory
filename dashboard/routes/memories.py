@@ -149,26 +149,27 @@ def create_board_memory(slug: str, req: MemoryCreate):
         )
         conn.commit()
 
-    try:
+    if cat != "rejected_proposal":
         try:
-            from ..memory_service import get_mem0_client
-        except (ImportError, ValueError):
-            from memory_service import get_mem0_client  # type: ignore
-        client = get_mem0_client()
-        if client:
-            client.add(
-                req.content.strip(),
-                user_id=slug,
-                metadata={
-                    "memory_id": mem_id,
-                    "category": cat,
-                    "task_id": req.task_id or "",
-                    "author": author,
-                    "tags": req.tags or [],
-                },
-            )
-    except Exception as _me:
-        _log.debug("Mem0 memory index failed: %s", _me)
+            try:
+                from ..memory_service import get_mem0_client
+            except (ImportError, ValueError):
+                from memory_service import get_mem0_client  # type: ignore
+            client = get_mem0_client()
+            if client:
+                client.add(
+                    req.content.strip(),
+                    user_id=slug,
+                    metadata={
+                        "memory_id": mem_id,
+                        "category": cat,
+                        "task_id": req.task_id or "",
+                        "author": author,
+                        "tags": req.tags or [],
+                    },
+                )
+        except Exception as _me:
+            _log.debug("Mem0 memory index failed: %s", _me)
 
     return {
         "ok": True,
@@ -205,11 +206,13 @@ def update_board_memory(memory_id: str, req: MemoryUpdate):
 
         updates = []
         params = []
+        new_cat: str | None = None
         if req.category is not None:
             cat = req.category.strip().lower()
             if cat in VALID_MEMORY_CATEGORIES:
                 updates.append("category = ?")
                 params.append(cat)
+                new_cat = cat
         if req.content is not None:
             stripped_content = req.content.strip()
             if not stripped_content:
@@ -236,6 +239,20 @@ def update_board_memory(memory_id: str, req: MemoryUpdate):
                 f"UPDATE board_memories SET {', '.join(updates)} WHERE id = ?", params
             )
             conn.commit()
+
+        if new_cat == "rejected_proposal":
+            try:
+                try:
+                    from ..memory_service import get_mem0_client
+                except (ImportError, ValueError):
+                    from memory_service import get_mem0_client  # type: ignore
+                client = get_mem0_client()
+                if client:
+                    client.delete(memory_id)
+            except Exception as _md:
+                _log.debug(
+                    "Mem0 cleanup on recategorize to rejected_proposal failed: %s", _md
+                )
 
         cursor.execute(
             "SELECT id, board_slug, task_id, category, content, tags, author, created_at, updated_at FROM board_memories WHERE id = ?",
