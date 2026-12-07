@@ -276,6 +276,19 @@ export function NewTaskModal(props) {
               })
             )
           ),
+          Boolean(activeBoardObj && activeBoardObj.auto_egm_enabled && newTaskForm.status === "triage") &&
+          React.createElement(
+            "div",
+            { className: "p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200 text-[11px] leading-relaxed flex items-start gap-2" },
+            React.createElement("span", { className: "shrink-0" }, "⚡"),
+            React.createElement(
+              "span",
+              null,
+              "Auto EGM is enabled on ",
+              React.createElement("span", { className: "font-mono font-semibold" }, activeBoardObj.slug),
+              ": new Triage tasks automatically start spec drafting and Goldfish audit (up to 2 concurrent EGM tasks) before parking in Human: spec_approval."
+            )
+          ),
           React.createElement(
             "div",
             { className: "space-y-1.5" },

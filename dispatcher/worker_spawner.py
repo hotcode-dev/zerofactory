@@ -390,11 +390,21 @@ def spawn_agent_worker(
 
         target_repos_val = task_meta.get("target_repos") or []
         is_recovery = task_meta.get("triage_phase") == "recovery"
+        is_auto_egm = bool(task_meta.get("auto_egm"))
         is_egm = bool(
             task_meta.get("egm")
+            or is_auto_egm
             or task_meta.get("triage_phase") == "elephant_drafting"
             or (isinstance(target_repos_val, list) and len(target_repos_val) > 1)
             or task_meta.get("category") == "epic"
+        )
+        revision_count = int(task_meta.get("revision_count") or 0)
+        existing_spec = str(task_meta.get("specification") or "").strip()
+        prior_spec_block = (
+            f"### 📄 Previous Specification Draft (Revision Round {revision_count}):\n"
+            f"```markdown\n{existing_spec}\n```\n\n"
+            if (revision_count > 0 and existing_spec)
+            else ""
         )
 
         if is_recovery:
@@ -417,6 +427,31 @@ def spawn_agent_worker(
                 f"3. EXTERNAL / INFRASTRUCTURE BLOCKER REQUIRING HUMAN:\n"
                 f"   If the task requires credentials, external infrastructure, or human intervention:\n"
                 f'   hermes zerofactory block {task_id} --reason "<clear explanation for the human operator>"\n'
+            )
+        elif is_auto_egm:
+            goal_instructions = (
+                f"Your goal as Orchestrator (Standalone Auto EGM - Non-Interactive Elephant Drafting Protocol):\n"
+                f"You are the Elephant architect in standalone Auto EGM mode.\n"
+                f"Your job is to inspect the codebase, commit to minimal reversible defaults without pausing for human Q&A, and record a complete technical specification for zf-goldfish audit and human approval.\n\n"
+                f"1. STRICT AUTO EGM BOUNDARIES:\n"
+                f"   - DO NOT post Grill-with-Docs interview questions or pause for human replies.\n"
+                f"   - DO NOT run `hermes zerofactory move {task_id} triage --assignee human` or any `move`, `approve`, or `split` command.\n"
+                f"   - DO NOT run `hermes zerofactory memory add` before human approval.\n\n"
+                f"2. GROUND IN DOCUMENTATION & REPOSITORY PATTERNS:\n"
+                f"   - Inspect repository documentation (openwiki/, README.md, architecture docs) and code in {workdir}.\n"
+                f"   - Follow existing conventions and the Ponytail Ladder of Laziness (reuse existing helpers, minimal diff).\n\n"
+                f"3. DRAFT TECHNICAL SPECIFICATION & COMMIT TO SUBSTRATE:\n"
+                f"   - If this is a revision round, address all human feedback above and revise the previous draft.\n"
+                f"   - Include these required sections in your specification markdown:\n"
+                f"     * `## Assumptions & Reversible Defaults` (explicit list of every assumption and default chosen without human Q&A)\n"
+                f"     * `## Existing Code to Reuse` (exact file paths and symbols to call instead of reinventing utilities)\n"
+                f"     * `## Do Not Touch / Non-Goals` (explicit negative scope to prevent drive-by refactors)\n"
+                f"     * Architectural boundaries, file targets, and step-by-step implementation plan\n"
+                f"     * Concrete, mechanically testable acceptance criteria and verification commands\n"
+                f"   - Record the finalized specification:\n"
+                f'     hermes zerofactory update {task_id} --specification "<full specification markdown>"\n'
+                f"   - Finish your turn cleanly with exit code 0.\n"
+                f"     Zero Factory will automatically dispatch zf-goldfish to audit your specification before parking for human approval.\n"
             )
         elif is_egm:
             goal_instructions = (
@@ -513,6 +548,7 @@ def spawn_agent_worker(
             f"{arch_block}"
             f"{deps_block}"
             f"{openwiki_info}"
+            f"{prior_spec_block}"
             f"{task_comments_context}"
             f"{goal_instructions}"
         )
@@ -524,37 +560,11 @@ def spawn_agent_worker(
         )
         revision_count = int(task_meta.get("revision_count", 0))
 
-        task_comments_context = ""
-        try:
-            _db = Path(os.environ.get("ZEROFACTORY_DB") or get_db_path())
-            if _db.exists():
-                with sqlite3.connect(str(_db)) as _c:
-                    _c.row_factory = sqlite3.Row
-                    _cur = _c.cursor()
-                    _cur.execute(
-                        "SELECT author, body, created_at FROM task_comments WHERE task_id = ? ORDER BY created_at ASC",
-                        (task_id,),
-                    )
-                    _cmt_rows = _cur.fetchall()
-                    if _cmt_rows:
-                        _cmt_blocks = []
-                        for idx, r in enumerate(_cmt_rows, 1):
-                            _cmt_blocks.append(
-                                f"### Comment #{idx} (by @{r['author']}):\n{r['body']}"
-                            )
-                        task_comments_context = (
-                            "### 💬 Previous Discussion & Revision History:\n"
-                            + "\n\n".join(_cmt_blocks)
-                            + "\n\n"
-                        )
-        except Exception as e:
-            _log.debug("Could not inspect task_comments for goldfish prompt: %s", e)
-
         goal_instructions = (
             f"Your role as Spec Auditor (zf-goldfish):\n"
             f"You are the Goldfish Auditor in the Sequential EGM Triage Pipeline (Revision Round {revision_count}).\n"
-            f"You have ZERO memory of prior turns. You evaluate the drafted specification with radical skepticism.\n"
-            f"You do not write implementation code and do not modify files.\n\n"
+            f"You have ZERO memory of prior turns or prior comments. You evaluate the drafted specification with radical skepticism.\n"
+            f"You are strictly read-only: do not modify files and do not run shell commands.\n\n"
             f"### Drafted Specification to Audit:\n"
             f"```markdown\n{draft_spec}\n```\n\n"
             f"### Audit Guidelines (Ponytail 7-Rung Ladder of Laziness & Acceptance Criteria):\n"
@@ -564,16 +574,13 @@ def spawn_agent_worker(
             f"4. Interface Boundaries & Multi-Repo Contracts: Are cross-service APIs, endpoints, and schemas explicitly defined without ambiguity?\n"
             f"5. Edge Cases & Concurrency: Flag unhandled failure modes, race conditions, missing timeouts, or security risks.\n\n"
             f"### Required Output:\n"
-            f"1. Formulate your audit findings categorized by severity:\n"
+            f"1. Output your full audit report directly in your final response (Zero Factory harvests your final assistant message automatically; do NOT attempt shell commands):\n"
             f"   - 🔴 **Blocker**: Critical flaws, missing contracts, or severe over-engineering that must be revised.\n"
             f"   - 🟡 **Major**: Notable design concerns or testing gaps that should be addressed.\n"
             f"   - 🟢 **Nit**: Minor suggestions or style preferences.\n"
-            f"2. Conclude with an unambiguous recommendation:\n"
+            f"2. End your final response with one exact verdict line as the last non-empty line:\n"
             f"   - `### SPEC AUDIT: APPROVED` (if no Blockers exist)\n"
             f"   - `### SPEC AUDIT: REVISION REQUESTED` (if one or more Blockers exist)\n"
-            f"3. Post your audit report directly to the task discussion:\n"
-            f'   hermes zerofactory comment {task_id} "<audit report markdown>"\n'
-            f"4. Finish your turn cleanly (exit 0). DO NOT move or update the task status; Zero Factory will automatically park the task for human review.\n"
         )
 
         prompt = (
@@ -586,7 +593,6 @@ def spawn_agent_worker(
             f"Workspace: {workdir}\n\n"
             f"{memories_block}"
             f"{arch_block}"
-            f"{task_comments_context}"
             f"{goal_instructions}"
         )
     else:
@@ -806,15 +812,23 @@ def spawn_agent_worker(
     log_dir.mkdir(parents=True, exist_ok=True)
     log_file_path = log_dir / f"worker_{task_id}.log"
 
-    env = build_minimal_child_env(
-        {
-            "HERMES_KANBAN_TASK": task_id,
-            "HERMES_KANBAN_STOP_NUDGE": "0",
-            "HERMES_KANBAN_WORKSPACE": str(workdir),
-            "TERMINAL_CWD": str(workdir),
-            "HERMES_PROFILE": assignee,
-        }
+    extra_env = {
+        "HERMES_KANBAN_TASK": task_id,
+        "HERMES_KANBAN_STOP_NUDGE": "0",
+        "HERMES_KANBAN_WORKSPACE": str(workdir),
+        "TERMINAL_CWD": str(workdir),
+        "HERMES_PROFILE": assignee,
+    }
+    is_auto_egm_worker = (
+        assignee == "zf-orchestrator"
+        and bool(task_meta.get("auto_egm"))
+        and task_meta.get("triage_phase") != "recovery"
     )
+    if is_auto_egm_worker:
+        extra_env["ZEROFACTORY_WORKFLOW_KIND"] = "auto_egm"
+    env = build_minimal_child_env(extra_env)
+    if not is_auto_egm_worker:
+        env.pop("ZEROFACTORY_WORKFLOW_KIND", None)
 
     try:
         cleanup_process_artifacts(task_id)

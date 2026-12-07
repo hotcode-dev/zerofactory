@@ -472,6 +472,32 @@ export function NewBoardModal(props) {
             { className: "p-2 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] leading-relaxed" },
             "⚠️ Warning: Auto-merge directly merges to target branch once approved. Ensure repository has comprehensive automated tests in .zerofactory/precommit.sh."
           )
+        ),
+
+        React.createElement(
+          "div",
+          { className: "pt-2 border-t border-slate-800/60 flex flex-col gap-1.5" },
+          React.createElement(
+            "div",
+            { className: "flex items-center justify-between" },
+            React.createElement(
+              "div",
+              null,
+              React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "⚡ Auto EGM (Draft & Audit New Tasks)"),
+              React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Route new non-external Triage tasks straight into 2-session spec drafting + Goldfish audit.")
+            ),
+            React.createElement("input", {
+              type: "checkbox",
+              className: "h-4 w-4 rounded border-slate-700 bg-slate-950 text-indigo-600 focus:ring-indigo-500 cursor-pointer",
+              checked: Boolean(newBoardForm.auto_egm_enabled),
+              onChange: (e) => setNewBoardForm({ ...newBoardForm, auto_egm_enabled: e.target.checked })
+            })
+          ),
+          Boolean(newBoardForm.auto_egm_enabled) && React.createElement(
+            "div",
+            { className: "p-2 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] leading-relaxed" },
+            "⚠️ Auto EGM runs 2 sessions (Elephant draft + Goldfish audit, pinned to default quality, max 2 concurrent EGM tasks per board) and always parks in Human: spec_approval. Synced GitHub/Jira issues are never auto-dispatched."
+          )
         )
       ),
 

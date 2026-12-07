@@ -167,17 +167,59 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
 
                     try:
                         cursor.execute("""
-                            SELECT id, title, description, priority, workspace_path, assignee, tenant, branch_name, metadata, board_slug, status, repo_alias FROM tasks
+                            SELECT id, title, description, priority, workspace_path, assignee, tenant, branch_name, metadata, board_slug, status, repo_alias, created_at FROM tasks
                             WHERE status = 'todo' OR (status = 'triage' AND assignee = 'zf-orchestrator')
                             ORDER BY CASE priority WHEN 'P0' THEN 0 WHEN 'P1' THEN 1 WHEN 'P2' THEN 2 WHEN 'P3' THEN 3 ELSE 4 END, created_at ASC
                         """)
                     except sqlite3.OperationalError:
                         cursor.execute("""
-                            SELECT id, title, description, priority, workspace_path, assignee, tenant, branch_name, metadata, board_slug, status, NULL as repo_alias FROM tasks
+                            SELECT id, title, description, priority, workspace_path, assignee, tenant, branch_name, metadata, board_slug, status, NULL as repo_alias, created_at FROM tasks
                             WHERE status = 'todo' OR (status = 'triage' AND assignee = 'zf-orchestrator')
                             ORDER BY CASE priority WHEN 'P0' THEN 0 WHEN 'P1' THEN 1 WHEN 'P2' THEN 2 WHEN 'P3' THEN 3 ELSE 4 END, created_at ASC
                         """)
-                    for row in cursor.fetchall():
+                    candidate_rows = list(cursor.fetchall())
+                    _prio_map = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
+                    triage_slots: list[int] = []
+                    triage_items: list[tuple[tuple[int, int, int, int], Any]] = []
+                    for _idx, _crow in enumerate(candidate_rows):
+                        _c_asgn = normalize_assignee(_crow["assignee"] or "zf-builder")
+                        if _c_asgn in ("zf-orchestrator", "zf-goldfish"):
+                            try:
+                                _c_meta = json.loads(_crow["metadata"] or "{}")
+                                if not isinstance(_c_meta, dict):
+                                    _c_meta = {}
+                            except Exception:
+                                _c_meta = {}
+                            _is_rec = (
+                                _c_asgn == "zf-orchestrator"
+                                and _c_meta.get("triage_phase") == "recovery"
+                            )
+                            _is_gf = _c_asgn == "zf-goldfish"
+                            _is_manual = not bool(_c_meta.get("auto_egm"))
+                            _tier = (
+                                0
+                                if _is_rec
+                                else (1 if _is_gf else (2 if _is_manual else 3))
+                            )
+                            _prio = _prio_map.get(_crow["priority"] or "P2", 4)
+                            _is_scan = (
+                                1 if _c_meta.get("source") == "idle_scanner" else 0
+                            )
+                            _created = (
+                                int(_crow["created_at"] or 0)
+                                if "created_at" in _crow.keys()
+                                else 0
+                            )
+                            triage_slots.append(_idx)
+                            triage_items.append(
+                                ((_tier, _prio, _is_scan, _created), _crow)
+                            )
+                    if len(triage_items) > 1:
+                        triage_items.sort(key=lambda item: item[0])
+                        for _slot, (_, _sorted_row) in zip(triage_slots, triage_items):
+                            candidate_rows[_slot] = _sorted_row
+
+                    for row in candidate_rows:
                         if (
                             active_count >= max_active_tasks
                             or llm_workers >= max_llm_workers
@@ -398,9 +440,17 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                         board_quality_mode = get_board_quality_mode(
                             cursor, row["board_slug"]
                         )
+                        effective_quality_mode = (
+                            "default"
+                            if (
+                                meta.get("auto_egm")
+                                or meta.get("source") == "po_ideation"
+                            )
+                            else board_quality_mode
+                        )
                         reasoning_override, max_turns_override = (
                             resolve_thorough_worker_overrides(
-                                board_quality_mode, assignee
+                                effective_quality_mode, assignee
                             )
                         )
 
@@ -414,9 +464,9 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                                 workspace_path,
                                 branch_name,
                                 board_slug=row["board_slug"],
-                                metadata=row["metadata"],
+                                metadata=json.dumps(meta),
                                 repo_alias=repo_alias,
-                                quality_mode=board_quality_mode,
+                                quality_mode=effective_quality_mode,
                                 reasoning_override=reasoning_override,
                                 max_turns_override=max_turns_override,
                             )
@@ -450,7 +500,7 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                                 "started_at": now,
                                 "ended_at": None,
                                 "pid": pid,
-                                "quality_mode": board_quality_mode,
+                                "quality_mode": effective_quality_mode,
                                 "reasoning_override": reasoning_override,
                                 "max_turns_override": max_turns_override,
                             }
@@ -480,7 +530,7 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                                 (
                                     f"Agent {assignee} dispatched to work on task "
                                     f"(PID: {pid or 'skipped'}, Session: {session_id or 'auto'}, "
-                                    f"Mode: {board_quality_mode}, "
+                                    f"Mode: {effective_quality_mode}, "
                                     f"Reasoning: {reasoning_override or 'inherit'}, "
                                     f"MaxTurns: {max_turns_override or 'default'})"
                                 ),
@@ -512,7 +562,7 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                         cursor.execute("""
                             SELECT id, title, workspace_path, assignee, tenant, branch_name, pr_url, board_slug, status, metadata, repo_alias, tags, description FROM tasks
                             WHERE (status != 'done' AND pr_url IS NOT NULL AND pr_url != '')
-                               OR (status = 'blocked' AND assignee NOT IN ('zf-reviewer', 'human', 'zf-orchestrator'))
+                               OR (status = 'blocked' AND assignee NOT IN ('zf-reviewer', 'human', 'zf-orchestrator', 'zf-goldfish'))
                                OR (status = 'running' AND metadata LIKE '%"awaiting_pr": true%')
                                OR (status = 'done' AND (workspace_path IS NOT NULL OR metadata LIKE '%"close_pr": true%'))
                         """)
@@ -520,7 +570,7 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                         cursor.execute("""
                             SELECT id, title, workspace_path, assignee, tenant, branch_name, pr_url, board_slug, status, metadata, NULL as repo_alias, NULL as tags, description FROM tasks
                             WHERE (status != 'done' AND pr_url IS NOT NULL AND pr_url != '')
-                               OR (status = 'blocked' AND assignee NOT IN ('zf-reviewer', 'human', 'zf-orchestrator'))
+                               OR (status = 'blocked' AND assignee NOT IN ('zf-reviewer', 'human', 'zf-orchestrator', 'zf-goldfish'))
                                OR (status = 'running' AND metadata LIKE '%"awaiting_pr": true%')
                                OR (status = 'done' AND (workspace_path IS NOT NULL OR metadata LIKE '%"close_pr": true%'))
                         """)
@@ -529,13 +579,14 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                         title = row["title"]
                         assignee = row["assignee"]
                         status = row["status"]
-                        # Triage and orchestrator tasks must never be routed to reviewer or PR generation
+                        # Triage, orchestrator, and goldfish tasks must never be routed to reviewer or PR generation
                         if (
                             assignee
                             in (
                                 "zf-reviewer",
                                 "human",
                                 "zf-orchestrator",
+                                "zf-goldfish",
                             )
                             or status == "triage"
                         ) and not row["pr_url"]:
@@ -680,6 +731,7 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                                 in (
                                     "zf-reviewer",
                                     "zf-orchestrator",
+                                    "zf-goldfish",
                                     "human",
                                 )
                                 or not workspace_path
@@ -706,6 +758,7 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                                 "zf-reviewer",
                                 "human",
                                 "zf-orchestrator",
+                                "zf-goldfish",
                             )
                             and row["status"] != "triage"
                             and (

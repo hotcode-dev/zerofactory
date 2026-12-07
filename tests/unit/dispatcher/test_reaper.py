@@ -997,3 +997,388 @@ def test_reap_active_workers_exit0_clears_stale_failure_state():
     ):
         assert key not in saved_meta, f"{key} should have been deleted on exit 0"
     conn.close()
+
+
+def _make_goldfish_state_db(
+    path: Path, sessions: list[tuple], messages: list[tuple]
+) -> Path:
+    conn = sqlite3.connect(str(path))
+    conn.execute(
+        "CREATE TABLE sessions (id TEXT PRIMARY KEY, title TEXT, started_at REAL)"
+    )
+    conn.execute(
+        "CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, role TEXT, content TEXT, tool_calls TEXT, timestamp REAL)"
+    )
+    conn.executemany(
+        "INSERT INTO sessions (id, title, started_at) VALUES (?, ?, ?)", sessions
+    )
+    conn.executemany(
+        "INSERT INTO messages (session_id, role, content, tool_calls, timestamp) VALUES (?, ?, ?, ?, ?)",
+        messages,
+    )
+    conn.commit()
+    conn.close()
+    return path
+
+
+def _make_full_reaper_conn() -> sqlite3.Connection:
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.executescript(
+        """
+        CREATE TABLE tasks (
+            id TEXT PRIMARY KEY,
+            title TEXT,
+            status TEXT,
+            assignee TEXT,
+            worker_pid INTEGER,
+            started_at INTEGER,
+            blocked_reason TEXT,
+            metadata TEXT,
+            created_at INTEGER,
+            updated_at INTEGER,
+            board_slug TEXT,
+            workspace_path TEXT
+        );
+        CREATE TABLE task_activity (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            task_id TEXT,
+            actor TEXT,
+            action TEXT,
+            details TEXT,
+            created_at INTEGER
+        );
+        CREATE TABLE task_comments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            task_id TEXT,
+            author TEXT,
+            body TEXT,
+            created_at INTEGER
+        );
+        """
+    )
+    return conn
+
+
+def test_harvest_goldfish_audit_parses_verdicts_ignores_tool_calls_and_is_idempotent(
+    tmp_path: Path,
+):
+    """Goldfish exit 0 harvests final non-tool assistant message from state.db, parses wrapped verdicts, and fails closed."""
+    import dispatcher
+    from dispatcher.config import _active_workers
+    from dispatcher.reaper import _harvest_goldfish_audit, _parse_goldfish_verdict
+
+    # 1. Verdict parser handles standard, wrapped, underscore, and unparseable formats
+    v1, hb1, bc1, _ = _parse_goldfish_verdict("Looks solid.\n### SPEC AUDIT: APPROVED")
+    assert (v1, hb1, bc1) == ("approved", False, 0)
+
+    v2, hb2, bc2, _ = _parse_goldfish_verdict(
+        "- 🔴 **Blocker**: Missing schema\n- 🔴 **Blocker**: Unbounded loop\n**### SPEC AUDIT: REVISION_REQUESTED**"
+    )
+    assert (v2, hb2, bc2) == ("revision_requested", True, 2)
+
+    v3, hb3, _, _ = _parse_goldfish_verdict("Missing canonical verdict line.")
+    assert (v3, hb3) == ("unparseable", True)
+
+    # 2. Full reaper harvest on zf-goldfish exit 0 (including auto_egm=True so auto_egm guard does not hijack goldfish)
+    now = 9000
+    state_db = _make_goldfish_state_db(
+        tmp_path / "goldfish_state.db",
+        sessions=[
+            ("sess-old", "Task ID: t-gf-1", now - 500),
+            ("sess-gf-1", "Task ID: t-gf-1", now - 20),
+        ],
+        messages=[
+            # Older tool-call turn must be ignored even if timestamp is higher
+            (
+                "sess-gf-1",
+                "assistant",
+                "Thinking about reading files...",
+                '[{"name":"read_file"}]',
+                now - 5,
+            ),
+            (
+                "sess-gf-1",
+                "assistant",
+                "- 🔴 **Blocker**: Missing timeout\n\n### SPEC AUDIT: REVISION REQUESTED",
+                None,
+                now - 10,
+            ),
+        ],
+    )
+
+    conn = _make_full_reaper_conn()
+    meta = {
+        "egm": True,
+        "auto_egm": True,
+        "triage_phase": "goldfish_auditing",
+        "worker_pid": 7171,
+        "session_id": "sess-gf-1",
+        "started_at": now - 25,
+        "sessions": [
+            {
+                "session_id": "sess-gf-1",
+                "agent": "zf-goldfish",
+                "status": "ongoing",
+                "started_at": now - 25,
+            }
+        ],
+    }
+    conn.execute(
+        "INSERT INTO tasks (id, title, status, assignee, worker_pid, started_at, metadata, created_at, updated_at) "
+        "VALUES ('t-gf-1', 'Audit Me', 'running', 'zf-goldfish', 7171, ?, ?, ?, ?)",
+        (now - 25, json.dumps(meta), now - 50, now - 25),
+    )
+    conn.commit()
+
+    mock_proc = MagicMock()
+    mock_proc.pid = 7171
+    mock_proc.poll.return_value = 0
+    _active_workers["t-gf-1"] = mock_proc
+    try:
+        with patch.object(
+            dispatcher, "resolve_profile_state_db", return_value=state_db
+        ):
+            reaped = reap_active_workers(conn.cursor(), now=now)
+            conn.commit()
+    finally:
+        _active_workers.pop("t-gf-1", None)
+
+    assert reaped == 1
+    row = conn.execute(
+        "SELECT status, assignee, metadata FROM tasks WHERE id = 't-gf-1'"
+    ).fetchone()
+    assert row["status"] == "triage"
+    assert row["assignee"] == "human"
+    saved = json.loads(row["metadata"])
+    assert saved["triage_phase"] == "human_approval"
+    assert saved["awaiting_approval"] is True
+    assert saved["goldfish_audit"]["verdict"] == "revision_requested"
+    assert saved["goldfish_audit"]["has_blockers"] is True
+    assert saved["goldfish_audit"]["blocker_count"] == 1
+    assert saved["goldfish_audit"]["session_id"] == "sess-gf-1"
+
+    comments = conn.execute(
+        "SELECT author, body FROM task_comments WHERE task_id = 't-gf-1'"
+    ).fetchall()
+    assert len(comments) == 1
+    assert comments[0]["author"] == "zf-goldfish"
+    assert "SPEC AUDIT: REVISION REQUESTED" in comments[0]["body"]
+
+    # Idempotency: re-harvesting the same session_id does not duplicate task_comments
+    with patch.object(dispatcher, "resolve_profile_state_db", return_value=state_db):
+        _harvest_goldfish_audit(conn, "t-gf-1", "sess-gf-1", now - 25, saved, now + 1)
+    assert (
+        conn.execute(
+            "SELECT COUNT(*) FROM task_comments WHERE task_id = 't-gf-1'"
+        ).fetchone()[0]
+        == 1
+    )
+
+    # Fallback session lookup constrained by started_at >= run_started_at - 5 fails closed when only older session exists
+    with patch.object(dispatcher, "resolve_profile_state_db", return_value=state_db):
+        audit_stale = _harvest_goldfish_audit(
+            conn, "t-gf-1", None, now + 100, {}, now + 105
+        )
+    assert audit_stale["verdict"] == "unparseable"
+    assert audit_stale["has_blockers"] is True
+    acts = conn.execute(
+        "SELECT action FROM task_activity WHERE task_id = 't-gf-1' AND action = 'spec_audit_unparseable'"
+    ).fetchall()
+    assert len(acts) == 1
+    conn.close()
+
+
+def test_auto_egm_exit0_requires_fresh_spec_and_blocks_interview_pause():
+    """Auto EGM elephant exit 0 with empty/stale spec or interview attempt parks directly in Human: spec_approval."""
+    from dispatcher.config import _active_workers
+
+    now = 9500
+    conn = _make_full_reaper_conn()
+
+    # Case 1: Stale specification_updated_at (< run_started_at)
+    meta_stale = {
+        "egm": True,
+        "auto_egm": True,
+        "triage_phase": "elephant_drafting",
+        "specification": "Stale Round 0 spec",
+        "specification_updated_at": now - 200,
+        "worker_pid": 8181,
+        "session_id": "sess-stale",
+        "started_at": now - 30,
+        "sessions": [
+            {"session_id": "sess-stale", "status": "ongoing", "started_at": now - 30}
+        ],
+    }
+    conn.execute(
+        "INSERT INTO tasks (id, title, status, assignee, worker_pid, started_at, metadata, created_at, updated_at) "
+        "VALUES ('t-aegm-stale', 'Stale Spec', 'running', 'zf-orchestrator', 8181, ?, ?, ?, ?)",
+        (now - 30, json.dumps(meta_stale), now - 300, now - 30),
+    )
+
+    # Case 2: Fresh spec saved (specification_updated_at >= run_started_at) -> advances to zf-goldfish
+    meta_fresh = {
+        "egm": True,
+        "auto_egm": True,
+        "triage_phase": "elephant_drafting",
+        "specification": "## Assumptions & Reversible Defaults\n- Fresh spec",
+        "specification_updated_at": now - 5,
+        "worker_pid": 8282,
+        "session_id": "sess-fresh",
+        "started_at": now - 30,
+        "sessions": [
+            {"session_id": "sess-fresh", "status": "ongoing", "started_at": now - 30}
+        ],
+    }
+    conn.execute(
+        "INSERT INTO tasks (id, title, status, assignee, worker_pid, started_at, metadata, created_at, updated_at) "
+        "VALUES ('t-aegm-fresh', 'Fresh Spec', 'running', 'zf-orchestrator', 8282, ?, ?, ?, ?)",
+        (now - 30, json.dumps(meta_fresh), now - 300, now - 30),
+    )
+    conn.commit()
+
+    p1 = MagicMock(pid=8181)
+    p1.poll.return_value = 0
+    p2 = MagicMock(pid=8282)
+    p2.poll.return_value = 0
+    _active_workers["t-aegm-stale"] = p1
+    _active_workers["t-aegm-fresh"] = p2
+    try:
+        reap_active_workers(conn.cursor(), now=now)
+        conn.commit()
+    finally:
+        _active_workers.pop("t-aegm-stale", None)
+        _active_workers.pop("t-aegm-fresh", None)
+
+    r_stale = conn.execute(
+        "SELECT status, assignee, metadata FROM tasks WHERE id = 't-aegm-stale'"
+    ).fetchone()
+    assert r_stale["status"] == "triage"
+    assert r_stale["assignee"] == "human"
+    m_stale = json.loads(r_stale["metadata"])
+    assert m_stale["triage_phase"] == "human_approval"
+    assert m_stale["awaiting_approval"] is True
+    assert m_stale["goldfish_audit"]["verdict"] == "unparseable"
+    assert m_stale["goldfish_audit"]["has_blockers"] is True
+
+    r_fresh = conn.execute(
+        "SELECT status, assignee, metadata FROM tasks WHERE id = 't-aegm-fresh'"
+    ).fetchone()
+    assert r_fresh["status"] == "todo"
+    assert r_fresh["assignee"] == "zf-goldfish"
+    assert json.loads(r_fresh["metadata"])["triage_phase"] == "goldfish_auditing"
+    conn.close()
+
+
+def test_exhausted_goldfish_and_egm_skip_recovery_across_all_three_paths(
+    tmp_path: Path,
+):
+    """Goldfish/EGM tasks exhausting retries park in blocked (human-gate) and are excluded from recovery & check_stuck_tasks(include_blocked=True)."""
+    import dispatcher
+    from dispatcher.config import _active_workers
+
+    now = 12000
+    conn = _make_full_reaper_conn()
+
+    # Path 1: Non-zero exit failure on zf-goldfish at retry limit
+    conn.execute(
+        "INSERT INTO tasks (id, title, status, assignee, worker_pid, started_at, metadata, created_at, updated_at) "
+        "VALUES ('t-gf-fail', 'GF Fail', 'running', 'zf-goldfish', 9101, ?, ?, ?, ?)",
+        (
+            now - 20,
+            json.dumps(
+                {
+                    "triage_phase": "goldfish_auditing",
+                    "worker_failure_retries": 2,
+                    "worker_pid": 9101,
+                    "sessions": [{"status": "ongoing", "started_at": now - 20}],
+                }
+            ),
+            now - 100,
+            now - 20,
+        ),
+    )
+
+    # Path 2: Lost PID on zf-goldfish at retry limit
+    conn.execute(
+        "INSERT INTO tasks (id, title, status, assignee, worker_pid, started_at, metadata, created_at, updated_at) "
+        "VALUES ('t-gf-lost', 'GF Lost', 'running', 'zf-goldfish', 9102, ?, ?, ?, ?)",
+        (
+            now - 20,
+            json.dumps(
+                {
+                    "triage_phase": "goldfish_auditing",
+                    "worker_failure_retries": 2,
+                    "worker_pid": 9102,
+                    "sessions": [{"status": "ongoing", "started_at": now - 20}],
+                }
+            ),
+            now - 100,
+            now - 20,
+        ),
+    )
+
+    # Path 3: Timeout on zf-goldfish at retry limit
+    conn.execute(
+        "INSERT INTO tasks (id, title, status, assignee, worker_pid, started_at, metadata, created_at, updated_at) "
+        "VALUES ('t-gf-to', 'GF Timeout', 'running', 'zf-goldfish', 9103, ?, ?, ?, ?)",
+        (
+            now - 5000,
+            json.dumps(
+                {
+                    "triage_phase": "goldfish_auditing",
+                    "worker_failure_retries": 2,
+                    "worker_pid": 9103,
+                    "started_at": now - 5000,
+                    "sessions": [{"status": "ongoing", "started_at": now - 5000}],
+                }
+            ),
+            now - 5000,
+            now - 5000,
+        ),
+    )
+    conn.commit()
+
+    p_fail = MagicMock(pid=9101)
+    p_fail.poll.return_value = 1
+    p_to = MagicMock(pid=9103)
+    p_to.poll.return_value = None
+    _active_workers["t-gf-fail"] = p_fail
+    _active_workers["t-gf-to"] = p_to
+    try:
+        with (
+            patch.object(dispatcher, "is_pid_alive", return_value=False),
+            patch.object(dispatcher, "terminate_worker_process"),
+            patch.object(dispatcher, "get_task_timeout_seconds", return_value=3600),
+            patch.object(
+                dispatcher, "get_inactivity_timeout_seconds", return_value=900
+            ),
+        ):
+            reap_active_workers(conn.cursor(), now=now)
+            conn.commit()
+    finally:
+        _active_workers.pop("t-gf-fail", None)
+        _active_workers.pop("t-gf-to", None)
+
+    for tid in ("t-gf-fail", "t-gf-lost", "t-gf-to"):
+        row = conn.execute(
+            "SELECT status, assignee, metadata FROM tasks WHERE id = ?", (tid,)
+        ).fetchone()
+        assert row["status"] == "blocked", f"{tid} should be blocked, not recovery"
+        assert row["assignee"] == "human"
+        m = json.loads(row["metadata"])
+        assert m.get("triage_phase") != "recovery"
+        assert m.get("blocked_reason_type") == "human-gate"
+        assert m.get("permanently_blocked") is True
+
+    # Excluded from check_stuck_tasks(include_blocked=True)
+    from dispatcher.reaper import check_stuck_tasks
+
+    dummy_db = tmp_path / "dummy.db"
+    dummy_db.write_bytes(b"")
+    stuck = check_stuck_tasks(
+        cursor=conn.cursor(), db_path=dummy_db, include_blocked=True
+    )
+    stuck_ids = {s["id"] for s in stuck}
+    assert not stuck_ids.intersection({"t-gf-fail", "t-gf-lost", "t-gf-to"})
+    conn.close()

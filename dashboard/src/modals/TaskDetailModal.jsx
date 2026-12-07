@@ -1,7 +1,7 @@
 import React from "react";
 import { formatPrLabel, timeAgo } from "../utils/formatters.js";
 import { renderPrIcon } from "../utils/icons.js";
-import { API_BASE, COLUMNS, STAGE_META } from "../constants.js";
+import { AGENT_META, API_BASE, COLUMNS, STAGE_META } from "../constants.js";
 import { fetchJSON } from "../sdk.js";
 import { Modal } from "../components/Modal.jsx";
 import { GrillInterviewPanel } from "../components/GrillInterviewPanel.jsx";
@@ -28,8 +28,18 @@ export function TaskDetailModal(props) {
     setSelectedSessionIdx = () => {},
     refreshSessionProgress = () => {},
     handleAdvanceTask = () => {},
+    confirmAction,
     tasks = []
   } = props;
+
+  const extractAssumptionsSection = (specText) => {
+    if (!specText || typeof specText !== "string") return "";
+    const match = specText.match(/^##\s+Assumptions\s*&\s*Reversible\s+Defaults[ \t]*$/im);
+    if (!match) return "";
+    const rest = specText.slice(match.index + match[0].length);
+    const nextHeading = rest.search(/^##\s+/m);
+    return (nextHeading === -1 ? rest : rest.slice(0, nextHeading)).trim();
+  };
 
   const [depTaskId, setDepTaskId] = React.useState("");
   const [depLinkType, setDepLinkType] = React.useState("blocks");
@@ -151,6 +161,19 @@ export function TaskDetailModal(props) {
                 type: "button",
                 className: "px-3.5 py-1.5 rounded-lg text-xs font-semibold text-emerald-300 hover:text-white bg-emerald-950/70 hover:bg-emerald-900 border border-emerald-500/40 transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs",
                 onClick: async () => {
+                  const audit = taskMeta && taskMeta.goldfish_audit;
+                  if (audit && audit.has_blockers && confirmAction) {
+                    const verdictLabel = audit.verdict === "unparseable"
+                      ? "an unparseable Goldfish audit"
+                      : "Goldfish audit blockers (" + (audit.blocker_count || "1+") + ")";
+                    const ok = await confirmAction({
+                      title: "Approve Specification Despite Blockers?",
+                      message: "This specification currently has " + verdictLabel + (audit.summary ? ": " + audit.summary : "") + ". Approve and dispatch to zf-builder anyway?",
+                      confirmLabel: "Approve Anyway",
+                      variant: "warning"
+                    });
+                    if (!ok) return;
+                  }
                   try {
                     await fetchJSON(API_BASE + "/tasks/" + selectedTask.id + "/approve", {
                       method: "POST",
@@ -269,9 +292,32 @@ export function TaskDetailModal(props) {
                     }
                   }
                 },
-                "🐘 Run EGM Spec"
-              )
-            ),
+                  "🐘 Run EGM Spec"
+                ),
+                React.createElement(
+                  "button",
+                  {
+                    type: "button",
+                    className: "px-3 py-1.5 rounded-lg text-xs font-semibold text-amber-300 hover:text-white bg-amber-950/70 hover:bg-amber-900 border border-amber-500/40 transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs",
+                    title: "Auto EGM: no interview; drafts & audits spec and parks for human approval",
+                    onClick: async () => {
+                      try {
+                        await fetchJSON(API_BASE + "/tasks/" + selectedTask.id + "/triage", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ mode: "auto_egm" })
+                        });
+                        showToast("⚡ Standalone Auto EGM spec drafting dispatched to zf-orchestrator", "success");
+                        loadTaskDetails(selectedTask.id);
+                        loadTasksAndStats();
+                      } catch (err) {
+                        showToast("Triage dispatch failed: " + err.message, "error");
+                      }
+                    }
+                  },
+                  "⚡ Auto EGM"
+                )
+              ),
           (selectedTask.status === "blocked" || selectedTask.status === "running") &&
             React.createElement(
               "button",
@@ -578,6 +624,75 @@ export function TaskDetailModal(props) {
                   )
                 ),
 
+                // Pinned Assumptions & Goldfish Verdict Banner (spec_approval)
+                (() => {
+                  const isSpecApproval =
+                    selectedTask.stage === "spec_approval" ||
+                    Boolean(taskMeta && (taskMeta.awaiting_approval || taskMeta.triage_phase === "human_approval"));
+                  const audit = taskMeta && taskMeta.goldfish_audit;
+                  const assumptionsText = extractAssumptionsSection(taskMeta && taskMeta.specification);
+                  if (!isSpecApproval && !audit) return null;
+
+                  const verdict = audit && audit.verdict;
+                  const bannerClass =
+                    verdict === "approved"
+                      ? "bg-emerald-950/30 border-emerald-500/40 text-emerald-200"
+                      : verdict === "revision_requested"
+                        ? "bg-rose-950/30 border-rose-500/40 text-rose-200"
+                        : "bg-amber-950/30 border-amber-500/40 text-amber-200";
+                  const verdictBadge =
+                    verdict === "approved"
+                      ? "✅ SPEC AUDIT: APPROVED"
+                      : verdict === "revision_requested"
+                        ? "🔴 SPEC AUDIT: REVISION REQUESTED" + (audit && audit.blocker_count > 0 ? " (" + audit.blocker_count + " blocker" + (audit.blocker_count > 1 ? "s" : "") + ")" : "")
+                        : verdict === "unparseable"
+                          ? "⚠️ SPEC AUDIT: UNPARSEABLE (Review Carefully)"
+                          : "📋 SPEC APPROVAL PENDING";
+
+                  return React.createElement(
+                    "div",
+                    { className: "rounded-xl border p-3.5 space-y-2.5 text-xs " + bannerClass },
+                    React.createElement(
+                      "div",
+                      { className: "flex items-center justify-between gap-2 flex-wrap" },
+                      React.createElement("span", { className: "font-bold tracking-wide" }, verdictBadge),
+                      Boolean(taskMeta && taskMeta.auto_egm) &&
+                        React.createElement(
+                          "span",
+                          { className: "px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-amber-950/70 text-amber-200 border border-amber-500/40" },
+                          "⚡ Auto EGM"
+                        )
+                    ),
+                    audit && audit.summary &&
+                      React.createElement(
+                        "div",
+                        { className: "text-[11px] opacity-90 leading-relaxed" },
+                        audit.summary
+                      ),
+                    assumptionsText
+                      ? React.createElement(
+                          "div",
+                          { className: "pt-2 border-t border-white/10 space-y-1" },
+                          React.createElement(
+                            "div",
+                            { className: "text-[11px] font-semibold uppercase tracking-wider opacity-85" },
+                            "Assumptions & Reversible Defaults"
+                          ),
+                          React.createElement(
+                            "div",
+                            { className: "bg-slate-950/70 border border-slate-800/80 rounded-lg p-2.5 text-[11px] text-slate-200 whitespace-pre-wrap font-mono leading-relaxed" },
+                            assumptionsText
+                          )
+                        )
+                      : Boolean(taskMeta && taskMeta.auto_egm) &&
+                        React.createElement(
+                          "div",
+                          { className: "pt-1.5 border-t border-white/10 text-[11px] opacity-85" },
+                          "Auto EGM mode active — verify specification defaults below before approving."
+                        )
+                  );
+                })(),
+
                 // Drafted Specification (Sequential EGM)
                 Boolean(taskMeta && taskMeta.specification) &&
                 React.createElement(
@@ -709,8 +824,9 @@ export function TaskDetailModal(props) {
                   const currentSession = taskSessions[activeIdx] || prog || {};
                   const isOngoing = currentSession.status === "ongoing" || currentSession.is_active || (prog && prog.is_alive && (currentSession.session_id ? currentSession.session_id === prog.session_id : activeIdx === 0));
                   const agentRole = currentSession.agent || selectedTask.assignee || "zf-builder";
-                  const agentIcon = currentSession.agent_icon || (agentRole === "zf-reviewer" ? "🔍" : agentRole === "zf-orchestrator" ? "🧭" : "🔨");
-                  const agentLabel = currentSession.agent_label || (agentRole === "zf-reviewer" ? "Reviewer" : agentRole === "zf-orchestrator" ? "Orchestrator" : "Builder");
+                  const agentMeta = AGENT_META[agentRole] || {};
+                  const agentIcon = currentSession.agent_icon || agentMeta.icon || "🤖";
+                  const agentLabel = currentSession.agent_label || agentMeta.label || agentRole;
 
                   const basePath = (typeof window !== "undefined" && window.__HERMES_BASE_PATH__)
                     ? ("/" + String(window.__HERMES_BASE_PATH__).replace(/^\/|\/$/g, ""))
@@ -735,8 +851,9 @@ export function TaskDetailModal(props) {
                         { className: "flex items-center gap-1.5 overflow-x-auto pb-1 zfk-scrollbar" },
                         taskSessions.map((s, sIdx) => {
                           const sIsOngoing = s.status === "ongoing" || s.is_active || (prog && prog.is_alive && (s.session_id ? s.session_id === prog.session_id : sIdx === 0));
-                          const sIcon = s.agent_icon || (s.agent === "zf-reviewer" ? "🔍" : s.agent === "zf-orchestrator" ? "🧭" : "🔨");
-                          const sLabel = s.agent_label || (s.agent === "zf-reviewer" ? "Reviewer" : s.agent === "zf-orchestrator" ? "Orchestrator" : "Builder");
+                          const sMeta = AGENT_META[s.agent] || {};
+                          const sIcon = s.agent_icon || sMeta.icon || "🤖";
+                          const sLabel = s.agent_label || sMeta.label || s.agent || "Agent";
                           const sNum = taskSessions.length - sIdx;
                           return React.createElement(
                             "button",

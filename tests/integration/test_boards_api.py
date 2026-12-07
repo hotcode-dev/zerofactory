@@ -552,3 +552,52 @@ def test_board_quality_mode_crud_and_validation(api_client: TestClient):
     )
     assert put_res.status_code == 200
     assert put_res.json()["board"]["quality_mode"] == "default"
+
+
+def test_board_auto_egm_enabled_lifecycle_and_partial_patch(api_client: TestClient):
+    """POST /boards persists auto_egm_enabled (default False), and partial PATCH preserves it when omitted."""
+    c_default = api_client.post(
+        "/api/plugins/zerofactory/boards",
+        json={"git_url": "https://github.com/aegm/default-off.git"},
+    )
+    assert c_default.status_code == 200
+    assert c_default.json()["auto_egm_enabled"] is False
+    slug_off = c_default.json()["slug"]
+
+    c_on = api_client.post(
+        "/api/plugins/zerofactory/boards",
+        json={
+            "git_url": "https://github.com/aegm/enabled-on.git",
+            "auto_egm_enabled": True,
+        },
+    )
+    assert c_on.status_code == 200
+    assert c_on.json()["auto_egm_enabled"] is True
+    slug_on = c_on.json()["slug"]
+
+    g_on = api_client.get(f"/api/plugins/zerofactory/boards/{slug_on}")
+    assert g_on.status_code == 200
+    assert g_on.json()["board"]["auto_egm_enabled"] is True
+
+    # Partial PATCH updating only description must NOT reset auto_egm_enabled
+    p_desc = api_client.patch(
+        f"/api/plugins/zerofactory/boards/{slug_on}",
+        json={"description": "Updated goals"},
+    )
+    assert p_desc.status_code == 200
+    assert p_desc.json()["board"]["auto_egm_enabled"] is True
+
+    # Explicit toggle off persists
+    p_off = api_client.patch(
+        f"/api/plugins/zerofactory/boards/{slug_on}",
+        json={"auto_egm_enabled": False},
+    )
+    assert p_off.status_code == 200
+    assert p_off.json()["board"]["auto_egm_enabled"] is False
+
+    list_by_slug = {
+        b["slug"]: b
+        for b in api_client.get("/api/plugins/zerofactory/boards").json()["boards"]
+    }
+    assert list_by_slug[slug_off]["auto_egm_enabled"] is False
+    assert list_by_slug[slug_on]["auto_egm_enabled"] is False

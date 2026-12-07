@@ -112,3 +112,35 @@ def test_init_db_applies_pending_0002_migration_on_existing_0001_db(
 
         # Re-running run_migrations is idempotent (no IntegrityError)
         assert run_migrations(conn) == []
+
+
+def test_0003_auto_egm_migration_and_minimal_db_fallback(tmp_path: Path):
+    """0003_po_ideation_and_auto_egm adds boards.auto_egm_enabled DEFAULT 0; minimal DBs fall back to False."""
+    from dispatcher.config import get_board_auto_egm_enabled
+
+    db_file = tmp_path / "m0003.db"
+    with sqlite3.connect(str(db_file)) as conn:
+        applied = run_migrations(conn)
+        assert "0003_po_ideation_and_auto_egm" in applied
+        cols = {row[1] for row in conn.execute("PRAGMA table_info(boards)").fetchall()}
+        assert "auto_egm_enabled" in cols
+        conn.execute(
+            "INSERT INTO boards (slug, description, created_at, updated_at) VALUES ('b1', '', 1, 1)"
+        )
+        conn.commit()
+        val = conn.execute(
+            "SELECT auto_egm_enabled FROM boards WHERE slug = 'b1'"
+        ).fetchone()[0]
+        assert val == 0
+        assert get_board_auto_egm_enabled(conn, "b1") is False
+        conn.execute("UPDATE boards SET auto_egm_enabled = 1 WHERE slug = 'b1'")
+        conn.commit()
+        assert get_board_auto_egm_enabled(conn, "b1") is True
+        assert run_migrations(conn) == []
+
+    minimal_db = tmp_path / "minimal.db"
+    with sqlite3.connect(str(minimal_db)) as conn:
+        conn.execute("CREATE TABLE boards (slug TEXT PRIMARY KEY)")
+        conn.execute("INSERT INTO boards (slug) VALUES ('legacy')")
+        conn.commit()
+        assert get_board_auto_egm_enabled(conn, "legacy") is False

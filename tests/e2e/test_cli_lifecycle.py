@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import io
+import json
 import os
+import re
 import shutil
 import sqlite3
 import tempfile
@@ -384,6 +386,85 @@ class TestZeroFactoryCLIE2E(unittest.TestCase):
                 "SELECT quality_mode FROM boards WHERE slug = 'prod-service'"
             ).fetchone()[0]
             self.assertEqual(qm, "default")
+
+    def test_09_cli_auto_egm_flags_and_workflow_guard(self):
+        """CLI supports board --auto-egm on|off, triage --mode auto-egm|auto_egm, and ZEROFACTORY_WORKFLOW_KIND=auto_egm guard."""
+        out_create = self._run_cli(
+            [
+                "board",
+                "create",
+                "https://github.com/example/aegm-cli.git",
+                "--slug",
+                "aegm-cli",
+                "--auto-egm",
+                "on",
+            ]
+        )
+        self.assertIn("Created board: aegm-cli", out_create)
+        with sqlite3.connect(str(self.db_path)) as conn:
+            self.assertEqual(
+                conn.execute(
+                    "SELECT auto_egm_enabled FROM boards WHERE slug = 'aegm-cli'"
+                ).fetchone()[0],
+                1,
+            )
+
+        self._run_cli(["board", "update", "aegm-cli", "--auto-egm", "off"])
+        with sqlite3.connect(str(self.db_path)) as conn:
+            self.assertEqual(
+                conn.execute(
+                    "SELECT auto_egm_enabled FROM boards WHERE slug = 'aegm-cli'"
+                ).fetchone()[0],
+                0,
+            )
+
+        out_task = self._run_cli(
+            ["create", "CLI Auto EGM Task", "--board", "aegm-cli", "--status", "triage"]
+        )
+        m = re.search(r"Created task (\S+):", out_task)
+        self.assertIsNotNone(m)
+        task_id = m.group(1)
+
+        out_triage = self._run_cli(["triage", task_id, "--mode", "auto-egm"])
+        self.assertIn("Standalone Auto EGM", out_triage)
+        with sqlite3.connect(str(self.db_path)) as conn:
+            meta = json.loads(
+                conn.execute(
+                    "SELECT metadata FROM tasks WHERE id = ?", (task_id,)
+                ).fetchone()[0]
+            )
+            self.assertTrue(meta.get("auto_egm"))
+            self.assertEqual(meta.get("triage_phase"), "elephant_drafting")
+
+        # ZEROFACTORY_WORKFLOW_KIND=auto_egm guard blocks approve, split, memory add, and move
+        prev_wk = os.environ.get("ZEROFACTORY_WORKFLOW_KIND")
+        os.environ["ZEROFACTORY_WORKFLOW_KIND"] = "auto_egm"
+        try:
+            for blocked_args in (
+                ["approve", task_id],
+                ["split", task_id],
+                ["move", task_id, "todo"],
+                ["memory", "add", "--board", "aegm-cli", "Blocked mem"],
+            ):
+                with self.assertRaises(SystemExit) as cm:
+                    self._run_cli(blocked_args)
+                self.assertEqual(cm.exception.code, 1)
+
+            # Saving specification via update remains allowed
+            out_spec = self._run_cli(
+                [
+                    "update",
+                    task_id,
+                    "--specification",
+                    "## Assumptions & Reversible Defaults\n- Allowed",
+                ]
+            )
+            self.assertIn(f"Updated task {task_id}", out_spec)
+        finally:
+            if prev_wk is None:
+                os.environ.pop("ZEROFACTORY_WORKFLOW_KIND", None)
+            else:
+                os.environ["ZEROFACTORY_WORKFLOW_KIND"] = prev_wk
 
 
 if __name__ == "__main__":

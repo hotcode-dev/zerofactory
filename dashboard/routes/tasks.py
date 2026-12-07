@@ -21,16 +21,36 @@ if _DASHBOARD_ROOT not in sys.path:
 from fastapi import APIRouter, HTTPException, Query
 
 try:
-    from ...paths import get_active_profile
+    from ...paths import (
+        AGENT_ROLES,
+        VALID_TRIAGE_MODES,
+        derive_task_stage,
+        get_active_profile,
+    )
 except (ImportError, ValueError):
-    from paths import get_active_profile  # type: ignore
+    from paths import (  # type: ignore
+        AGENT_ROLES,
+        VALID_TRIAGE_MODES,
+        derive_task_stage,
+        get_active_profile,
+    )
 
 try:
-    from ...dispatcher import transition_task
+    from ...dispatcher import (
+        AUTO_EGM_BOARD_WIP_CAP,
+        get_board_auto_egm_enabled,
+        transition_task,
+    )
 except (ImportError, ValueError):
     try:
-        from dispatcher import transition_task  # type: ignore
+        from dispatcher import (  # type: ignore
+            AUTO_EGM_BOARD_WIP_CAP,
+            get_board_auto_egm_enabled,
+            transition_task,
+        )
     except (ImportError, ValueError):
+        AUTO_EGM_BOARD_WIP_CAP = 2
+        get_board_auto_egm_enabled = lambda _c, _b: False  # type: ignore
         transition_task = None
 
 try:
@@ -408,6 +428,48 @@ def create_task(req: TaskCreate):
             if cleaned_target_repos:
                 meta["target_repos"] = cleaned_target_repos
 
+        if not str(meta.get("source") or "").strip():
+            meta["source"] = (
+                "idle_scanner"
+                if os.environ.get("ZEROFACTORY_IDLE_SCAN") == "1"
+                else "operator"
+            )
+
+        auto_egm_routed = False
+        auto_egm_wip_capped = False
+        is_external_task = bool(
+            meta.get("external_issue")
+            or meta.get("external_unverified")
+            or meta.get("source") in ("github_issue", "jira_issue")
+        )
+        if (
+            board_slug
+            and status_val == "triage"
+            and assignee_val == "human"
+            and not is_external_task
+            and get_board_auto_egm_enabled(cursor, board_slug)
+        ):
+            cursor.execute(
+                "SELECT status, assignee, metadata FROM tasks WHERE board_slug = ? AND status IN ('triage', 'todo', 'running')",
+                (board_slug,),
+            )
+            egm_wip = sum(
+                1
+                for _r in cursor.fetchall()
+                if derive_task_stage(
+                    _r["status"], _r["assignee"], metadata=_r["metadata"]
+                )
+                in ("spec_draft", "spec_audit", "spec_approval")
+            )
+            if egm_wip < AUTO_EGM_BOARD_WIP_CAP:
+                assignee_val = "zf-orchestrator"
+                meta["egm"] = True
+                meta["auto_egm"] = True
+                meta["triage_phase"] = "elephant_drafting"
+                auto_egm_routed = True
+            else:
+                auto_egm_wip_capped = True
+
         tags_json = json.dumps(tags)
         metadata_json = json.dumps(meta)
 
@@ -475,10 +537,22 @@ def create_task(req: TaskCreate):
         )
         conn.commit()
 
-        if board_slug:
+        if board_slug and meta.get("source") == "idle_scanner":
             _mark_scanner_task_created(board_slug, repo_alias=req.repo_alias)
 
-    return {"ok": True, "id": task_id}
+        if (
+            auto_egm_routed
+            and not os.environ.get("ZEROFACTORY_SKIP_DISPATCHER")
+            and not os.environ.get("ZEROFACTORY_DISABLE_DISPATCHER")
+        ):
+            _trigger_async_dispatch("create_task_auto_egm")
+
+    resp: dict[str, Any] = {"ok": True, "id": task_id}
+    if auto_egm_routed:
+        resp["auto_egm_routed"] = True
+    if auto_egm_wip_capped:
+        resp["auto_egm_wip_capped"] = True
+    return resp
 
 
 @router.get("/tasks/{task_id}")
@@ -653,7 +727,7 @@ def stop_task_session(task_id: str, to_status: str | None = "blocked"):
 
         # Mark ended_at in profile state.db if session_id is active
         if active_sid:
-            for prof in ["zf-builder", "zf-reviewer", "zf-orchestrator"]:
+            for prof in AGENT_ROLES:
                 try:
                     from ...paths import resolve_profile_state_db
                 except Exception:
@@ -801,6 +875,8 @@ def update_task(task_id: str, req: TaskUpdate):
 
     if req.specification is not None:
         existing_meta["specification"] = req.specification
+        if req.specification.strip():
+            existing_meta["specification_updated_at"] = now
         changes.append("specification updated")
         meta_changes = True
 
@@ -906,7 +982,6 @@ def move_task(task_id: str, req: TaskMove):
                 meta.pop("triage_phase", None)
                 meta_updated = True
         is_agent_actor = bool(req.actor and req.actor.startswith("zf-"))
-        is_orchestrator_actor = req.actor == "zf-orchestrator"
 
         # 'done' is strictly terminal. An agent reporting completion (builder/
         # reviewer) means "work finished — package it": the task stays 'running'
@@ -914,7 +989,10 @@ def move_task(task_id: str, req: TaskMove):
         # marked via 'awaiting_pr'. Humans (and the orchestrator closing tickets)
         # close tasks terminally; any open PR/remote branch is archived via
         # 'close_pr' so GitHub matches the board.
-        wants_packaging = is_agent_actor and not is_orchestrator_actor
+        wants_packaging = is_agent_actor and req.actor not in (
+            "zf-orchestrator",
+            "zf-goldfish",
+        )
 
         # A completion report from a stale/zombie worker must never clobber a
         # parked state: 'done' is strictly terminal and 'blocked' is a
@@ -1034,15 +1112,49 @@ def move_task(task_id: str, req: TaskMove):
                 if not is_agent_actor:
                     should_stop_worker = True
 
+        cleared_meta_keys: set[str] = set()
         resolved_assignee = resolve_status_assignee(
             new_status,
             current_assignee=curr["assignee"],
             target_assignee=getattr(req, "assignee", None),
             metadata=meta,
         )
+        if (
+            new_status == "triage"
+            and resolved_assignee == "human"
+            and not is_agent_actor
+        ):
+            for _k in ("awaiting_approval", "triage_phase"):
+                if _k in meta:
+                    meta.pop(_k, None)
+                    cleared_meta_keys.add(_k)
+                    meta_updated = True
+            if (
+                prev_status == "running"
+                or "worker_pid" in meta
+                or "session_id" in meta
+                or "started_at" in meta
+            ):
+                prev_worker_pid = prev_worker_pid or meta.get("worker_pid")
+                for _k in ("worker_pid", "session_id", "started_at"):
+                    if _k in meta:
+                        meta.pop(_k, None)
+                        cleared_meta_keys.add(_k)
+                        meta_updated = True
+                sessions = meta.get("sessions")
+                if isinstance(sessions, list):
+                    for s in sessions:
+                        if isinstance(s, dict) and s.get("status") == "ongoing":
+                            s["status"] = "aborted"
+                            if not s.get("ended_at"):
+                                s["ended_at"] = now
+                            meta_updated = True
+                should_stop_worker = True
+
         if new_status == "todo" and resolved_assignee == "zf-builder":
             if "awaiting_approval" in meta:
                 meta.pop("awaiting_approval", None)
+                cleared_meta_keys.add("awaiting_approval")
                 meta_updated = True
             if meta.get("triage_phase") in (
                 "elephant_drafting",
@@ -1051,10 +1163,12 @@ def move_task(task_id: str, req: TaskMove):
                 "recovery",
             ):
                 meta.pop("triage_phase", None)
+                cleared_meta_keys.add("triage_phase")
                 meta_updated = True
         elif new_status == "blocked":
             if meta.get("triage_phase") == "recovery":
                 meta.pop("triage_phase", None)
+                cleared_meta_keys.add("triage_phase")
                 meta["orchestrator_recovery_count"] = max(
                     1, int(meta.get("orchestrator_recovery_count", 0))
                 )
@@ -1064,13 +1178,16 @@ def move_task(task_id: str, req: TaskMove):
 
         if prev_status != req.status or meta_updated or assignee_changed:
             if transition_task and prev_status != new_status:
+                transition_patch = dict(meta)
+                for _ck in cleared_meta_keys:
+                    transition_patch[_ck] = None
                 transition_task(
                     conn,
                     task_id,
                     new_status,
                     target_assignee=resolved_assignee,
                     blocked_reason=req.reason if req.status == "blocked" else None,
-                    metadata_patch=meta,
+                    metadata_patch=transition_patch,
                     actor=req.actor or "user",
                 )
             else:
@@ -1316,10 +1433,16 @@ def triage_task(
     req: TaskTriageRequest | None = None,
     mode: str | None = None,
 ):
-    """Trigger Grill-with-Docs or Sequential EGM triage dispatch for a task by zf-orchestrator."""
+    """Trigger Grill-with-Docs, Sequential EGM, or Standalone Auto EGM triage dispatch."""
     init_db()
     now = int(time.time())
-    effective_mode = (mode or (req.mode if req else None) or "grill").strip().lower()
+    raw_mode = (mode or (req.mode if req else None) or "grill").strip().lower()
+    effective_mode = "auto_egm" if raw_mode == "auto-egm" else raw_mode
+    if effective_mode not in VALID_TRIAGE_MODES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid triage mode '{raw_mode}'. Valid modes: {', '.join(VALID_TRIAGE_MODES)}",
+        )
     actor = (req.actor if req and req.actor else None) or get_active_profile() or "user"
 
     with get_db_conn() as conn:
@@ -1333,22 +1456,34 @@ def triage_task(
         meta = _parse_task_meta(task)
 
         meta.pop("blocked_reason", None)
+        meta.pop("awaiting_interview", None)
+        meta.pop("awaiting_approval", None)
+        meta.pop("specification", None)
+        meta.pop("specification_updated_at", None)
+        meta.pop("goldfish_audit", None)
         target_status = "triage"
         assignee = "zf-orchestrator"
 
-        if effective_mode == "egm":
+        if effective_mode == "auto_egm":
             meta["egm"] = True
+            meta["auto_egm"] = True
             meta["triage_phase"] = "elephant_drafting"
-            meta.pop("awaiting_interview", None)
-            meta.pop("specification", None)
+            activity_desc = "Dispatched task to zf-orchestrator for Standalone Auto EGM spec drafting"
+            msg = (
+                "Task queued for Standalone Auto EGM spec drafting by zf-orchestrator."
+            )
+        elif effective_mode == "egm":
+            meta["egm"] = True
+            meta.pop("auto_egm", None)
+            meta["triage_phase"] = "elephant_drafting"
             activity_desc = (
                 "Dispatched task to zf-orchestrator for Sequential EGM spec drafting"
             )
             msg = "Task queued for Sequential EGM spec drafting by zf-orchestrator."
         else:
             meta["egm"] = False
+            meta.pop("auto_egm", None)
             meta.pop("triage_phase", None)
-            meta.pop("awaiting_interview", None)
             activity_desc = (
                 "Dispatched task to zf-orchestrator for Grill-with-Docs triage"
             )
@@ -1483,6 +1618,10 @@ def split_task(task_id: str, req: TaskSplitRequest | None = None):
                 "sessions",
                 "target_repos",
                 "decomposed_into",
+                "egm",
+                "auto_egm",
+                "triage_phase",
+                "goldfish_audit",
             ):
                 child_meta.pop(k, None)
             child_meta["decomposed_from"] = task_id
@@ -1677,8 +1816,23 @@ def recover_task(task_id: str, req: TaskRecoverRequest | None = None):
 
         meta = _parse_task_meta(task)
 
-        # Guardrail: Limit orchestrator autonomous recovery to 1 attempt
+        # Guardrail: Reject agent recovery on unapproved EGM/triage tasks and cap recovery to 1 attempt
         if is_agent:
+            is_unapproved_triage_or_egm = not meta.get("approved_at") and (
+                task.get("status") == "triage"
+                or task.get("assignee") == "zf-goldfish"
+                or meta.get("triage_phase")
+                in ("elephant_drafting", "goldfish_auditing", "human_approval")
+                or bool(meta.get("awaiting_approval"))
+                or bool(meta.get("awaiting_interview"))
+                or bool(meta.get("egm"))
+                or bool(meta.get("auto_egm"))
+            )
+            if is_unapproved_triage_or_egm:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Task '{task_id}' is an unapproved triage/EGM task and cannot be recovered to zf-builder by an agent.",
+                )
             recovery_count = int(meta.get("orchestrator_recovery_count", 0))
             if recovery_count >= 1:
                 raise HTTPException(
@@ -2176,6 +2330,7 @@ def reject_task(task_id: str, req: TaskRejectRequest):
         meta = _parse_task_meta(task)
 
         meta.pop("awaiting_approval", None)
+        meta.pop("goldfish_audit", None)
         revision_count = int(meta.get("revision_count", 0)) + 1
         meta["revision_count"] = revision_count
 

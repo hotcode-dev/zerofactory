@@ -644,14 +644,14 @@ def register(ctx: Any):
         # triage
         p_triage = subparsers.add_parser(
             "triage",
-            help="Dispatch a task in triage (grill for small tasks, egm for epics)",
+            help="Dispatch a task in triage (grill, egm, or auto-egm)",
         )
         p_triage.add_argument("task_id", help="Task ID to triage")
         p_triage.add_argument(
             "--mode",
-            choices=["grill", "egm"],
+            choices=["grill", "egm", "auto-egm", "auto_egm"],
             default="grill",
-            help="Triage mode: 'grill' (Grill-with-Docs) or 'egm' (Sequential EGM)",
+            help="Triage mode: 'grill' (Grill-with-Docs), 'egm' (Sequential EGM), or 'auto-egm' (Standalone Auto EGM)",
         )
         p_triage.add_argument(
             "--actor",
@@ -803,9 +803,15 @@ def register(ctx: Any):
             default="default",
             help="Board quality mode: default or thorough (reasoning floor high, higher turn caps, 3 review rounds)",
         )
+        p_bcreate.add_argument(
+            "--auto-egm",
+            choices=["on", "off"],
+            default=None,
+            help="Enable or disable creation-time Auto EGM routing for new non-external triage tasks",
+        )
         p_bupdate = board_subs.add_parser(
             "update",
-            help="Update board configuration (description, target-branch, architecture, quality-mode)",
+            help="Update board configuration (description, target-branch, architecture, quality-mode, auto-egm)",
         )
         p_bupdate.add_argument("slug", help="Board slug to update")
         p_bupdate.add_argument(
@@ -824,6 +830,12 @@ def register(ctx: Any):
             choices=["default", "thorough"],
             default=None,
             help="Board quality mode (default or thorough)",
+        )
+        p_bupdate.add_argument(
+            "--auto-egm",
+            choices=["on", "off"],
+            default=None,
+            help="Enable or disable creation-time Auto EGM routing for new non-external triage tasks",
         )
 
         p_bdelete = board_subs.add_parser(
@@ -908,6 +920,25 @@ def register(ctx: Any):
     def cmd_run(args: argparse.Namespace):
         init_db()
         action = getattr(args, "action", "list")
+
+        workflow_kind = (
+            (os.environ.get("ZEROFACTORY_WORKFLOW_KIND") or "").strip().lower()
+        )
+        if workflow_kind == "auto_egm":
+            blocked_auto_egm = (
+                action in ("approve", "split", "move")
+                or (
+                    action == "memory" and getattr(args, "memory_action", None) == "add"
+                )
+                or (action == "update" and getattr(args, "status", None) is not None)
+            )
+            if blocked_auto_egm:
+                print(
+                    f"Error: CLI action '{action}' is blocked during Auto EGM sessions "
+                    "(save specification via 'update <id> --specification ...' and exit 0).",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
 
         if action == "setup":
             force = getattr(args, "force", False)
@@ -1582,6 +1613,7 @@ def register(ctx: Any):
                     )
                 print()
             elif b_act == "create":
+                auto_egm_arg = getattr(args, "auto_egm", None)
                 req = BoardCreate(
                     slug=getattr(args, "slug", None),
                     git_url=args.git_url,
@@ -1590,6 +1622,9 @@ def register(ctx: Any):
                     target_branch=getattr(args, "target_branch", "") or "",
                     auto_setup_precommit=getattr(args, "setup_precommit", False),
                     quality_mode=getattr(args, "quality_mode", "default") or "default",
+                    auto_egm_enabled=(auto_egm_arg == "on")
+                    if auto_egm_arg is not None
+                    else None,
                 )
                 res = _create_board(req)
                 slug = res.get("slug")
@@ -1609,6 +1644,8 @@ def register(ctx: Any):
                     up_kwargs["architecture"] = args.architecture
                 if getattr(args, "quality_mode", None) is not None:
                     up_kwargs["quality_mode"] = args.quality_mode
+                if getattr(args, "auto_egm", None) is not None:
+                    up_kwargs["auto_egm_enabled"] = args.auto_egm == "on"
                 res = _update_board(args.slug, _BoardUpdate(**up_kwargs))
                 print(f"✓ Updated board '{args.slug}'.")
             elif b_act == "delete":

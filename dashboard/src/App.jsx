@@ -152,6 +152,7 @@ export function ZeroFactoryKanbanApp() {
       auto_record_memory: true,
       automerge: false,
       quality_mode: "default",
+      auto_egm_enabled: false,
       additional_reviewer_usernames: "",
       auto_setup_precommit: true
     });
@@ -167,6 +168,7 @@ export function ZeroFactoryKanbanApp() {
       auto_record_memory: true,
       automerge: false,
       quality_mode: "default",
+      auto_egm_enabled: false,
       additional_reviewer_usernames: ""
     });
 
@@ -1132,6 +1134,7 @@ export function ZeroFactoryKanbanApp() {
     const liveAgents = useMemo(() => {
       const baseAgents = activitiesAgents.length > 0 ? activitiesAgents : [
         { id: "zf-orchestrator", name: "zf-orchestrator", role: "Architecture & Scanner", status: "idle" },
+        { id: "zf-goldfish", name: "zf-goldfish", role: "Spec Auditor", status: "idle" },
         { id: "zf-builder", name: "zf-builder", role: "Implementation & Tests", status: "idle" },
         { id: "zf-reviewer", name: "zf-reviewer", role: "PR & Quality Gate", status: "idle" },
         { id: "dispatcher", name: "dispatcher", role: "Supervisor Engine", status: "active" }
@@ -1185,7 +1188,7 @@ export function ZeroFactoryKanbanApp() {
             return item.actor === "user";
           }
           if (activityActorFilter === "other") {
-            return item.actor === "other" || !["zf-orchestrator", "zf-builder", "zf-reviewer", "dispatcher", "user"].includes(item.actor);
+            return item.actor === "other" || !["zf-orchestrator", "zf-goldfish", "zf-builder", "zf-reviewer", "dispatcher", "user"].includes(item.actor);
           }
           return item.actor === activityActorFilter;
         });
@@ -1211,7 +1214,7 @@ export function ZeroFactoryKanbanApp() {
 
     const effectiveFilterOptions = useMemo(() => {
       const opts = {
-        actors: ["zf-orchestrator", "zf-builder", "zf-reviewer", "dispatcher", "user", "other"],
+        actors: ["zf-orchestrator", "zf-goldfish", "zf-builder", "zf-reviewer", "dispatcher", "user", "other"],
         actions: ["start", "worker_done", "pr_opened", "merged", "scan", "comment", "move", "unblock", "promote", "approved", "changes_requested"],
         boards: boards.map((b) => (typeof b === "string" ? b : b.slug || b.name)).filter(Boolean)
       };
@@ -1386,7 +1389,12 @@ export function ZeroFactoryKanbanApp() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ mode })
         });
-        const label = mode === "egm" ? "🐘 Sequential EGM spec drafting" : "🧭 Grill-with-Docs triage";
+        const label =
+          mode === "auto_egm" || mode === "auto-egm"
+            ? "⚡ Standalone Auto EGM spec drafting"
+            : mode === "egm"
+              ? "🐘 Sequential EGM spec drafting"
+              : "🧭 Grill-with-Docs triage";
         showToast(label + " dispatched to zf-orchestrator", "success");
         loadTasksAndStats();
         if (selectedTask && selectedTask.id === taskId) {
@@ -1492,7 +1500,13 @@ export function ZeroFactoryKanbanApp() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload)
         });
-        showToast("Task " + res.id + " created!", "success");
+        if (res && res.auto_egm_wip_capped) {
+          showToast("Task " + res.id + " created in Human: triage (Auto EGM WIP cap of 2 reached)", "warning");
+        } else if (res && res.auto_egm_routed) {
+          showToast("Task " + res.id + " created and queued for Auto EGM!", "success");
+        } else {
+          showToast("Task " + res.id + " created!", "success");
+        }
         setShowNewTaskModal(false);
         setNewTaskForm({
           title: "",
@@ -1595,6 +1609,7 @@ export function ZeroFactoryKanbanApp() {
             auto_record_memory: Boolean(newBoardForm.auto_record_memory !== false),
             automerge: Boolean(newBoardForm.automerge),
             quality_mode: newBoardForm.quality_mode === "thorough" ? "thorough" : "default",
+            auto_egm_enabled: Boolean(newBoardForm.auto_egm_enabled),
             auto_setup_precommit: Boolean(newBoardForm.auto_setup_precommit !== false),
             repositories: formattedRepos.length > 0 ? formattedRepos : [{
               repo_alias: targetSlug,
@@ -1620,6 +1635,7 @@ export function ZeroFactoryKanbanApp() {
           auto_record_memory: true,
           automerge: false,
           quality_mode: "default",
+          auto_egm_enabled: false,
           additional_reviewer_usernames: "",
           auto_setup_precommit: true
         });
@@ -1680,6 +1696,7 @@ export function ZeroFactoryKanbanApp() {
           auto_record_memory: curr.auto_record_memory !== false,
           automerge: Boolean(curr.automerge),
           quality_mode: curr.quality_mode === "thorough" ? "thorough" : "default",
+          auto_egm_enabled: Boolean(curr.auto_egm_enabled),
           additional_reviewer_usernames: Array.isArray(curr.additional_reviewer_usernames) ? curr.additional_reviewer_usernames.join(", ") : ""
         });
         (curr.repositories || []).forEach((r) => {
@@ -1719,6 +1736,7 @@ export function ZeroFactoryKanbanApp() {
             auto_record_memory: Boolean(editBoardForm.auto_record_memory !== false),
             automerge: Boolean(editBoardForm.automerge),
             quality_mode: editBoardForm.quality_mode === "thorough" ? "thorough" : "default",
+            auto_egm_enabled: Boolean(editBoardForm.auto_egm_enabled),
             repositories: formattedRepos
           })
         });
@@ -2118,6 +2136,7 @@ export function ZeroFactoryKanbanApp() {
         refreshSessionProgress,
         handleAdvanceTask,
         handleTriageTask,
+        confirmAction,
         promptAction
       }),
       React.createElement(NewTaskModal, {

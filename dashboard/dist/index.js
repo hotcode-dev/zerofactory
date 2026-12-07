@@ -888,14 +888,24 @@ var ZeroFactoryDashboard = (function(exports) {
 					return null;
 				})(), t.status !== "running" && t.status !== "done" && (() => {
 					const stg = t.stage ? STAGE_META[t.stage] : null;
-					const metaStr = typeof t.metadata === "string" ? t.metadata : JSON.stringify(t.metadata || {});
+					const parsedMeta = typeof t.metadata === "string" ? (() => {
+						try {
+							return JSON.parse(t.metadata);
+						} catch (_) {
+							return {};
+						}
+					})() : t.metadata || {};
 					const isMultiRepoTriage = t.status === "triage" && t.target_repos && t.target_repos.length > 1;
 					if (!stg && !isMultiRepoTriage) return null;
 					let badgeClass = stg ? stg.badgeClass : "bg-indigo-500/15 border-indigo-500/30 text-indigo-300";
 					let dotClass = stg ? stg.dotClass : "bg-indigo-400";
 					let labelText = stg ? stg.icon + " " + stg.label : "🔀 Multi-Repo Triage • Ready to Split";
-					if (t.stage === "triage" && isMultiRepoTriage) labelText = "🔀 Multi-Repo Triage • Ready to Split";
-					else if (t.stage === "blocked" && metaStr.includes("\"conflict_retries\"")) {
+					if (t.stage === "spec_approval" && parsedMeta?.goldfish_audit?.has_blockers) {
+						badgeClass = "bg-rose-500/15 border-rose-500/40 text-rose-200";
+						dotClass = "bg-amber-400 zfk-pulse-active";
+						labelText = "⚠️ Spec Approval • Blocker";
+					} else if (t.stage === "triage" && isMultiRepoTriage) labelText = "🔀 Multi-Repo Triage • Ready to Split";
+					else if (t.stage === "blocked" && Number(parsedMeta?.conflict_retries || 0) > 0) {
 						badgeClass = "bg-amber-500/15 border-amber-500/30 text-amber-300";
 						dotClass = "bg-amber-400";
 						labelText = "🟠 Merge Conflict";
@@ -905,23 +915,22 @@ var ZeroFactoryDashboard = (function(exports) {
 						labelText = "⏳ Blocked by Parent Task";
 					}
 					return React.createElement("div", { className: "flex items-center gap-2 p-1.5 rounded-md border text-xs " + badgeClass }, React.createElement("span", { className: "w-2 h-2 rounded-full shrink-0 " + dotClass }), React.createElement("span", { className: "text-[0.6875rem] truncate font-medium" }, labelText));
-				})(), (t.stage === "triage" || t.status === "triage" && !t.worker_pid && t.assignee !== "zf-orchestrator" && t.assignee !== "zf-goldfish") && (() => {
-					const mStr = typeof t.metadata === "string" ? t.metadata : JSON.stringify(t.metadata || {});
-					const isSpecAppr = t.stage === "spec_approval" || mStr.includes("human_approval") || mStr.includes("awaiting_approval");
-					const isGrill = t.stage === "interview" || mStr.includes("awaiting_interview") || mStr.includes("Grill-with-Docs");
-					if (isSpecAppr || isGrill) return null;
-					return React.createElement("div", { className: "flex items-center gap-1.5 pt-1 border-t border-slate-700/40" }, React.createElement("button", {
-						type: "button",
-						onClick: (e) => handleTriageTask && handleTriageTask(t.id, "grill", e),
-						className: "flex-1 py-1 px-1.5 rounded text-[10px] font-semibold text-indigo-300 hover:text-white bg-indigo-950/60 hover:bg-indigo-900 border border-indigo-500/30 transition-all flex items-center justify-center gap-1 cursor-pointer truncate shadow-2xs",
-						title: "Grill Me: fast 1-turn clarification & trade-offs interview"
-					}, React.createElement("span", null, "🧭"), React.createElement("span", null, "Grill Me")), React.createElement("button", {
-						type: "button",
-						onClick: (e) => handleTriageTask && handleTriageTask(t.id, "egm", e),
-						className: "flex-1 py-1 px-1.5 rounded text-[10px] font-semibold text-purple-300 hover:text-white bg-purple-950/60 hover:bg-purple-900 border border-purple-500/30 transition-all flex items-center justify-center gap-1 cursor-pointer truncate shadow-2xs",
-						title: "Run EGM Spec: 2-stage spec drafting and adversarial audit"
-					}, React.createElement("span", null, "🐘"), React.createElement("span", null, "Run EGM Spec")));
-				})(), React.createElement("div", { className: "flex items-center justify-between pt-1 border-t border-slate-700/40 text-[0.6875rem] text-slate-400" }, React.createElement("span", { className: "text-[0.6875rem] text-slate-500" }, timeAgo(t.updated_at || t.created_at)), React.createElement("div", { className: "flex items-center gap-1.5" }, t.comment_count > 0 && React.createElement("span", {
+				})(), t.stage === "triage" && React.createElement("div", { className: "flex flex-col gap-1 pt-1 border-t border-slate-700/40" }, React.createElement("div", { className: "flex items-center gap-1" }, React.createElement("button", {
+					type: "button",
+					onClick: (e) => handleTriageTask && handleTriageTask(t.id, "grill", e),
+					className: "flex-1 py-1 px-1.5 rounded text-[10px] font-semibold text-indigo-300 hover:text-white bg-indigo-950/60 hover:bg-indigo-900 border border-indigo-500/30 transition-all flex items-center justify-center gap-1 cursor-pointer truncate shadow-2xs",
+					title: "Grill Me: fast 1-turn clarification & trade-offs interview"
+				}, React.createElement("span", null, "🧭"), React.createElement("span", null, "Grill")), React.createElement("button", {
+					type: "button",
+					onClick: (e) => handleTriageTask && handleTriageTask(t.id, "egm", e),
+					className: "flex-1 py-1 px-1.5 rounded text-[10px] font-semibold text-purple-300 hover:text-white bg-purple-950/60 hover:bg-purple-900 border border-purple-500/30 transition-all flex items-center justify-center gap-1 cursor-pointer truncate shadow-2xs",
+					title: "Run EGM Spec: 2-stage spec drafting and adversarial audit"
+				}, React.createElement("span", null, "🐘"), React.createElement("span", null, "EGM"))), React.createElement("button", {
+					type: "button",
+					onClick: (e) => handleTriageTask && handleTriageTask(t.id, "auto_egm", e),
+					className: "w-full py-1 px-1.5 rounded text-[10px] font-semibold text-amber-300 hover:text-white bg-amber-950/50 hover:bg-amber-900/70 border border-amber-500/30 transition-all flex items-center justify-center gap-1 cursor-pointer truncate shadow-2xs",
+					title: "Auto EGM: no interview; drafts & audits spec and parks for human approval"
+				}, React.createElement("span", null, "⚡"), React.createElement("span", null, "Auto EGM"))), React.createElement("div", { className: "flex items-center justify-between pt-1 border-t border-slate-700/40 text-[0.6875rem] text-slate-400" }, React.createElement("span", { className: "text-[0.6875rem] text-slate-500" }, timeAgo(t.updated_at || t.created_at)), React.createElement("div", { className: "flex items-center gap-1.5" }, t.comment_count > 0 && React.createElement("span", {
 					className: "inline-flex items-center px-1.5 py-0.5 rounded text-[0.6875rem] bg-slate-700/50 text-slate-300 hover:text-white cursor-pointer",
 					title: t.comment_count + " comments"
 				}, "💬 " + t.comment_count), t.status !== "done" && React.createElement("button", {
@@ -2173,14 +2182,14 @@ var ZeroFactoryDashboard = (function(exports) {
 					title: "Goal Ingestion",
 					badge: "Human: triage",
 					bcolor: "text-indigo-100 bg-indigo-900/90 border-indigo-500/70",
-					desc: "Submit goals, epics, or synced GitHub issues via CLI or UI. Parked in Human (triage) with 0 tokens until you click Grill Me or Run EGM Spec."
+					desc: "Submit goals, epics, or synced GitHub issues via CLI or UI. Parked in Human (triage) with 0 tokens until you click Grill, EGM, or Auto EGM (or routed straight into Auto EGM at creation when board Auto EGM is enabled)."
 				},
 				{
 					num: "2",
-					title: "Sequential EGM",
+					title: "Sequential EGM / Auto EGM",
 					badge: "Todo ➔ Running",
 					bcolor: "text-purple-100 bg-purple-900/90 border-purple-500/70",
-					desc: "zf-orchestrator drafts the technical spec (spec_draft, pausing in Human: interview if needed), then zf-goldfish runs a zero-context audit (spec_audit)."
+					desc: "zf-orchestrator drafts the technical spec (pausing in Human: interview for interactive EGM, or committing to reversible defaults in Auto EGM), then read-only zf-goldfish runs a zero-context audit (spec_audit) whose verdict is harvested deterministically into Human: spec_approval."
 				},
 				{
 					num: "3",
@@ -2503,6 +2512,10 @@ var ZeroFactoryDashboard = (function(exports) {
 							desc: "Create a new ticket"
 						},
 						{
+							cmd: "hermes zerofactory triage <task_id> --mode grill|egm|auto-egm",
+							desc: "Dispatch a triage task to Grill-with-Docs, Sequential EGM, or Standalone Auto EGM (non-interactive draft + audit -> human approval)"
+						},
+						{
 							cmd: "hermes zerofactory approve <task_id> [--split]",
 							desc: "Approve triage specification and promote/split to Todo"
 						},
@@ -2552,12 +2565,12 @@ var ZeroFactoryDashboard = (function(exports) {
 							desc: "List all registered project boards"
 						},
 						{
-							cmd: "hermes zerofactory board create <git_url> [--quality-mode default|thorough]",
-							desc: "Register a new codebase board (use 'thorough' for high reasoning floor, elevated turns, and 3 PR review rounds)"
+							cmd: "hermes zerofactory board create <git_url> [--quality-mode default|thorough] [--auto-egm on|off]",
+							desc: "Register a new codebase board (configure quality mode or opt in to creation-time Auto EGM for new non-external triage tasks)"
 						},
 						{
-							cmd: "hermes zerofactory board update <slug> --quality-mode thorough",
-							desc: "Switch an existing board between default and thorough quality modes"
+							cmd: "hermes zerofactory board update <slug> [--quality-mode thorough] [--auto-egm on|off]",
+							desc: "Update board quality mode or creation-time Auto EGM routing"
 						},
 						{
 							cmd: "hermes zerofactory board delete <slug>",
@@ -2958,7 +2971,7 @@ var ZeroFactoryDashboard = (function(exports) {
 					headers: { "Content-Type": "application/json" },
 					body: JSON.stringify({ mode })
 				});
-				showToast(`${mode === "egm" ? "🐘 Sequential EGM spec drafting" : "🧭 Grill-with-Docs triage"} dispatched to zf-orchestrator`, "success");
+				showToast(`${mode === "auto_egm" || mode === "auto-egm" ? "⚡ Standalone Auto EGM spec drafting" : mode === "egm" ? "🐘 Sequential EGM spec drafting" : "🧭 Grill-with-Docs triage"} dispatched to zf-orchestrator`, "success");
 				await loadTaskDetails(task.id);
 				loadTasksAndStats();
 			} catch (err) {
@@ -3049,7 +3062,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			disabled: isSubmitting || !customNotes.trim(),
 			className: "px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-slate-800 hover:bg-slate-700 active:bg-slate-800 border border-slate-700 transition-colors cursor-pointer shadow-xs disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
 		}, isSubmitting && submittingKey === "custom" ? "Submitting..." : "Submit Custom Answer →")))));
-		if (isTriage) return React.createElement("div", { className: "rounded-xl border border-indigo-500/30 bg-indigo-950/20 p-3.5 space-y-3" }, React.createElement("div", { className: "space-y-0.5 min-w-0" }, React.createElement("div", { className: "text-xs font-semibold text-indigo-300 flex items-center gap-1.5" }, React.createElement("span", null, "🎯"), React.createElement("span", null, "Triage Action Required")), React.createElement("div", { className: "text-[0.6875rem] text-slate-400 leading-snug" }, "Choose a triage protocol to analyze this task before implementation by zf-builder:")), React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-0.5" }, React.createElement("div", { className: "p-3 rounded-lg bg-slate-900/80 border border-indigo-900/40 flex flex-col justify-between gap-2.5" }, React.createElement("div", { className: "space-y-1" }, React.createElement("div", { className: "text-xs font-semibold text-indigo-300 flex items-center gap-1.5" }, React.createElement("span", null, "🧭"), React.createElement("span", null, "Grill Me (Small Task)")), React.createElement("div", { className: "text-[0.6875rem] text-slate-400 leading-relaxed" }, "Fast 1-turn clarification & trade-offs interview. Formulates acceptance criteria directly for zf-builder.")), React.createElement("button", {
+		if (isTriage) return React.createElement("div", { className: "rounded-xl border border-indigo-500/30 bg-indigo-950/20 p-3.5 space-y-3" }, React.createElement("div", { className: "space-y-0.5 min-w-0" }, React.createElement("div", { className: "text-xs font-semibold text-indigo-300 flex items-center gap-1.5" }, React.createElement("span", null, "🎯"), React.createElement("span", null, "Triage Action Required")), React.createElement("div", { className: "text-[0.6875rem] text-slate-400 leading-snug" }, "Choose a triage protocol to analyze this task before implementation by zf-builder:")), React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-0.5" }, React.createElement("div", { className: "p-3 rounded-lg bg-slate-900/80 border border-indigo-900/40 flex flex-col justify-between gap-2.5" }, React.createElement("div", { className: "space-y-1" }, React.createElement("div", { className: "text-xs font-semibold text-indigo-300 flex items-center gap-1.5" }, React.createElement("span", null, "🧭"), React.createElement("span", null, "Grill Me (Small Task)")), React.createElement("div", { className: "text-[0.6875rem] text-slate-400 leading-relaxed" }, "Fast 1-turn clarification & trade-offs interview. Formulates acceptance criteria directly for zf-builder.")), React.createElement("button", {
 			type: "button",
 			onClick: () => handleStartTriage("grill"),
 			disabled: Boolean(isDispatchingTriage),
@@ -3059,13 +3072,26 @@ var ZeroFactoryDashboard = (function(exports) {
 			onClick: () => handleStartTriage("egm"),
 			disabled: Boolean(isDispatchingTriage),
 			className: "w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-purple-600 hover:bg-purple-500 transition-colors shadow-xs shadow-purple-600/30 cursor-pointer disabled:opacity-50"
-		}, React.createElement("span", null, "🐘"), React.createElement("span", null, isDispatchingTriage === "egm" ? "Dispatching..." : "Run EGM Spec")))));
+		}, React.createElement("span", null, "🐘"), React.createElement("span", null, isDispatchingTriage === "egm" ? "Dispatching..." : "Run EGM Spec"))), React.createElement("div", { className: "p-3 rounded-lg bg-slate-900/80 border border-amber-900/40 flex flex-col justify-between gap-2.5" }, React.createElement("div", { className: "space-y-1" }, React.createElement("div", { className: "text-xs font-semibold text-amber-300 flex items-center gap-1.5" }, React.createElement("span", null, "⚡"), React.createElement("span", null, "Auto EGM")), React.createElement("div", { className: "text-[0.6875rem] text-slate-400 leading-relaxed" }, "No interview • Human approval required. Elephant commits to reversible defaults, Goldfish audits, and parks in Spec Approval.")), React.createElement("button", {
+			type: "button",
+			onClick: () => handleStartTriage("auto_egm"),
+			disabled: Boolean(isDispatchingTriage),
+			className: "w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-amber-600 hover:bg-amber-500 transition-colors shadow-xs shadow-amber-600/30 cursor-pointer disabled:opacity-50"
+		}, React.createElement("span", null, "⚡"), React.createElement("span", null, isDispatchingTriage === "auto_egm" ? "Dispatching..." : "Auto EGM")))));
 		return null;
 	}
 	//#endregion
 	//#region dashboard/src/modals/TaskDetailModal.jsx
 	function TaskDetailModal(props) {
-		const { selectedTask, setSelectedTask, boards = [], handleUpdateTask, handleDeleteTask, handleRunAgent, handleStopTaskSession, stoppingSessionId, activeRunningTaskId, newCommentText, setNewCommentText, handleAddComment, handleAddCommentSubmit = handleAddComment, loadTasksAndStats, loadTaskDetails, showToast = () => {}, selectedSessionIdx = null, setSelectedSessionIdx = () => {}, refreshSessionProgress = () => {}, handleAdvanceTask = () => {}, tasks = [] } = props;
+		const { selectedTask, setSelectedTask, boards = [], handleUpdateTask, handleDeleteTask, handleRunAgent, handleStopTaskSession, stoppingSessionId, activeRunningTaskId, newCommentText, setNewCommentText, handleAddComment, handleAddCommentSubmit = handleAddComment, loadTasksAndStats, loadTaskDetails, showToast = () => {}, selectedSessionIdx = null, setSelectedSessionIdx = () => {}, refreshSessionProgress = () => {}, handleAdvanceTask = () => {}, confirmAction, tasks = [] } = props;
+		const extractAssumptionsSection = (specText) => {
+			if (!specText || typeof specText !== "string") return "";
+			const match = specText.match(/^##\s+Assumptions\s*&\s*Reversible\s+Defaults[ \t]*$/im);
+			if (!match) return "";
+			const rest = specText.slice(match.index + match[0].length);
+			const nextHeading = rest.search(/^##\s+/m);
+			return (nextHeading === -1 ? rest : rest.slice(0, nextHeading)).trim();
+		};
 		const [depTaskId, setDepTaskId] = React.useState("");
 		const [depLinkType, setDepLinkType] = React.useState("blocks");
 		const [depSearchQuery, setDepSearchQuery] = React.useState("");
@@ -3158,6 +3184,16 @@ var ZeroFactoryDashboard = (function(exports) {
 				type: "button",
 				className: "px-3.5 py-1.5 rounded-lg text-xs font-semibold text-emerald-300 hover:text-white bg-emerald-950/70 hover:bg-emerald-900 border border-emerald-500/40 transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs",
 				onClick: async () => {
+					const audit = taskMeta && taskMeta.goldfish_audit;
+					if (audit && audit.has_blockers && confirmAction) {
+						const verdictLabel = audit.verdict === "unparseable" ? "an unparseable Goldfish audit" : "Goldfish audit blockers (" + (audit.blocker_count || "1+") + ")";
+						if (!await confirmAction({
+							title: "Approve Specification Despite Blockers?",
+							message: "This specification currently has " + verdictLabel + (audit.summary ? ": " + audit.summary : "") + ". Approve and dispatch to zf-builder anyway?",
+							confirmLabel: "Approve Anyway",
+							variant: "warning"
+						})) return;
+					}
 					try {
 						await fetchJSON("/api/plugins/zerofactory/tasks/" + selectedTask.id + "/approve", {
 							method: "POST",
@@ -3248,7 +3284,25 @@ var ZeroFactoryDashboard = (function(exports) {
 						showToast("Triage dispatch failed: " + err.message, "error");
 					}
 				}
-			}, "🐘 Run EGM Spec")), (selectedTask.status === "blocked" || selectedTask.status === "running") && React.createElement("button", {
+			}, "🐘 Run EGM Spec"), React.createElement("button", {
+				type: "button",
+				className: "px-3 py-1.5 rounded-lg text-xs font-semibold text-amber-300 hover:text-white bg-amber-950/70 hover:bg-amber-900 border border-amber-500/40 transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs",
+				title: "Auto EGM: no interview; drafts & audits spec and parks for human approval",
+				onClick: async () => {
+					try {
+						await fetchJSON("/api/plugins/zerofactory/tasks/" + selectedTask.id + "/triage", {
+							method: "POST",
+							headers: { "Content-Type": "application/json" },
+							body: JSON.stringify({ mode: "auto_egm" })
+						});
+						showToast("⚡ Standalone Auto EGM spec drafting dispatched to zf-orchestrator", "success");
+						loadTaskDetails(selectedTask.id);
+						loadTasksAndStats();
+					} catch (err) {
+						showToast("Triage dispatch failed: " + err.message, "error");
+					}
+				}
+			}, "⚡ Auto EGM")), (selectedTask.status === "blocked" || selectedTask.status === "running") && React.createElement("button", {
 				type: "button",
 				className: "px-3.5 py-1.5 rounded-lg text-xs font-semibold text-amber-300 hover:text-white bg-amber-950/70 hover:bg-amber-900 border border-amber-500/40 transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs",
 				title: "Reset failure counters and retry task in Todo",
@@ -3383,7 +3437,16 @@ var ZeroFactoryDashboard = (function(exports) {
 			onKeyDown: (e) => {
 				if (e.key === "Enter") e.target.blur();
 			}
-		}))), React.createElement("div", { className: "space-y-1.5" }, React.createElement("label", { className: "block text-xs font-semibold text-slate-400 tracking-wide" }, "Description / Acceptance Criteria"), React.createElement("div", { className: "bg-slate-950/60 border border-slate-800/80 rounded-lg p-3.5 text-xs leading-relaxed text-slate-300 whitespace-pre-wrap" }, selectedTask.description || "(No description provided)")), Boolean(taskMeta && taskMeta.specification) && React.createElement("div", { className: "space-y-1.5" }, React.createElement("div", { className: "flex items-center justify-between" }, React.createElement("label", { className: "block text-xs font-semibold text-purple-400 tracking-wide flex items-center gap-1.5" }, "📋 Technical Specification (Sequential EGM)"), taskMeta.triage_phase && React.createElement("span", { className: "text-[10px] font-mono px-2 py-0.5 rounded-full bg-purple-950/80 text-purple-300 border border-purple-800/60 uppercase" }, taskMeta.triage_phase)), React.createElement("div", { className: "bg-purple-950/20 border border-purple-800/50 rounded-lg p-3.5 text-xs leading-relaxed text-purple-200 whitespace-pre-wrap font-mono select-text" }, taskMeta.specification)), React.createElement(GrillInterviewPanel, {
+		}))), React.createElement("div", { className: "space-y-1.5" }, React.createElement("label", { className: "block text-xs font-semibold text-slate-400 tracking-wide" }, "Description / Acceptance Criteria"), React.createElement("div", { className: "bg-slate-950/60 border border-slate-800/80 rounded-lg p-3.5 text-xs leading-relaxed text-slate-300 whitespace-pre-wrap" }, selectedTask.description || "(No description provided)")), (() => {
+			const isSpecApproval = selectedTask.stage === "spec_approval" || Boolean(taskMeta && (taskMeta.awaiting_approval || taskMeta.triage_phase === "human_approval"));
+			const audit = taskMeta && taskMeta.goldfish_audit;
+			const assumptionsText = extractAssumptionsSection(taskMeta && taskMeta.specification);
+			if (!isSpecApproval && !audit) return null;
+			const verdict = audit && audit.verdict;
+			const bannerClass = verdict === "approved" ? "bg-emerald-950/30 border-emerald-500/40 text-emerald-200" : verdict === "revision_requested" ? "bg-rose-950/30 border-rose-500/40 text-rose-200" : "bg-amber-950/30 border-amber-500/40 text-amber-200";
+			const verdictBadge = verdict === "approved" ? "✅ SPEC AUDIT: APPROVED" : verdict === "revision_requested" ? "🔴 SPEC AUDIT: REVISION REQUESTED" + (audit && audit.blocker_count > 0 ? " (" + audit.blocker_count + " blocker" + (audit.blocker_count > 1 ? "s" : "") + ")" : "") : verdict === "unparseable" ? "⚠️ SPEC AUDIT: UNPARSEABLE (Review Carefully)" : "📋 SPEC APPROVAL PENDING";
+			return React.createElement("div", { className: "rounded-xl border p-3.5 space-y-2.5 text-xs " + bannerClass }, React.createElement("div", { className: "flex items-center justify-between gap-2 flex-wrap" }, React.createElement("span", { className: "font-bold tracking-wide" }, verdictBadge), Boolean(taskMeta && taskMeta.auto_egm) && React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-amber-950/70 text-amber-200 border border-amber-500/40" }, "⚡ Auto EGM")), audit && audit.summary && React.createElement("div", { className: "text-[11px] opacity-90 leading-relaxed" }, audit.summary), assumptionsText ? React.createElement("div", { className: "pt-2 border-t border-white/10 space-y-1" }, React.createElement("div", { className: "text-[11px] font-semibold uppercase tracking-wider opacity-85" }, "Assumptions & Reversible Defaults"), React.createElement("div", { className: "bg-slate-950/70 border border-slate-800/80 rounded-lg p-2.5 text-[11px] text-slate-200 whitespace-pre-wrap font-mono leading-relaxed" }, assumptionsText)) : Boolean(taskMeta && taskMeta.auto_egm) && React.createElement("div", { className: "pt-1.5 border-t border-white/10 text-[11px] opacity-85" }, "Auto EGM mode active — verify specification defaults below before approving."));
+		})(), Boolean(taskMeta && taskMeta.specification) && React.createElement("div", { className: "space-y-1.5" }, React.createElement("div", { className: "flex items-center justify-between" }, React.createElement("label", { className: "block text-xs font-semibold text-purple-400 tracking-wide flex items-center gap-1.5" }, "📋 Technical Specification (Sequential EGM)"), taskMeta.triage_phase && React.createElement("span", { className: "text-[10px] font-mono px-2 py-0.5 rounded-full bg-purple-950/80 text-purple-300 border border-purple-800/60 uppercase" }, taskMeta.triage_phase)), React.createElement("div", { className: "bg-purple-950/20 border border-purple-800/50 rounded-lg p-3.5 text-xs leading-relaxed text-purple-200 whitespace-pre-wrap font-mono select-text" }, taskMeta.specification)), React.createElement(GrillInterviewPanel, {
 			task: selectedTask,
 			loadTaskDetails,
 			loadTasksAndStats,
@@ -3415,15 +3478,17 @@ var ZeroFactoryDashboard = (function(exports) {
 			const currentSession = taskSessions[activeIdx] || prog || {};
 			const isOngoing = currentSession.status === "ongoing" || currentSession.is_active || prog && prog.is_alive && (currentSession.session_id ? currentSession.session_id === prog.session_id : activeIdx === 0);
 			const agentRole = currentSession.agent || selectedTask.assignee || "zf-builder";
-			const agentIcon = currentSession.agent_icon || (agentRole === "zf-reviewer" ? "🔍" : agentRole === "zf-orchestrator" ? "🧭" : "🔨");
-			const agentLabel = currentSession.agent_label || (agentRole === "zf-reviewer" ? "Reviewer" : agentRole === "zf-orchestrator" ? "Orchestrator" : "Builder");
+			const agentMeta = AGENT_META[agentRole] || {};
+			const agentIcon = currentSession.agent_icon || agentMeta.icon || "🤖";
+			const agentLabel = currentSession.agent_label || agentMeta.label || agentRole;
 			const basePath = typeof window !== "undefined" && window.__HERMES_BASE_PATH__ ? "/" + String(window.__HERMES_BASE_PATH__).replace(/^\/|\/$/g, "") : "";
 			const curSid = currentSession.session_id || prog && prog.session_id;
 			const chatUrl = curSid ? basePath + "/chat?resume=" + encodeURIComponent(curSid) + (agentRole ? "&profile=" + encodeURIComponent(agentRole) : "") : null;
 			return React.createElement("div", { className: "bg-slate-950/80 border border-indigo-500/30 rounded-xl p-4 space-y-3.5 shadow-sm" }, taskSessions.length > 1 && React.createElement("div", { className: "space-y-1.5 pb-3 border-b border-slate-800/80" }, React.createElement("div", { className: "text-[11px] font-semibold text-slate-400 uppercase tracking-wider flex items-center justify-between" }, React.createElement("span", null, "AI Sessions (" + taskSessions.length + ")"), React.createElement("span", { className: "text-slate-500 font-normal lowercase" }, "click session to inspect")), React.createElement("div", { className: "flex items-center gap-1.5 overflow-x-auto pb-1 zfk-scrollbar" }, taskSessions.map((s, sIdx) => {
 				const sIsOngoing = s.status === "ongoing" || s.is_active || prog && prog.is_alive && (s.session_id ? s.session_id === prog.session_id : sIdx === 0);
-				const sIcon = s.agent_icon || (s.agent === "zf-reviewer" ? "🔍" : s.agent === "zf-orchestrator" ? "🧭" : "🔨");
-				const sLabel = s.agent_label || (s.agent === "zf-reviewer" ? "Reviewer" : s.agent === "zf-orchestrator" ? "Orchestrator" : "Builder");
+				const sMeta = AGENT_META[s.agent] || {};
+				const sIcon = s.agent_icon || sMeta.icon || "🤖";
+				const sLabel = s.agent_label || sMeta.label || s.agent || "Agent";
 				const sNum = taskSessions.length - sIdx;
 				return React.createElement("button", {
 					key: s.session_id || sIdx,
@@ -3663,7 +3728,7 @@ var ZeroFactoryDashboard = (function(exports) {
 				...newTaskForm,
 				tenant: e.target.value
 			})
-		}))), React.createElement("div", { className: "space-y-1.5" }, React.createElement("label", { className: "block text-xs font-semibold text-slate-400 tracking-wide" }, "Pull Request URL (Optional)"), React.createElement("input", {
+		}))), Boolean(activeBoardObj && activeBoardObj.auto_egm_enabled && newTaskForm.status === "triage") && React.createElement("div", { className: "p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200 text-[11px] leading-relaxed flex items-start gap-2" }, React.createElement("span", { className: "shrink-0" }, "⚡"), React.createElement("span", null, "Auto EGM is enabled on ", React.createElement("span", { className: "font-mono font-semibold" }, activeBoardObj.slug), ": new Triage tasks automatically start spec drafting and Goldfish audit (up to 2 concurrent EGM tasks) before parking in Human: spec_approval.")), React.createElement("div", { className: "space-y-1.5" }, React.createElement("label", { className: "block text-xs font-semibold text-slate-400 tracking-wide" }, "Pull Request URL (Optional)"), React.createElement("input", {
 			className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors font-mono",
 			placeholder: "e.g. https://github.com/owner/repo/pull/123",
 			value: newTaskForm.pr_url || "",
@@ -3886,7 +3951,15 @@ var ZeroFactoryDashboard = (function(exports) {
 				...newBoardForm,
 				automerge: e.target.checked
 			})
-		})), Boolean(newBoardForm.automerge) && React.createElement("div", { className: "p-2 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] leading-relaxed" }, "⚠️ Warning: Auto-merge directly merges to target branch once approved. Ensure repository has comprehensive automated tests in .zerofactory/precommit.sh."))), React.createElement("div", { className: "flex flex-wrap items-center justify-end gap-2 sm:gap-2.5 px-4 sm:px-6 py-3 sm:py-3.5 border-t border-slate-800 bg-slate-900/50 shrink-0" }, boards.length > 0 && React.createElement("button", {
+		})), Boolean(newBoardForm.automerge) && React.createElement("div", { className: "p-2 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] leading-relaxed" }, "⚠️ Warning: Auto-merge directly merges to target branch once approved. Ensure repository has comprehensive automated tests in .zerofactory/precommit.sh.")), React.createElement("div", { className: "pt-2 border-t border-slate-800/60 flex flex-col gap-1.5" }, React.createElement("div", { className: "flex items-center justify-between" }, React.createElement("div", null, React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "⚡ Auto EGM (Draft & Audit New Tasks)"), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Route new non-external Triage tasks straight into 2-session spec drafting + Goldfish audit.")), React.createElement("input", {
+			type: "checkbox",
+			className: "h-4 w-4 rounded border-slate-700 bg-slate-950 text-indigo-600 focus:ring-indigo-500 cursor-pointer",
+			checked: Boolean(newBoardForm.auto_egm_enabled),
+			onChange: (e) => setNewBoardForm({
+				...newBoardForm,
+				auto_egm_enabled: e.target.checked
+			})
+		})), Boolean(newBoardForm.auto_egm_enabled) && React.createElement("div", { className: "p-2 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] leading-relaxed" }, "⚠️ Auto EGM runs 2 sessions (Elephant draft + Goldfish audit, pinned to default quality, max 2 concurrent EGM tasks per board) and always parks in Human: spec_approval. Synced GitHub/Jira issues are never auto-dispatched."))), React.createElement("div", { className: "flex flex-wrap items-center justify-end gap-2 sm:gap-2.5 px-4 sm:px-6 py-3 sm:py-3.5 border-t border-slate-800 bg-slate-900/50 shrink-0" }, boards.length > 0 && React.createElement("button", {
 			type: "button",
 			className: "px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-colors cursor-pointer",
 			onClick: () => setShowNewBoardModal(false)
@@ -4094,7 +4167,15 @@ var ZeroFactoryDashboard = (function(exports) {
 				...editBoardForm,
 				automerge: e.target.checked
 			})
-		})), Boolean(editBoardForm.automerge) && React.createElement("div", { className: "p-2 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] leading-relaxed" }, "⚠️ Warning: Auto-merge directly merges to target branch once approved. Ensure repository has comprehensive automated tests in .zerofactory/precommit.sh."))), React.createElement("div", { className: "flex flex-wrap items-center justify-end gap-2 sm:gap-2.5 px-4 sm:px-6 py-3 sm:py-3.5 border-t border-slate-800 bg-slate-900/50 shrink-0" }, React.createElement("button", {
+		})), Boolean(editBoardForm.automerge) && React.createElement("div", { className: "p-2 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] leading-relaxed" }, "⚠️ Warning: Auto-merge directly merges to target branch once approved. Ensure repository has comprehensive automated tests in .zerofactory/precommit.sh.")), React.createElement("div", { className: "pt-2 border-t border-slate-800/60 flex flex-col gap-1.5" }, React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-1" }, React.createElement("div", null, React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "⚡ Auto EGM (Draft & Audit New Tasks)"), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Route new non-external Triage tasks straight into 2-session spec drafting + Goldfish audit.")), React.createElement("input", {
+			type: "checkbox",
+			className: "h-4 w-4 rounded border-slate-700 bg-slate-950 text-indigo-600 focus:ring-indigo-500 cursor-pointer",
+			checked: Boolean(editBoardForm.auto_egm_enabled),
+			onChange: (e) => setEditBoardForm({
+				...editBoardForm,
+				auto_egm_enabled: e.target.checked
+			})
+		})), Boolean(editBoardForm.auto_egm_enabled) && React.createElement("div", { className: "p-2 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] leading-relaxed" }, "⚠️ Auto EGM runs 2 sessions (Elephant draft + Goldfish audit, pinned to default quality, max 2 concurrent EGM tasks per board) and always parks in Human: spec_approval. Legacy parked cards and synced GitHub/Jira issues are never auto-dispatched."))), React.createElement("div", { className: "flex flex-wrap items-center justify-end gap-2 sm:gap-2.5 px-4 sm:px-6 py-3 sm:py-3.5 border-t border-slate-800 bg-slate-900/50 shrink-0" }, React.createElement("button", {
 			type: "button",
 			className: "mr-auto px-3.5 py-1.5 rounded-lg text-xs font-medium text-rose-400 hover:text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 transition-colors cursor-pointer",
 			onClick: handleDeleteBoard,
@@ -4877,6 +4958,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			auto_record_memory: true,
 			automerge: false,
 			quality_mode: "default",
+			auto_egm_enabled: false,
 			additional_reviewer_usernames: "",
 			auto_setup_precommit: true
 		});
@@ -4891,6 +4973,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			auto_record_memory: true,
 			automerge: false,
 			quality_mode: "default",
+			auto_egm_enabled: false,
 			additional_reviewer_usernames: ""
 		});
 		const [precommitStatus, setPrecommitStatus] = useState(null);
@@ -5792,6 +5875,12 @@ var ZeroFactoryDashboard = (function(exports) {
 					status: "idle"
 				},
 				{
+					id: "zf-goldfish",
+					name: "zf-goldfish",
+					role: "Spec Auditor",
+					status: "idle"
+				},
+				{
 					id: "zf-builder",
 					name: "zf-builder",
 					role: "Implementation & Tests",
@@ -5847,6 +5936,7 @@ var ZeroFactoryDashboard = (function(exports) {
 				if (activityActorFilter === "user") return item.actor === "user";
 				if (activityActorFilter === "other") return item.actor === "other" || ![
 					"zf-orchestrator",
+					"zf-goldfish",
 					"zf-builder",
 					"zf-reviewer",
 					"dispatcher",
@@ -5872,6 +5962,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			const opts = {
 				actors: [
 					"zf-orchestrator",
+					"zf-goldfish",
 					"zf-builder",
 					"zf-reviewer",
 					"dispatcher",
@@ -6056,7 +6147,7 @@ var ZeroFactoryDashboard = (function(exports) {
 					headers: { "Content-Type": "application/json" },
 					body: JSON.stringify({ mode })
 				});
-				showToast((mode === "egm" ? "🐘 Sequential EGM spec drafting" : "🧭 Grill-with-Docs triage") + " dispatched to zf-orchestrator", "success");
+				showToast((mode === "auto_egm" || mode === "auto-egm" ? "⚡ Standalone Auto EGM spec drafting" : mode === "egm" ? "🐘 Sequential EGM spec drafting" : "🧭 Grill-with-Docs triage") + " dispatched to zf-orchestrator", "success");
 				loadTasksAndStats();
 				if (selectedTask && selectedTask.id === taskId) loadTaskDetails(taskId);
 			} catch (err) {
@@ -6138,7 +6229,9 @@ var ZeroFactoryDashboard = (function(exports) {
 					headers: { "Content-Type": "application/json" },
 					body: JSON.stringify(payload)
 				});
-				showToast("Task " + res.id + " created!", "success");
+				if (res && res.auto_egm_wip_capped) showToast("Task " + res.id + " created in Human: triage (Auto EGM WIP cap of 2 reached)", "warning");
+				else if (res && res.auto_egm_routed) showToast("Task " + res.id + " created and queued for Auto EGM!", "success");
+				else showToast("Task " + res.id + " created!", "success");
 				setShowNewTaskModal(false);
 				setNewTaskForm({
 					title: "",
@@ -6221,6 +6314,7 @@ var ZeroFactoryDashboard = (function(exports) {
 						auto_record_memory: Boolean(newBoardForm.auto_record_memory !== false),
 						automerge: Boolean(newBoardForm.automerge),
 						quality_mode: newBoardForm.quality_mode === "thorough" ? "thorough" : "default",
+						auto_egm_enabled: Boolean(newBoardForm.auto_egm_enabled),
 						auto_setup_precommit: Boolean(newBoardForm.auto_setup_precommit !== false),
 						repositories: formattedRepos.length > 0 ? formattedRepos : [{
 							repo_alias: targetSlug,
@@ -6249,6 +6343,7 @@ var ZeroFactoryDashboard = (function(exports) {
 					auto_record_memory: true,
 					automerge: false,
 					quality_mode: "default",
+					auto_egm_enabled: false,
 					additional_reviewer_usernames: "",
 					auto_setup_precommit: true
 				});
@@ -6318,6 +6413,7 @@ var ZeroFactoryDashboard = (function(exports) {
 					auto_record_memory: curr.auto_record_memory !== false,
 					automerge: Boolean(curr.automerge),
 					quality_mode: curr.quality_mode === "thorough" ? "thorough" : "default",
+					auto_egm_enabled: Boolean(curr.auto_egm_enabled),
 					additional_reviewer_usernames: Array.isArray(curr.additional_reviewer_usernames) ? curr.additional_reviewer_usernames.join(", ") : ""
 				});
 				(curr.repositories || []).forEach((r) => {
@@ -6351,6 +6447,7 @@ var ZeroFactoryDashboard = (function(exports) {
 						auto_record_memory: Boolean(editBoardForm.auto_record_memory !== false),
 						automerge: Boolean(editBoardForm.automerge),
 						quality_mode: editBoardForm.quality_mode === "thorough" ? "thorough" : "default",
+						auto_egm_enabled: Boolean(editBoardForm.auto_egm_enabled),
 						repositories: formattedRepos
 					})
 				});
@@ -6703,6 +6800,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			refreshSessionProgress,
 			handleAdvanceTask,
 			handleTriageTask,
+			confirmAction,
 			promptAction
 		}), React.createElement(NewTaskModal, {
 			showNewTaskModal,

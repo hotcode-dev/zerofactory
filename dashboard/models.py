@@ -140,6 +140,10 @@ class BoardCreate(BaseModel):
         default="default",
         description="Per-board quality mode ('default' or 'thorough')",
     )
+    auto_egm_enabled: bool | None = Field(
+        default=None,
+        description="Enable creation-time standalone Auto EGM routing for new non-external triage tasks",
+    )
     auto_setup_precommit: bool | None = Field(
         default=False,
         description="Automatically trigger setup task for .zerofactory/precommit.sh if missing",
@@ -185,6 +189,10 @@ class BoardUpdate(BaseModel):
     quality_mode: Literal["default", "thorough"] | None = Field(
         default=None,
         description="Per-board quality mode ('default' or 'thorough')",
+    )
+    auto_egm_enabled: bool | None = Field(
+        default=None,
+        description="Enable creation-time standalone Auto EGM routing for new non-external triage tasks",
     )
     additional_reviewer_usernames: list[str] | None = Field(
         default=None,

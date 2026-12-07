@@ -111,6 +111,9 @@ _REMOTE_BRANCH_DELETE_TIMEOUT = 30
 
 VALID_PROFILES = tuple(PROFILE_MAP)
 
+# Per-board EGM WIP cap (spec_draft + spec_audit + spec_approval) for creation-time Auto EGM routing.
+AUTO_EGM_BOARD_WIP_CAP = 2
+
 # Per-board quality_mode dispatch policy constants.
 THOROUGH_MAX_TURNS: dict[str, int] = {
     "zf-orchestrator": 150,
@@ -144,6 +147,26 @@ def get_board_quality_mode(conn_or_cursor: Any, board_slug: str | None) -> str:
     except Exception:
         pass
     return DEFAULT_QUALITY_MODE
+
+
+def get_board_auto_egm_enabled(conn_or_cursor: Any, board_slug: str | None) -> bool:
+    """Safely look up ``boards.auto_egm_enabled`` with minimal-DB fallback to ``False``."""
+    if not board_slug or conn_or_cursor is None:
+        return False
+    try:
+        row = conn_or_cursor.execute(
+            "SELECT auto_egm_enabled FROM boards WHERE slug = ?",
+            (board_slug,),
+        ).fetchone()
+        if row is not None:
+            try:
+                val = row["auto_egm_enabled"]
+            except Exception:
+                val = row[0]
+            return bool(val)
+    except Exception:
+        pass
+    return False
 
 
 def resolve_max_review_rounds(quality_mode: Any) -> int:
@@ -304,6 +327,8 @@ def is_worker_or_child_process() -> bool:
     if profile in ("zf-builder", "zf-reviewer", "zf-orchestrator", "zf-goldfish"):
         return True
     if os.environ.get("ZEROFACTORY_IDLE_SCAN") == "1":
+        return True
+    if os.environ.get("ZEROFACTORY_WORKFLOW_KIND"):
         return True
     if os.environ.get("HERMES_KANBAN_TASK"):
         return True

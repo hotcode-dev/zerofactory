@@ -29,7 +29,12 @@ export function GrillInterviewPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mode })
       });
-      const label = mode === "egm" ? "🐘 Sequential EGM spec drafting" : "🧭 Grill-with-Docs triage";
+      const label =
+        mode === "auto_egm" || mode === "auto-egm"
+          ? "⚡ Standalone Auto EGM spec drafting"
+          : mode === "egm"
+            ? "🐘 Sequential EGM spec drafting"
+            : "🧭 Grill-with-Docs triage";
       showToast(`${label} dispatched to zf-orchestrator`, "success");
       await loadTaskDetails(task.id);
       loadTasksAndStats();
@@ -384,7 +389,7 @@ export function GrillInterviewPanel({
       ),
       React.createElement(
         "div",
-        { className: "grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-0.5" },
+        { className: "grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-0.5" },
         // Option 1: Grill Me (Small task)
         React.createElement(
           "div",
@@ -447,6 +452,38 @@ export function GrillInterviewPanel({
             },
             React.createElement("span", null, "🐘"),
             React.createElement("span", null, isDispatchingTriage === "egm" ? "Dispatching..." : "Run EGM Spec")
+          )
+        ),
+        // Option 3: Auto EGM (Non-interactive spec + audit)
+        React.createElement(
+          "div",
+          { className: "p-3 rounded-lg bg-slate-900/80 border border-amber-900/40 flex flex-col justify-between gap-2.5" },
+          React.createElement(
+            "div",
+            { className: "space-y-1" },
+            React.createElement(
+              "div",
+              { className: "text-xs font-semibold text-amber-300 flex items-center gap-1.5" },
+              React.createElement("span", null, "⚡"),
+              React.createElement("span", null, "Auto EGM")
+            ),
+            React.createElement(
+              "div",
+              { className: "text-[0.6875rem] text-slate-400 leading-relaxed" },
+              "No interview • Human approval required. Elephant commits to reversible defaults, Goldfish audits, and parks in Spec Approval."
+            )
+          ),
+          React.createElement(
+            "button",
+            {
+              type: "button",
+              onClick: () => handleStartTriage("auto_egm"),
+              disabled: Boolean(isDispatchingTriage),
+              className:
+                "w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-amber-600 hover:bg-amber-500 transition-colors shadow-xs shadow-amber-600/30 cursor-pointer disabled:opacity-50"
+            },
+            React.createElement("span", null, "⚡"),
+            React.createElement("span", null, isDispatchingTriage === "auto_egm" ? "Dispatching..." : "Auto EGM")
           )
         )
       )

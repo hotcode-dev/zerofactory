@@ -107,3 +107,87 @@ def test_log_tail_large_file_does_not_read_full_file(
 
 def test_log_tail_missing_file(hermes_home: Path, no_sessions):
     assert _call_progress("t-missing")["log_tail"] == ""
+
+
+def test_goldfish_included_in_sessions_stop_and_activities(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """zf-goldfish sessions are discovered in list_all_sessions, stopped in stop_session, and surfaced in stats/activities."""
+    import sqlite3
+    import time
+
+    from dashboard.db import init_db
+    from dashboard.routes.agents import stop_session
+    from dashboard.routes.stats import get_activities
+    from dashboard.session_service import list_all_sessions
+
+    db_file = tmp_path / "gf_tel.db"
+    monkeypatch.setenv("ZEROFACTORY_DB", str(db_file))
+    init_db(force=True)
+
+    gf_state = tmp_path / "gf_state.db"
+    now = int(time.time())
+    with sqlite3.connect(str(gf_state)) as sconn:
+        sconn.execute(
+            """
+            CREATE TABLE sessions (
+                id TEXT PRIMARY KEY,
+                model TEXT,
+                started_at REAL,
+                ended_at REAL,
+                last_activity_at REAL,
+                last_activity_description TEXT,
+                message_count INTEGER,
+                tool_call_count INTEGER,
+                cwd TEXT,
+                title TEXT,
+                profile_name TEXT
+            )
+            """
+        )
+        sconn.execute(
+            "INSERT INTO sessions VALUES ('sess-gf-live', 'gpt-test', ?, NULL, ?, 'Auditing', 2, 0, '/tmp', 'Task ID: t-1', 'zf-goldfish')",
+            (now - 5, now - 1),
+        )
+        sconn.commit()
+
+    with sqlite3.connect(str(db_file)) as conn:
+        conn.execute(
+            "INSERT INTO tasks (id, board_slug, title, status, assignee, priority, created_at, updated_at) "
+            "VALUES ('t-1', 'default', 'Audit Task', 'triage', 'zf-goldfish', 'P2', ?, ?)",
+            (now, now),
+        )
+        conn.execute(
+            "INSERT INTO task_activity (task_id, actor, action, details, created_at) "
+            "VALUES ('t-1', 'zf-goldfish', 'audit', 'Audited spec', ?)",
+            (now,),
+        )
+        conn.commit()
+
+    def fake_resolve(prof: str):
+        return gf_state if prof == "zf-goldfish" else None
+
+    monkeypatch.setattr(
+        "dashboard.session_service._resolve_profile_state_db_dyn", fake_resolve
+    )
+    monkeypatch.setattr(
+        "dashboard.routes.agents._resolve_profile_state_db_dyn", fake_resolve
+    )
+
+    listed = list_all_sessions(role="zf-goldfish")
+    assert any(s["session_id"] == "sess-gf-live" for s in listed["sessions"])
+
+    stop_res = stop_session("sess-gf-live")
+    assert stop_res["ok"] is True
+    with sqlite3.connect(str(gf_state)) as sconn:
+        ended_at = sconn.execute(
+            "SELECT ended_at FROM sessions WHERE id = 'sess-gf-live'"
+        ).fetchone()[0]
+        assert ended_at is not None
+
+    acts = get_activities(actor="zf-goldfish")
+    assert acts["ok"] is True
+    assert len(acts["activities"]) == 1
+    assert acts["activities"][0]["actor"] == "zf-goldfish"
+    assert "zf-goldfish" in acts["filter_options"]["assignees"]
+    assert any(a["id"] == "zf-goldfish" for a in acts["agents"])

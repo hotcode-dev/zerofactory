@@ -117,6 +117,9 @@ def normalize_blocked_reason_type(reason: str | None) -> str:
 DEFAULT_QUALITY_MODE = "default"
 VALID_QUALITY_MODES = ("default", "thorough")
 
+#: Canonical triage modes accepted by POST /tasks/{id}/triage and CLI triage --mode.
+VALID_TRIAGE_MODES = ("grill", "egm", "auto_egm")
+
 
 def normalize_quality_mode(value: Any) -> str:
     """Normalize a board ``quality_mode`` value onto ``"default"`` or ``"thorough"``."""
