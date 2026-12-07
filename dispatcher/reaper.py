@@ -339,6 +339,47 @@ def _mark_task_session_ended(
     return meta
 
 
+def _transition_exhausted_worker(
+    conn: sqlite3.Connection,
+    task_id: str,
+    meta: dict[str, Any],
+    row_status: str,
+    curr_asgn: str,
+    reason: str,
+) -> None:
+    """Park or recover a task whose worker retry budget is exhausted."""
+    is_triage_or_gf = _is_triage_or_goldfish(row_status, curr_asgn, meta)
+    if (
+        not is_triage_or_gf
+        and curr_asgn != "zf-orchestrator"
+        and int(meta.get("orchestrator_recovery_count", 0)) < 1
+    ):
+        meta["awaiting_pr"] = None
+        meta["triage_phase"] = "recovery"
+        transition_task(
+            conn,
+            task_id,
+            "todo",
+            target_assignee="zf-orchestrator",
+            blocked_reason=reason,
+            metadata_patch=meta,
+            actor="dispatcher",
+        )
+    else:
+        meta["permanently_blocked"] = True
+        meta["blocked_reason_type"] = "human-gate" if is_triage_or_gf else "stuck"
+        transition_task(
+            conn,
+            task_id,
+            "blocked",
+            target_assignee="human",
+            blocked_reason=reason,
+            metadata_patch=meta,
+            actor="dispatcher",
+            comment=f"Blocked: {reason}",
+        )
+
+
 def reap_active_workers(cursor: sqlite3.Cursor, now: int) -> int:
     """Check running tasks and reap finished, crashed, or stuck worker processes."""
     cursor.execute(
@@ -652,40 +693,9 @@ def reap_active_workers(cursor: sqlite3.Cursor, now: int) -> int:
                 if fail_retries >= max_worker_retries:
                     reason = f"Worker process failed {fail_retries} times (limit {max_worker_retries})"
                     meta["blocked_reason"] = reason
-                    is_triage_or_gf = _is_triage_or_goldfish(
-                        row_status, curr_asgn, meta
+                    _transition_exhausted_worker(
+                        conn, task_id, meta, row_status, curr_asgn, reason
                     )
-                    if (
-                        not is_triage_or_gf
-                        and curr_asgn != "zf-orchestrator"
-                        and int(meta.get("orchestrator_recovery_count", 0)) < 1
-                    ):
-                        meta["awaiting_pr"] = None
-                        meta["triage_phase"] = "recovery"
-                        transition_task(
-                            conn,
-                            task_id,
-                            "todo",
-                            target_assignee="zf-orchestrator",
-                            blocked_reason=reason,
-                            metadata_patch=meta,
-                            actor="dispatcher",
-                        )
-                    else:
-                        meta["permanently_blocked"] = True
-                        meta["blocked_reason_type"] = (
-                            "human-gate" if is_triage_or_gf else "stuck"
-                        )
-                        transition_task(
-                            conn,
-                            task_id,
-                            "blocked",
-                            target_assignee="human",
-                            blocked_reason=reason,
-                            metadata_patch=meta,
-                            actor="dispatcher",
-                            comment=f"Blocked: {reason}",
-                        )
                     cursor.execute(
                         "INSERT INTO task_activity (task_id, actor, action, details, created_at) VALUES (?, 'dispatcher', 'worker_failed_permanently', ?, ?)",
                         (
@@ -755,40 +765,9 @@ def reap_active_workers(cursor: sqlite3.Cursor, now: int) -> int:
                         f"Worker lost {fail_retries} times (limit {max_worker_retries})"
                     )
                     meta["blocked_reason"] = reason
-                    is_triage_or_gf = _is_triage_or_goldfish(
-                        row_status, curr_asgn, meta
+                    _transition_exhausted_worker(
+                        conn, task_id, meta, row_status, curr_asgn, reason
                     )
-                    if (
-                        not is_triage_or_gf
-                        and curr_asgn != "zf-orchestrator"
-                        and int(meta.get("orchestrator_recovery_count", 0)) < 1
-                    ):
-                        meta["awaiting_pr"] = None
-                        meta["triage_phase"] = "recovery"
-                        transition_task(
-                            conn,
-                            task_id,
-                            "todo",
-                            target_assignee="zf-orchestrator",
-                            blocked_reason=reason,
-                            metadata_patch=meta,
-                            actor="dispatcher",
-                        )
-                    else:
-                        meta["permanently_blocked"] = True
-                        meta["blocked_reason_type"] = (
-                            "human-gate" if is_triage_or_gf else "stuck"
-                        )
-                        transition_task(
-                            conn,
-                            task_id,
-                            "blocked",
-                            target_assignee="human",
-                            blocked_reason=reason,
-                            metadata_patch=meta,
-                            actor="dispatcher",
-                            comment=f"Blocked: {reason}",
-                        )
                     cursor.execute(
                         "INSERT INTO task_activity (task_id, actor, action, details, created_at) VALUES (?, 'dispatcher', 'worker_failed_permanently', ?, ?)",
                         (
@@ -896,38 +875,9 @@ def reap_active_workers(cursor: sqlite3.Cursor, now: int) -> int:
             if fail_retries >= max_worker_retries:
                 reason = f"Worker timeout/inactivity {fail_retries} times (limit {max_worker_retries}): {stuck_reason}"
                 meta["blocked_reason"] = reason
-                is_triage_or_gf = _is_triage_or_goldfish(row_status, curr_asgn, meta)
-                if (
-                    not is_triage_or_gf
-                    and curr_asgn != "zf-orchestrator"
-                    and int(meta.get("orchestrator_recovery_count", 0)) < 1
-                ):
-                    meta["awaiting_pr"] = None
-                    meta["triage_phase"] = "recovery"
-                    transition_task(
-                        conn,
-                        task_id,
-                        "todo",
-                        target_assignee="zf-orchestrator",
-                        blocked_reason=reason,
-                        metadata_patch=meta,
-                        actor="dispatcher",
-                    )
-                else:
-                    meta["permanently_blocked"] = True
-                    meta["blocked_reason_type"] = (
-                        "human-gate" if is_triage_or_gf else "stuck"
-                    )
-                    transition_task(
-                        conn,
-                        task_id,
-                        "blocked",
-                        target_assignee="human",
-                        blocked_reason=reason,
-                        metadata_patch=meta,
-                        actor="dispatcher",
-                        comment=f"Blocked: {reason}",
-                    )
+                _transition_exhausted_worker(
+                    conn, task_id, meta, row_status, curr_asgn, reason
+                )
                 cursor.execute(
                     "INSERT INTO task_activity (task_id, actor, action, details, created_at) VALUES (?, 'dispatcher', 'worker_timeout_permanently', ?, ?)",
                     (
