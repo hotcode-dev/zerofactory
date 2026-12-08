@@ -5,7 +5,7 @@ description: High-level map of the Zero Factory Hermes plugin — subsystem cont
 tags: [architecture, system-design, kanban, dispatcher, state-machine, persistence, hermes-plugin]
 verified:
   - by: openwiki/0.6.0
-    at: 2026-12-07T15:25:26.138Z
+    at: 2026-12-08T15:27:04.829Z
 sources:
   - id: openwiki-source-4942bcbe129130ccad2b7e2a
     resource: repo://__init__.py
@@ -51,9 +51,13 @@ sources:
     resource: repo://paths.py
   - id: openwiki-source-81127d20a2ccc07b7626fc4e
     resource: repo://plugin.yaml
+  - id: openwiki-source-823a6ba05c3e376c5f6176a2
+    resource: repo://profile_manager.py
   - id: openwiki-source-57b14ecc6ef51ae6212b15f0
     resource: repo://settings.py
-generated: { by: "hermes", at: "2026-12-07T15:25:26.138Z" }
+  - id: openwiki-source-497e0be528fe500aae09f1e5
+    resource: repo://templates/zf-builder/config.yaml
+generated: { by: "hermes", at: "2026-12-08T15:27:04.829Z" }
 ---
 
 # Zero Factory Architecture
@@ -83,6 +87,19 @@ conversation memory. Each handoff spawns a brand-new agent session, keeping
 context windows small and preventing "ghost-code" hallucination across
 review rounds.
 
+ZF profiles are deliberately **skill-sterile**: provisioning and config sync
+(`hermes zerofactory setup` / `sync-profiles`) disable autonomous skill
+creation and background curation in every `zf-*/config.yaml`
+(`skills.creation_nudge_interval: 0`, `curator.enabled: false`, stale
+`skills.write_approval` removed, sibling `skills`/`curator` keys preserved —
+`repo://profile_manager.py#L228-L241`; the shipped templates carry the same
+guards, `repo://templates/zf-builder/config.yaml#L33-L36`), and the plugin's
+`pre_tool_call` hook hard-blocks the `skill_manage` tool inside zf-* profile
+sessions — directing learnings to board memory or repo docs instead — while
+`skills_list` / `skill_view` stay read-only and root/non-zf profiles are
+unaffected (`repo://__init__.py#L289-L297`, `repo://__init__.py#L325-L338`,
+`repo://plugin.yaml#L6-L8`).
+
 ## Subsystem map
 
 | Subsystem | Responsibility | Entry |
@@ -93,7 +110,7 @@ review rounds.
 | Built-in cron + scripts | Periodic automation (task queue check, daily stats, per-board improvement scanner, opt-in per-board PO ideation, OpenWiki sync) plus No-Agent Mode wake-gate scripts | `repo://dashboard/routes/cron.py` |
 | Dashboard | FastAPI REST + services (db, models, setup services, Mem0 memory) | `repo://dashboard/plugin_api.py` |
 | Issues import | GitHub issue → Kanban task ingestion (dedup, priority, board resolution), plus dashboard sync/import endpoints and deterministic setup flows | `repo://issues/importer.py` |
-| Profile management | Auto-provisioning of `zf-*` profiles | `repo://profile_manager.py` |
+| Profile management | Auto-provisioning of `zf-*` profiles; disables autonomous skill updates | `repo://profile_manager.py` |
 | Mem0 memory | Semantic vector memory (Mem0 + embedded Qdrant, dual embedder) with dual-write to the `board_memories` SQLite table | `repo://dashboard/memory_service.py` |
 | Anti-slop gate | Zero-token deterministic diff hygiene checks (debugger residue, placeholder comments, skipped tests, diff-budget cap) that gate packaging before commit/PR | `repo://dispatcher/slop_gate.py` |
 

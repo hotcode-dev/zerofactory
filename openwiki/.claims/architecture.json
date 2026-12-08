@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:b1e5973fbcc62cfe252cccc6f21f0be0459175080a222abdba367fd4276c6631",
+  "pageVersion": "sha256:e40de3f945c3a7091c03c0ac55ca337a91124c925480b57ea6d095b50f2667e1",
   "claims": [
     {
       "id": "claim_80cf282ecc34488f9bf7da2c69151cc1",
@@ -8,7 +8,7 @@
       "evidence": [
         {
           "resource": "repo://plugin.yaml#L1-L8",
-          "version": "repo-lines-v1:sha256:0d966819839fa0d3b24a42e9375fa536d73eb785918893f0972cd29d6f737aeb:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI2MmI3N2UxZDY0MzllOGU4ZmJjNDI3MWNmYWY0OWNlYTc3MTA3OTkwYjQ1MGU1OWFjZGRmYmRkNWQzYTI5MzkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMzZjRmYWYwNGMzNzljOTQxMWI0ZjdhNzQ0Zjc0NDhhMzE5ODkxM2FhMGZhMWU0NGVmMGM2YjFhMmUwMmMzNjYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRkYTg2ZWJkMzFjMzQ4NTM4ODgzYzk2ZDQzNjlkYzI3NzgxNzZmYjFhNWNiZTUyODFiYTUxOTAxYmU0ZDFhOWQifQ"
+          "version": "repo-lines-v1:sha256:a9877b44366c62c8df8e6e485f50292f73e390aac33e0523ba771e08917bf524:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI2MmI3N2UxZDY0MzllOGU4ZmJjNDI3MWNmYWY0OWNlYTc3MTA3OTkwYjQ1MGU1OWFjZGRmYmRkNWQzYTI5MzkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMzZjRmYWYwNGMzNzljOTQxMWI0ZjdhNzQ0Zjc0NDhhMzE5ODkxM2FhMGZhMWU0NGVmMGM2YjFhMmUwMmMzNjYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRkYTg2ZWJkMzFjMzQ4NTM4ODgzYzk2ZDQzNjlkYzI3NzgxNzZmYjFhNWNiZTUyODFiYTUxOTAxYmU0ZDFhOWQifQ"
         }
       ]
     },
@@ -447,10 +447,36 @@
           "version": "repo-lines-v1:sha256:1f2f6c9a372c601fdef79a53da2a4179b529ed974ccc6b1378d463ef38f91f5d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTc3LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI4ZDU3MzAyYjEyMGZiZWE1NGMxMjE0ZTBlNzcyMzNmNWE0ZjQ3Yzc2ZDUwNDY0MjgzM2ZmN2IwOWViZmU4MTcxIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJiYjc4YTQzYjg1NTQxZTczMDcwZmIyN2I5ZDA2NWMzMTFlODA0ZTgxNmFjMWIyYTJlNjczNzIyMTM1OWY4NDljIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI0ZmJkMDA5MzE0YmMyNzA4NDE2NzM0YTAyYWU1ZmYzOWExZTQ4YTA1MGJlOTFmNDNiMmZhYTkyMDAyYzYyYmZjIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI1MGM1YThiYzdhYjY0Y2I2YWIzMzlhZWE4OWQ1ZGRlYTY1YmQ2NjUwZWVlM2NmOWVlZGYwZWY5M2RiNmUwMTczIn0"
         }
       ]
+    },
+    {
+      "id": "claim_872a8ea421024004abc9904ac1dc7c7f",
+      "statement": "ZF profiles are deliberately skill-sterile: profile provisioning and config sync (hermes zerofactory setup / sync-profiles via _sync_profile_llm_config) disable autonomous skill creation and background curation in every zf-*/config.yaml — skills.creation_nudge_interval: 0, curator.enabled: false, stale skills.write_approval removed, sibling skills/curator keys preserved, idempotently (the shipped templates carry the same guards) — and the plugin's pre_tool_call hook hard-blocks the skill_manage tool inside zf-* profile sessions, directing learnings to board memory or repo docs instead, while skills_list/skill_view stay read-only and root/non-zf profiles are unaffected.",
+      "evidence": [
+        {
+          "resource": "repo://__init__.py#L289-L297",
+          "version": "repo-lines-v1:sha256:aa8df6212e397312d907666c5a2f415e27ac934f5963c14695e9fd2664ebb561:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjJiZDJiNjlmMWVjOTZkMzNkNGVlZmFkYzM0YTUwOGRkNTZkZDI1NDQwMDdkM2VhMjgzMDUxZWI0ZGU0YzIzYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYzg3NjBhMzQ5MjQxMjY2MTcwZjgzYTBjYzljNTAzMzgwYTYxNDlmODYyNTBiMjNjMDIyYjVmNDc3N2U1YjY4ZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZjk5ZWZlZGZkMmQ5NzA2ZDg5MWM3YmE5ODNlN2Y4NGUwNWFkMGUwMTkxYzEzMjc5OGJlNWUzYzFjYzUzMDQyNiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYWNjM2Q0YzViYTgwYjIyMmM4ZTRhZjFkOTgwMjkzNjQyODUxNjUxODIwNjdkMjY2YWI3MzM5YTg1MmZkODY5MCJ9"
+        },
+        {
+          "resource": "repo://__init__.py#L325-L338",
+          "version": "repo-lines-v1:sha256:5638ef611adf400d1c510da5fdbee841fa8825763d98bc0b077c31e4056e50b4:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM2ODc3MGFiODEwMGZmMjNlM2JlMTVjYWQ4ZDM0MzE2NmQzNzk2ZmFlNzY5YjEwODJkYzY2YTQ5ZWVhYWNiZTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIzMjllM2Q1ZGM1NzZmZTZlZTFhZTlmODUzYjQ5Njk1N2YzOTJhOWU4ODZiZTBiMWM4NDlkZGNlN2M4ODcwNzMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY0YzNiMGU0ZjEwNTczYTFlOTkwYmE4ZjQ2YzliZWNiYmRiY2RhN2QyMmVhNjU1NTM4YTk0N2U2MzBkM2Y3MGMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjYyODg2OTliMzliYzM3N2RmOTIzN2NkMTdmMTg0MDM3OGNjZTdiNzg3YjBlZmU1YTg0Mjk3YzJhM2IzZWNmODkifQ"
+        },
+        {
+          "resource": "repo://plugin.yaml#L6-L8",
+          "version": "repo-lines-v1:sha256:54a2cdc7ec53970a003b5381919870f84aa7de6279bb9866197b984a5c648ead:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTU4MGE0YzhkMWM2NzBkMDA4ZjFjMDdmNGY1MGEyY2VmNjAzNzI2NTJmZTQzZTc1NmUzNGI1NjFlMDI1MDk4ZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYzQzZDAxYTU1N2Q2MDkxZDc5OGRjNTVhNzZkYWYzNTA2NDdmMGM0MDdhZTYyNmYwZDU2ZDNkMTA3NTUzZjkzMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiN2UzZTczMWZhZTFlNmNjNzViMmQ4MDNhZThjM2JkZDZlNzI0NjlmNDU2ZTAzNWNmN2ZhMGM0NzE4NGI2NDFmZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjRjZGVhNTA1NjQ5M2YyNzI2MjI1ZmE4MmEzYzk3NjUxZWI0NWY0ZWFkODViYzM5MThjNGVkNjk0MmJkYjlhNCJ9"
+        },
+        {
+          "resource": "repo://profile_manager.py#L228-L241",
+          "version": "repo-lines-v1:sha256:7130aa6573f3db44c8c569b31c7edc57596830adc47c5e8397dddda68d360ce9:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVmNWJkYjNmNmMxNTQ0ZThiNjViNmE4ZjYxOGUwZDU3ZTE1NzNmMzM3MDY5YmM2MzdkMGY3ODU2NWJhODY3M2IiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ4NmY0YmEyNWRkZjAwMzJjZWMwMWEwZDAxOGIyZmJhZWVlMzY5OGEzZGFmZjk3YmYwNWIzNGE3ZmEwNGVmNjEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRjOTk3MjNmYzAxMWYxMzZmMzdkN2Y1YjIyMmVjZGVhODdhNzFiM2ExMzk5YWRmYzFlMDg4MmNkZGU5ZWRkNzIifQ"
+        },
+        {
+          "resource": "repo://templates/zf-builder/config.yaml#L33-L36",
+          "version": "repo-lines-v1:sha256:feead952260e219540177f4e7f654b9ee0490ad0e954d100ea83dfb3e698a8ae:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDNhNDI5ZWEwYzZiODBmYWRmMWFmNDBhOTFiZWIyYjcyZWRjYTA4YWIyY2FiYzM5MGU4NGY3ZDY4ODlmN2MzZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNTc0YjdjYmJhYzNiYTMwMzgxOWVhNjEzMWQ0MWYxMTA2ZWQwZDYyOGFiM2QyZDlhNjA1NmU1NmUzOWNmMzk5MyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOGRjZDhkMWQxNDY3OTQ2ZjI2YmIyMzE1MDYxODRhNzFlYWZlYzJkZDZiNzEwYTUxMmJkYmNhNzEyMzU5ZTczYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNmJlMDVhNjUyYTE1MTUwM2FmMTU4MTY3MjA2OTM1ZjExMjFjYTNiYjJjZTQyY2EwYzc3ZWRhYTQ3ZmMyM2EzYSJ9"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.6.0",
-    "at": "2026-12-07T15:25:26.138Z"
+    "at": "2026-12-08T15:27:04.829Z"
   }
 }

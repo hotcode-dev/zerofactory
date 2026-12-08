@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:3919b25be90845f3b45f75fbe6a8e68c25c55bca344e2cdb5d5e1e84e98c47ed",
+  "pageVersion": "sha256:baeb11d43044355603fecd44e11713518892d6a196bc5472301c7a156fc37da8",
   "claims": [
     {
       "id": "claim_8ffd7a38e73041469f21a041def6a7d0",
@@ -241,8 +241,16 @@
       "statement": "The background dispatcher auto-starts only when opted in: the plugin register() runs _should_auto_start_dispatcher(), which passes only when ZEROFACTORY_SKIP_DISPATCHER / ZEROFACTORY_DISABLE_DISPATCHER are unset, zerofactory.db exists, and the auto_start_dispatcher setting (default false) is enabled; it then runs init_db(), ensure_builtin_cron_jobs(), and start_background_dispatcher(). dashboard/routes/dispatch.py additionally exposes explicit operator control: POST /dispatch/start (gated on profile readiness), POST /dispatch/stop, GET /dispatch/status, and GET /health/stuck-tasks.",
       "evidence": [
         {
-          "resource": "repo://__init__.py#L252-L288",
-          "version": "repo-lines-v1:sha256:a881d2cddc25bb1913c19aa21e137b54608f97e02c8113a961d3999b4e76d5ee:eyJzZWxlY3RlZExpbmVDb3VudCI6MzcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ3NzM4ZDAwYjhmNzA0ZTQ3MDIwOTQ2NDIwOTUwNjZlNWJjMWFmNTQyNjQ0YjM0NjIxODdmYmI4ZDg5YzgwMTkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNlNjk2MWMyZDM2NDhlMzlhNThhMTIwZDkyMWVhOGVkOTMyMTU1NDY0YjE0ZDE5ODRkNzNhNWE4ZmQyOTQ5YTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZjYTk3ZmNmZDUyMGIxNTU0NTEzOGMxNTEyMWE3MjBkODNhMGIzYTg5OTc3MTk0NzM2YmQyNGJjMmE0OTVkMDgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ3ZmZlNjBhMTUyYzJlOTQxN2IzYzI4NTQwNDRhNjE4OGUwOTAyZjJjNjkyNDk0NDRiNjBjNWI1YmQ3YzNiODYifQ"
+          "resource": "repo://__init__.py#L263-L286",
+          "version": "repo-lines-v1:sha256:a5fa17badfe30f075a92747fab8e159f2bc27fb55c618b95f35058b810d36945:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ3NzM4ZDAwYjhmNzA0ZTQ3MDIwOTQ2NDIwOTUwNjZlNWJjMWFmNTQyNjQ0YjM0NjIxODdmYmI4ZDg5YzgwMTkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI5N2M3MTI0N2FmM2NkMWVkZjU1NWE3ZDEwNzU5MzE1N2Y2ZGMyYTIyYWYwZGU4MmU3Nzc0YWJmMTBmOGFkZTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZjYTk3ZmNmZDUyMGIxNTU0NTEzOGMxNTEyMWE3MjBkODNhMGIzYTg5OTc3MTk0NzM2YmQyNGJjMmE0OTVkMDgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImEyN2JjZmRhNDBkNWU3NzM2NDlkYWZkODUwZjk3OWE3ZTljZjBkNjc0YWU1NzI2YzZjMDI4MmVjMjZjMGVlMTkifQ"
+        },
+        {
+          "resource": "repo://__init__.py#L300-L310",
+          "version": "repo-lines-v1:sha256:0ce698e8de214bdb9598b4e8b1c8d6306487530a781216c9cf61df471fd09ce4:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM4ZWM4MDFlZTA1NjFlYjM4ZWUyYzU2MmIyZDkzNzZjYWIzOGU0NTBmNWEyZjlhMDViZWQ4MDA5NTNkN2EwYWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNlNjk2MWMyZDM2NDhlMzlhNThhMTIwZDkyMWVhOGVkOTMyMTU1NDY0YjE0ZDE5ODRkNzNhNWE4ZmQyOTQ5YTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgzNjA4MmI3YjFiMzJhMzBjNTZlOTk1N2ZkZTU4YzEwNDlhYzAwZTkwZWI1N2Y2NWY1MGI4MzQ4ODYyNWU4N2EiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk5OWQ0OGVkZWJjZTIzZTdiMmNiMjhmMDg4NGNhMGViNzM5ZjJiYTBiZDA1ODc1ODg2NDAyZTU2M2M3MGNlOGUifQ"
+        },
+        {
+          "resource": "repo://dashboard/routes/dispatch.py#L44-L169",
+          "version": "repo-lines-v1:sha256:6725f5c2187d3f12bf931af8b48f985d6d0a9cb3acc50a4711d6ccebd0aa4cfd:eyJzZWxlY3RlZExpbmVDb3VudCI6MTI2LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiIwNGYyOWNlMzYxMTYxNDNhZjRkMzViMmZjNzdiNDNjMDgxZWM1ZTJlNzI3MzhjNWVkN2NmMDU1NTg0MWE0YTIxIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI5Nzk4YWUzZWU2ZTA2OTY1OTAxZGQwZmU3YTY5Y2E2YmE5YzU4MTMwMDE3NDljMGQxZGZjZjJhNDhiMmY0YzRhIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJiMDA4M2VmOWI2NDkzYTUzYWJhZGJlYjJkZWY4ZThhZmUzZWFiNTcxZGIxMzhkZjQ1NTU4ZmMwMzczYjEzODcxIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiIyOTI0NmY1YzdmOTFjY2IxM2Q5MDkwZDlmN2IzZGNjNDlkMjQ5ZTQ0ZDJiN2FiM2ZhMmQ3NWUwYzQ1Mzk0ZWM3In0"
         }
       ]
     },
@@ -487,6 +495,6 @@
   ],
   "verification": {
     "by": "openwiki/0.6.0",
-    "at": "2026-12-07T15:25:26.138Z"
+    "at": "2026-12-08T15:27:04.829Z"
   }
 }
