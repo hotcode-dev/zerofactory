@@ -26,10 +26,10 @@ sources:
     resource: repo://README.md
   - id: openwiki-source-f0a6e7dc03522b2682f88655
     resource: repo://tests/conftest.py
-generated: { by: "hermes", at: "2026-12-07T15:25:26.138Z" }
+generated: { by: "hermes", at: "2026-12-08T15:27:04.829Z" }
 verified:
   - by: openwiki/0.6.0
-    at: 2026-12-07T15:25:26.138Z
+    at: 2026-12-08T15:27:04.829Z
 ---
 
 # Quickstart
@@ -63,7 +63,8 @@ profile-manager is required.
 hermes plugins install hotcode-dev/zerofactory
 
 # 2. Verify or pre-create the zf-* profiles (bootstraps on first run, inheriting
-#    the default LLM settings from ~/.hermes/config.yaml)
+#    the default LLM settings from ~/.hermes/config.yaml; also disables
+#    autonomous skill updates on the zf-* profiles)
 hermes zerofactory setup
 
 # 3. Open the Kanban dashboard
@@ -191,7 +192,7 @@ hermes zerofactory cron run <job_id> # run a cron scanner immediately
 
 # Profiles
 hermes zerofactory setup             # check/initialize zf-* profiles
-hermes zerofactory sync-profiles     # update system prompts from templates
+hermes zerofactory sync-profiles     # sync SOUL.md prompts, root LLM config, and disable auto skill updates
 ```
 
 `import-gh-issue` deterministically ingests a GitHub issue (number, `#42`, URL,
@@ -212,7 +213,7 @@ auto-records the human feedback as a `rejected_path` board memory
 avoid repeating the rejected approach. `dismiss` is the token-free counterpart
 for pre-approval proposals: `hermes zerofactory dismiss <task_id> [--reason
 "..."]` removes the task and records a `rejected_proposal` memory so similar
-proposals are not re-filed (`repo://__init__.py#L1453-L1465`); approved tasks
+proposals are not re-filed (`repo://__init__.py#L1477-L1493`); approved tasks
 are refused with a 400.
 
 OpenWiki architecture docs stay in sync automatically: the per-board
@@ -224,7 +225,7 @@ into **Scheduled PO Ideation** (`po_ideation_enabled`, per-board; proposal
 tasks are P3 `zf-orchestrator` tasks capped at one unapproved proposal per
 board); `hermes zerofactory doctor` warns when PO Ideation is enabled while
 the global `enable_cron_scheduler` is false, since the scheduled workers would
-never fire (`repo://profile_manager.py#L1234-L1249`). Triage can additionally
+never fire (`repo://profile_manager.py#L1251-L1265`). Triage can additionally
 run the interview-free **Standalone Auto EGM** (`--mode auto-egm`), which
 drafts a full spec in the background and parks it in `Human: spec_approval`
 for review. See
