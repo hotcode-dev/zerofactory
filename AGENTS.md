@@ -7,7 +7,7 @@ Zero Factory is a native **Hermes Agent Plugin** (`requires_hermes: >=0.23.0`) i
 > Whenever you change architecture, task lifecycle/states, CLI commands, API behavior, or UI workflows, update all three documentation surfaces in the same change:
 > 1. **`docs/`** (`docs/ARCHITECTURE.md`, `docs/FLOWS.md`, `docs/DEBUGGING.md`, and relevant design docs)
 > 2. **`README.md`** (human-facing storefront & quickstart) and **`AGENTS.md`** (if agent rules or repo map change)
-> 3. **Dashboard Instruction Pages** (`dashboard/src/views/InstructionsView.jsx`) — and rebuild the bundle with `npm run build` (`dashboard/dist/index.js`, `dashboard/dist/style.css`).
+> 3. **Dashboard Instruction Pages** (`dashboard/src/views/InstructionsView.jsx`) — and rebuild the bundles with `npm run build` (`dashboard/dist/index.js`, `dashboard/dist/style.css`, and `desktop/plugin.js`).
 
 ## Key References
 
@@ -25,6 +25,7 @@ Zero Factory is a native **Hermes Agent Plugin** (`requires_hermes: >=0.23.0`) i
 - `dispatcher/` — Autonomous dispatch loop, Git worktree manager, precommit/slop gate, and recovery.
 - `cron/` — Periodic improvement scanner and OpenWiki refresh schedulers.
 - `dashboard/` — FastAPI REST API (`plugin_api.py`, `routes/`) and React/Vite/Tailwind UI (`src/`, `dist/`).
+- `desktop/` — Built `@hermes/plugin-sdk` ESM bundle (`plugin.js`) for `hermes webapp` and Hermes Desktop.
 - `scripts/` — Zero-token wake-gate and metrics scripts.
 - `templates/` & `skills/` — Version-controlled profile templates (`SOUL.md`, `config.yaml`) and Ponytail/OpenWiki skills.
 - `tests/` — Hermetic `unit/`, `integration/`, and `e2e/` pytest suites.

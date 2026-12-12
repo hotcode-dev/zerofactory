@@ -81,15 +81,18 @@ hermes zerofactory board create https://github.com/<owner>/<repo>.git --slug my-
 hermes zerofactory setup-repo --board my-app
 ```
 
-### 4. Start the Dispatcher & Kanban Dashboard
-Start the dispatcher in one terminal (or enable `auto_start_dispatcher` in Dashboard Settings):
+### 4. Start the Dispatcher & Kanban UI
+Start the dispatcher in one terminal (or enable `auto_start_dispatcher` in Settings):
 ```bash
 hermes zerofactory start
 ```
-Start the dashboard in a second terminal and open **`http://localhost:9119/zerofactory`**:
+Open the Kanban UI in **`hermes webapp`** (or Hermes Desktop):
 ```bash
-hermes dashboard
+hermes webapp
 ```
+In the Webapp, open **Capabilities → Plugins** (or **Hermes Market → Plugins**), click **Rescan**, enable **Zero Factory**, and click the **Zero Factory** sidebar icon (or press `⌘K` → **Open Zero Factory**).
+
+*(Legacy `hermes dashboard` at `http://localhost:9119/zerofactory` also remains supported.)*
 
 ### 5. Ship Your First PR
 ```bash

@@ -8,16 +8,6 @@ var ZeroFactoryDashboard = (function(exports) {
 		...SDK$1.hooks
 	} : React;
 	//#endregion
-	//#region dashboard/src/sdk.js
-	var SDK = typeof window !== "undefined" && window.__HERMES_PLUGIN_SDK__ || {
-		React: {},
-		hooks: {},
-		fetchJSON: () => Promise.resolve({}),
-		utils: {}
-	};
-	var fetchJSON = SDK.fetchJSON;
-	var utils = SDK.utils || {};
-	//#endregion
 	//#region dashboard/src/constants.js
 	var API_BASE = "/api/plugins/zerofactory";
 	var COLUMNS = [
@@ -290,6 +280,35 @@ var ZeroFactoryDashboard = (function(exports) {
 			actor: "human"
 		}
 	};
+	//#endregion
+	//#region dashboard/src/sdk.js
+	var SDK = typeof window !== "undefined" && window.__HERMES_PLUGIN_SDK__ || {
+		React: {},
+		hooks: {},
+		fetchJSON: () => Promise.resolve({}),
+		utils: {}
+	};
+	var desktopRestClient = null;
+	function fetchJSON(url, options) {
+		if (desktopRestClient) {
+			let relPath = String(url || "");
+			if (relPath.startsWith("/api/plugins/zerofactory")) relPath = relPath.slice(24) || "/";
+			if (!relPath.startsWith("/")) relPath = "/" + relPath;
+			const restOpts = {};
+			if (options && options.method) restOpts.method = options.method;
+			if (options && options.body !== void 0) {
+				if (typeof options.body === "string") try {
+					restOpts.body = JSON.parse(options.body);
+				} catch {
+					restOpts.body = options.body;
+				}
+				else restOpts.body = options.body;
+			}
+			return desktopRestClient(relPath, restOpts);
+		}
+		return SDK.fetchJSON(url, options);
+	}
+	var utils = SDK.utils || {};
 	//#endregion
 	//#region dashboard/src/components/BoardSelector.jsx
 	function BoardSelector(props) {

@@ -99,7 +99,7 @@ Periodic automation minimizes LLM token usage via **No-Agent Mode (`no_agent: tr
 Before committing or opening a PR, the dispatcher runs `.zerofactory/precommit.sh [all|format|build|test|install-hook]` inside the task worktree:
 
 1. **`format`**: Runs deterministic formatting/linting (for this repo: pinned `ruff check --fix .` and `ruff format .`, auto-bootstrapped if missing).
-2. **`build`**: Compiles sources (`python3 -m compileall -q .`) and, for this repo, conditionally runs `npm run build` whenever files under `dashboard/src/` are modified so `dashboard/dist/` stays in sync.
+2. **`build`**: Compiles sources (`python3 -m compileall -q .`) and, for this repo, conditionally runs `npm run build` whenever files under `dashboard/src/` are modified so `dashboard/dist/` and `desktop/plugin.js` stay in sync.
 3. **`test`**: Runs the pinned `pytest tests/ -q` suite.
 
 If precommit fails, the dispatcher captures stdout/stderr and re-spawns `zf-builder` to fix regressions (up to 3 retries). To scaffold precommit for a new board, run:
@@ -135,9 +135,9 @@ python3 -m pytest tests/unit/
 python3 -m pytest tests/integration/
 python3 -m pytest tests/e2e/
 
-# Rebuild dashboard bundle (JS + Tailwind v4 CSS)
+# Rebuild UI bundles (dashboard/dist/ + Tailwind v4 CSS + desktop/plugin.js for hermes webapp)
 npm install
 npm run build
 ```
 
-`tests/unit/dashboard/test_dashboard_css.py` verifies stylesheet reproducibility and ensures `dashboard/dist/style.css` includes selectors for all variant-prefixed classes referenced by `dashboard/src/`.
+`tests/unit/dashboard/test_dashboard_css.py` verifies stylesheet reproducibility and ensures `dashboard/dist/style.css` includes selectors for all variant-prefixed classes referenced by `dashboard/src/`. `desktop/plugin.js` is built by `vite.desktop.config.mjs` as an `@hermes/plugin-sdk` ESM plugin that reuses `dashboard/src/` and routes API requests through `ctx.rest` to the shared `dashboard/plugin_api.py` backend (`/api/plugins/zerofactory`).
