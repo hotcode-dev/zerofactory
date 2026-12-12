@@ -64,7 +64,7 @@ export default {
         data: {
           path: "/zerofactory",
           label: "Zero Factory",
-          codicon: "package",
+          codicon: "project",
         },
       },
       {

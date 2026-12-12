@@ -7189,7 +7189,7 @@ var desktop_entry_default = {
 				data: {
 					path: "/zerofactory",
 					label: "Zero Factory",
-					codicon: "package"
+					codicon: "project"
 				}
 			},
 			{
