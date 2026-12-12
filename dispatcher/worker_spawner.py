@@ -190,7 +190,7 @@ def spawn_agent_worker(
     repo_header = f"Repository: {repo_alias}\n" if repo_alias else ""
     task_context = f"Task: {title}\nDescription: {description or ''}\nRepository: {repo_alias or ''}"
     memories_digest = _d().digest_board_memories_context(
-        board_slug, task_context=task_context
+        board_slug, task_context=task_context, role=assignee
     )
     memories_block = f"{memories_digest}\n\n" if memories_digest else ""
 

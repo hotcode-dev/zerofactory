@@ -37,8 +37,8 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
             },
             {
               icon: "🧠",
-              title: "Mem0 Vector Memory",
-              desc: "Hybrid semantic vector memory via Mem0 + Qdrant (FastEmbed ONNX CPU / OpenAI), auto-recorded on task completion."
+              title: "SQLite FTS5 + Reflect Memory",
+              desc: "Zero-dep SQLite FTS5 BM25 + file-path recall, Git evidence_sha staleness checks, and Hindsight-style Reflect consolidation."
             }
           ].map((card, idx) =>
             React.createElement(
@@ -72,7 +72,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
                 { step: "1. Human", color: "bg-rose-950/80 border-rose-500/70 text-rose-100", role: "All Human Gates (0 Tokens)", actor: "human", desc: "Sorted by urgency: awaiting_merge (PR ready), spec_approval, interview, blocked, and triage. Consumes zero LLM tokens until activated or merged." },
                 { step: "2. Todo", color: "bg-sky-950/90 border-sky-500/70 text-sky-100", role: "AI Execution Queue", actor: "zf-* (Queued)", desc: "Tasks waiting for concurrency slots across 6 AI stages: grill, spec_draft, spec_audit, building, review, and recovery." },
                 { step: "3. Running", color: "bg-emerald-950/90 border-emerald-500/70 text-emerald-100", role: "Active AI & Packaging", actor: "zf-* / dispatcher", desc: "Active worker subprocesses inside isolated Git worktrees (grill, spec_draft, spec_audit, building, review, recovery) plus deterministic packaging (precommit & PR)." },
-                { step: "4. Done", color: "bg-slate-900 border-violet-500/70 text-violet-200", role: "Terminal Completed", actor: "System (Closed)", desc: "PR merged on GitHub or task closed terminally. Worktree pruned and background Mem0 repository memory extracted." }
+                { step: "4. Done", color: "bg-slate-900 border-violet-500/70 text-violet-200", role: "Terminal Completed", actor: "System (Closed)", desc: "PR merged on GitHub or task closed terminally. Worktree pruned and repository memory extracted to SQLite FTS5." }
               ].map((col, idx) =>
                 React.createElement(
                   "div",
@@ -244,7 +244,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
                   node(276, 302, 180, 58, "#0c4a6e", "#38bdf8", "packaging", "Running (awaiting_pr)", "dispatcher • 0 tokens"),
                   node(526, 302, 180, 58, "#064e3b", "#10b981", "review", "Todo ➔ Running", "zf-reviewer (≤2 rnds)"),
                   node(776, 302, 174, 58, "#134e4a", "#14b8a6", "awaiting_merge", "Human Column (Top)", "human • PR ready"),
-                  node(1010, 302, 118, 58, "#2e1065", "#a78bfa", "done", "Done Column", "terminal • Mem0"),
+                  node(1010, 302, 118, 58, "#2e1065", "#a78bfa", "done", "Done Column", "terminal • FTS5"),
 
                   // --- PHASE 3 NODES ---
                   node(340, 476, 250, 56, "#78350f", "#f59e0b", "recovery", "Todo ➔ Running (Max 1x)", "zf-orchestrator"),
@@ -310,7 +310,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
                   title: "Human Merge",
                   badge: "Human ➔ Done",
                   bcolor: "text-teal-100 bg-teal-900/90 border-teal-500/70",
-                  desc: "Approved PRs surface at the top of Human (awaiting_merge). Once merged on GitHub, dispatcher marks Done, prunes the worktree, and extracts Mem0 memory."
+                  desc: "Approved PRs surface at the top of Human (awaiting_merge). Once merged on GitHub, dispatcher marks Done, prunes the worktree, and extracts SQLite FTS5 memory."
                 }
               ].map((step, idx) =>
                 React.createElement(
@@ -493,7 +493,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
         { id: "human", title: "Human", desc: "All human decision gates & escalations (0 LLM tokens), sorted by urgency: awaiting_merge, spec_approval, interview, blocked, triage.", trigger: "Goal created, PR approved, or escalation" },
         { id: "todo", title: "Todo", desc: "AI execution queue waiting for concurrency slots across 6 stages: grill, spec_draft, spec_audit, building, review, and recovery.", trigger: "Activated by human, approved, scanner, or rework" },
         { id: "running", title: "Running", desc: "Active AI worker sessions inside isolated Git worktrees plus deterministic packaging (precommit & PR, 0 LLM tokens).", trigger: "Autonomous pickup by dispatcher" },
-        { id: "done", title: "Done", desc: "Terminal completed & merged tickets. Worktrees pruned and background Mem0 repository memory extracted.", trigger: "PR merged on GitHub or closed" }
+        { id: "done", title: "Done", desc: "Terminal completed & merged tickets. Worktrees pruned and repository memory extracted to SQLite FTS5.", trigger: "PR merged on GitHub or closed" }
       ];
 
       return React.createElement(
@@ -832,47 +832,51 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
               "h3",
               { className: "text-base font-bold text-white m-0 flex items-center gap-2 tracking-wide" },
               React.createElement("span", null, "🧠"),
-              "Mem0 Hybrid Vector Memory Substrate"
+              "SQLite FTS5 + Git Evidence + Reflect Memory Engine"
             ),
             React.createElement(
               "span",
               { className: "text-xs font-mono px-2.5 py-0.5 rounded-full font-bold bg-indigo-950/80 text-indigo-300 border border-indigo-800/60" },
-              "Qdrant Vector DB • SQLite Dual-Write"
+              "Zero-Dep SQLite FTS5 • Git-Grounded • Hindsight Reflect"
             )
           ),
           React.createElement(
             "p",
             { className: "text-xs text-slate-100 leading-relaxed m-0 font-normal" },
-            "Zero Factory integrates ",
-            React.createElement("strong", { className: "text-white" }, "Mem0"),
-            " alongside an embedded ",
-            React.createElement("strong", { className: "text-white" }, "Qdrant"),
-            " vector database and local SQLite storage. Specialist agents and developers persist repository conventions, architectural decisions, and bug gotchas scoped per board. When tasks execute, relevant memories are semantically queried and injected into prompts so agents never repeat past mistakes."
+            "Zero Factory stores repository conventions, architectural decisions, and bug gotchas directly in ",
+            React.createElement("strong", { className: "text-white" }, "SQLite (board_memories)"),
+            " indexed with built-in ",
+            React.createElement("strong", { className: "text-white" }, "FTS5 BM25"),
+            " — zero external vector databases or embedding runtimes required. Memories are scoped by agent role and repo paths, verified against Git ",
+            React.createElement("span", { className: "font-mono text-indigo-300 bg-slate-950 px-1 py-0.5 rounded border border-slate-700" }, "evidence_sha"),
+            ", and consolidated via a Hindsight-style ",
+            React.createElement("strong", { className: "text-white" }, "Reflect"),
+            " pass."
           ),
           React.createElement(
             "div",
             { className: "grid grid-cols-1 md:grid-cols-3 gap-4" },
             [
               {
-                title: "FastEmbed (Local ONNX CPU)",
-                badge: "100% Local • Default",
+                title: "SQLite FTS5 + File-Path Recall",
+                badge: "Zero External Deps",
                 badgeColor: "text-emerald-300 bg-emerald-950/80 border-emerald-800/60",
                 icon: "⚡",
-                desc: "Runs locally on CPU via onnxruntime using BAAI/bge-small-en-v1.5 (384-dim). Zero external OpenAI API keys needed."
+                desc: "Combines FTS5 BM25 keyword search (catching exact symbols/files), scope_paths overlap boost, and role_scope filtering directly inside zerofactory.db."
               },
               {
-                title: "OpenAI / Compatible Embeddings",
-                badge: "Cloud / Custom",
+                title: "Git evidence_sha Staleness Check",
+                badge: "Zero Token Cost",
                 badgeColor: "text-amber-300 bg-amber-950/80 border-amber-800/60",
-                icon: "🌐",
-                desc: "Supports OpenAI embeddings (text-embedding-3-small, 1536-dim) or any OpenAI-compatible embedding API with API key override."
+                icon: "🔍",
+                desc: "Deterministic git diff check against anchored scope_paths automatically flags memories as needs_reverify whenever their underlying files change."
               },
               {
-                title: "Direct Vectorization (infer=False)",
-                badge: "Zero Hallucination",
+                title: "Hindsight-Style Reflect Pass",
+                badge: "Self-Cleaning",
                 badgeColor: "text-sky-300 bg-sky-950/80 border-sky-800/60",
-                icon: "🎯",
-                desc: "Clean structured memory statements are vectorized directly without LLM re-inference, ensuring high-fidelity extraction without hallucinations."
+                icon: "🪞",
+                desc: "Merges near-duplicate lessons into crisp rules, supersedes contradictions (status='superseded'), and archives stale or truncated fragments."
               }
             ].map((item, idx) =>
               React.createElement(
@@ -931,7 +935,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
                 { className: "text-slate-200 text-xs leading-relaxed m-0 font-normal" },
                 "When a PR merges on GitHub and the dispatcher marks the ticket as ",
                 React.createElement("span", { className: "font-mono text-emerald-300 bg-slate-900 px-1 py-0.5 rounded border border-slate-700" }, "Done"),
-                ", key architectural implementations, conventions, and test patterns are parsed and automatically committed to Mem0 vector storage and SQLite."
+                ", key architectural implementations, conventions, and test patterns are parsed and automatically committed to SQLite board_memories (indexed by FTS5)."
               )
             ),
             React.createElement(
@@ -969,7 +973,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
               { cat: "gotcha", color: "text-rose-300 bg-rose-950/80 border-rose-800/60", desc: "Concurrency race conditions, fragile mocks, edge cases" },
               { cat: "decision", color: "text-emerald-300 bg-emerald-950/80 border-emerald-800/60", desc: "Key design choices that govern future implementations" },
               { cat: "rejected_path", color: "text-amber-300 bg-amber-950/80 border-amber-800/60", desc: "Discarded attempts to prevent repeating failed paths" },
-              { cat: "rejected_proposal", color: "text-fuchsia-300 bg-fuchsia-950/80 border-fuchsia-800/60", desc: "Dismissed PO proposals (SQLite-only, isolated from Mem0 & builder/reviewer prompts)" },
+              { cat: "rejected_proposal", color: "text-fuchsia-300 bg-fuchsia-950/80 border-fuchsia-800/60", desc: "Dismissed PO proposals (isolated from builder/reviewer prompt recall)" },
               { cat: "general", color: "text-slate-300 bg-slate-950/80 border-slate-700/80", desc: "Broad repository context and dependency nuances" }
             ].map((t, idx) =>
               React.createElement(
@@ -991,9 +995,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
               React.createElement("strong", { className: "text-white" }, "zf-builder"),
               " or ",
               React.createElement("strong", { className: "text-white" }, "zf-reviewer"),
-              " launches, the dispatcher performs semantic cosine retrieval matching the current task's title and description against the board's memories. Relevant conventions and gotchas are injected into the prompt under ",
-              React.createElement("span", { className: "font-mono text-indigo-300 bg-slate-950 px-1 py-0.5 rounded border border-slate-700" }, "## Repository Memory & Conventions"),
-              "."
+              " launches, the dispatcher runs hybrid SQLite FTS5 BM25 + file-path overlap retrieval filtered by active status and agent role_scope. Matched conventions and gotchas are injected intact (no truncation) into the prompt."
             )
           )
         ),
@@ -1019,20 +1021,20 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
             React.createElement(
               "div",
               { className: "p-3.5 bg-slate-950/80 border border-slate-700/80 rounded-xl space-y-1" },
-              React.createElement("div", { className: "font-mono font-bold text-indigo-300" }, "mem0_enabled"),
-              React.createElement("p", { className: "text-slate-200 m-0 font-normal" }, "Master switch to turn Mem0 vector memory on or off across all boards.")
+              React.createElement("div", { className: "font-mono font-bold text-indigo-300" }, "auto_record_memory"),
+              React.createElement("p", { className: "text-slate-200 m-0 font-normal" }, "Global switch to auto-extract structured GOTCHA:/CONVENTION:/DECISION: notes from feedback.")
             ),
             React.createElement(
               "div",
               { className: "p-3.5 bg-slate-950/80 border border-slate-700/80 rounded-xl space-y-1" },
-              React.createElement("div", { className: "font-mono font-bold text-indigo-300" }, "mem0_embedder_provider"),
-              React.createElement("p", { className: "text-slate-200 m-0 font-normal" }, "Toggle between FastEmbed (Local ONNX CPU, no API key) and OpenAI.")
+              React.createElement("div", { className: "font-mono font-bold text-indigo-300" }, "status & superseded_by"),
+              React.createElement("p", { className: "text-slate-200 m-0 font-normal" }, "Tracks active, needs_reverify, and superseded lifecycle states so outdated rules never pollute prompts.")
             ),
             React.createElement(
               "div",
               { className: "p-3.5 bg-slate-950/80 border border-slate-700/80 rounded-xl space-y-1" },
-              React.createElement("div", { className: "font-mono font-bold text-indigo-300" }, "mem0_model & mem0_base_url"),
-              React.createElement("p", { className: "text-slate-200 m-0 font-normal" }, "Used in OpenAI mode (defaults to ~/.hermes/config.yaml; hidden when FastEmbed is active).")
+              React.createElement("div", { className: "font-mono font-bold text-indigo-300" }, "role_scope & scope_paths"),
+              React.createElement("p", { className: "text-slate-200 m-0 font-normal" }, "Scopes memories to specific profiles (e.g. zf-reviewer) and repo paths for targeted recall and Git staleness checks.")
             ),
             React.createElement(
               "div",
@@ -1094,8 +1096,10 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
         {
           group: "Memory & Repository Knowledge",
           cmds: [
-            { cmd: "hermes zerofactory memory list --board <slug> [--category rejected_proposal]", desc: "List persistent repository memories, conventions, or dismissed proposal history" },
-            { cmd: "hermes zerofactory memory add --board <slug> \"<content>\" --category convention", desc: "Record a new repository memory or gotcha" },
+            { cmd: "hermes zerofactory memory list --board <slug> [--status active] [--category rejected_proposal]", desc: "List persistent repository memories, conventions, or dismissed proposal history" },
+            { cmd: "hermes zerofactory memory add --board <slug> \"<content>\" --category convention [--role-scope zf-reviewer] [--scope-paths path1,path2] [--supersedes <id>]", desc: "Record a new repository memory, optionally anchored to paths or superseding an older ID" },
+            { cmd: "hermes zerofactory memory check-staleness --board <slug> [--dry-run]", desc: "Run zero-token Git evidence_sha staleness sweep to flag memories whose backing files changed" },
+            { cmd: "hermes zerofactory memory reflect --board <slug> [--no-llm] [--dry-run]", desc: "Run Hindsight-style Reflect consolidation (dedup, supersede contradictions, prune stale items)" },
             { cmd: "hermes zerofactory memory delete <memory_id>", desc: "Delete a repository memory by ID" }
           ]
         },
@@ -1206,7 +1210,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
         { id: "lifecycle", label: "Kanban & PR Lifecycle", icon: "🔄" },
         { id: "worktrees", label: "Git Worktree Isolation", icon: "🌳" },
         { id: "quality", label: "Precommit & OpenWiki", icon: "🛡️" },
-        { id: "memory", label: "Mem0 Repository Memory", icon: "🧠" },
+        { id: "memory", label: "Repository Memory", icon: "🧠" },
         { id: "cli", label: "CLI Cheat Sheet", icon: "💻" },
         { id: "crons", label: "Scheduled Automation", icon: "⏰" }
       ];

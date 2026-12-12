@@ -19,7 +19,7 @@ Real-time execution feed across `zf-orchestrator`, `zf-builder`, `zf-reviewer`, 
 ![Zero Factory Activities](screenshots/activities.png)
 
 ### Specialist Agents & Memory
-Live status of the 4 specialist profiles, AI session history, and persistent Mem0 repository memory.
+Live status of the 4 specialist profiles, AI session history, and persistent SQLite FTS5 repository memory.
 
 ![Zero Factory Specialist Agents](screenshots/agents.png)
 
@@ -53,6 +53,6 @@ Configure and trigger the task queue watchdog, daily stats, per-board improvemen
 ![Cron Automation Modal](screenshots/modal-cron.png)
 
 ### Global Settings
-Control WIP limits, max concurrent LLM workers, task timeouts, archive retention, and Mem0 / auto-dispatch toggles.
+Control WIP limits, max concurrent LLM workers, task timeouts, archive retention, and auto-record memory / auto-dispatch toggles.
 
 ![Global Settings Modal](screenshots/modal-settings.png)

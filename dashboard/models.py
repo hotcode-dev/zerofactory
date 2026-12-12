@@ -54,6 +54,14 @@ VALID_MEMORY_CATEGORIES = {
     "rejected_proposal",
     "general",
 }
+VALID_MEMORY_STATUSES = {"active", "superseded", "needs_reverify"}
+VALID_ROLE_SCOPES = {
+    "all",
+    "zf-builder",
+    "zf-reviewer",
+    "zf-orchestrator",
+    "zf-goldfish",
+}
 
 # Hard bound for manually written memory content (API + CLI). The auto-record
 # path caps at 1000 chars; manual writes get a tighter 500-char cap so a single
@@ -404,30 +412,6 @@ class SettingsUpdate(BaseModel):
         default=None,
         description="Automatically record gotchas/conventions to board memory on reviewer feedback",
     )
-    mem0_enabled: bool | None = Field(
-        default=None,
-        description="Enable Mem0 semantic memory retrieval and vector store",
-    )
-    mem0_base_url: str | None = Field(
-        default=None,
-        description="Mem0 LLM and Embedder base URL (defaults to Hermes agent base_url)",
-    )
-    mem0_api_key: str | None = Field(
-        default=None,
-        description="Mem0 API key (defaults to Hermes agent OPENAI_API_KEY)",
-    )
-    mem0_model: str | None = Field(
-        default=None,
-        description="Mem0 LLM model (defaults to Hermes agent model)",
-    )
-    mem0_embedder_provider: str | None = Field(
-        default=None,
-        description="Mem0 embedder provider: fastembed (local CPU, no API key) or openai",
-    )
-    mem0_embedder_model: str | None = Field(
-        default=None,
-        description="Mem0 embedding model",
-    )
     auto_create_github_issues: bool | None = Field(
         default=None,
         description="Automatically file GitHub issues on hotcode-dev/zerofactory when internal platform defects are reported",
@@ -472,6 +456,22 @@ class MemoryCreate(BaseModel):
     task_id: str | None = Field(
         default=None, description="Related task ID if applicable"
     )
+    role_scope: str | None = Field(
+        default="all",
+        description="Target agent profile scope: all, zf-builder, zf-reviewer, zf-orchestrator, zf-goldfish",
+    )
+    scope_paths: list[str] | None = Field(
+        default_factory=list,
+        description="Repo-relative file paths/prefixes anchored to this memory",
+    )
+    evidence_sha: str | None = Field(
+        default=None,
+        description="Git commit SHA when this memory was recorded or verified",
+    )
+    supersedes: str | None = Field(
+        default=None,
+        description="Optional existing memory ID to mark superseded by this new entry",
+    )
 
 
 class MemoryUpdate(BaseModel):
@@ -485,6 +485,22 @@ class MemoryUpdate(BaseModel):
     tags: list[str] | None = None
     author: str | None = None
     task_id: str | None = None
+    status: str | None = None
+    role_scope: str | None = None
+    scope_paths: list[str] | None = None
+    evidence_sha: str | None = None
+    superseded_by: str | None = None
+
+
+class MemoryReflectRequest(BaseModel):
+    use_llm: bool = Field(
+        default=True,
+        description="Run LLM consolidation after deterministic staleness/dedup hygiene",
+    )
+    dry_run: bool = Field(
+        default=False,
+        description="Preview Reflect actions without mutating board_memories",
+    )
 
 
 class TaskDismissRequest(BaseModel):

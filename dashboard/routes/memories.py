@@ -21,12 +21,32 @@ from fastapi import APIRouter, HTTPException
 
 try:
     from ..db import get_db_conn, init_db, insert_board_memory
-    from ..models import VALID_MEMORY_CATEGORIES, MemoryCreate, MemoryUpdate
+    from ..memory_service import (
+        check_memory_staleness,
+        normalize_memory_status,
+        normalize_role_scope,
+        normalize_scope_paths,
+        reflect_board_memories,
+    )
+    from ..models import (
+        VALID_MEMORY_CATEGORIES,
+        MemoryCreate,
+        MemoryReflectRequest,
+        MemoryUpdate,
+    )
 except (ImportError, ValueError):
     from db import get_db_conn, init_db, insert_board_memory  # type: ignore
+    from memory_service import (  # type: ignore
+        check_memory_staleness,
+        normalize_memory_status,
+        normalize_role_scope,
+        normalize_scope_paths,
+        reflect_board_memories,
+    )
     from models import (  # type: ignore
         VALID_MEMORY_CATEGORIES,
         MemoryCreate,
+        MemoryReflectRequest,
         MemoryUpdate,
     )
 
@@ -34,12 +54,49 @@ _log = logging.getLogger(__name__)
 
 router = APIRouter()
 
+_MEMORY_SELECT_COLS = (
+    "id, board_slug, task_id, category, content, tags, author, created_at, updated_at, "
+    "status, role_scope, scope_paths, evidence_sha, superseded_by, last_verified_at"
+)
+
+
+def _serialize_memory_row(r: Any) -> dict[str, Any]:
+    tags: list[str] = []
+    try:
+        tags = json.loads(r["tags"] or "[]")
+    except Exception:
+        pass
+    scope_paths = normalize_scope_paths(
+        r["scope_paths"] if "scope_paths" in r.keys() else "[]"
+    )
+    return {
+        "id": r["id"],
+        "board_slug": r["board_slug"],
+        "task_id": r["task_id"],
+        "category": r["category"],
+        "content": r["content"],
+        "tags": tags,
+        "author": r["author"],
+        "status": r["status"] if "status" in r.keys() else "active",
+        "role_scope": r["role_scope"] if "role_scope" in r.keys() else "all",
+        "scope_paths": scope_paths,
+        "evidence_sha": r["evidence_sha"] if "evidence_sha" in r.keys() else None,
+        "superseded_by": r["superseded_by"] if "superseded_by" in r.keys() else None,
+        "last_verified_at": r["last_verified_at"]
+        if "last_verified_at" in r.keys()
+        else None,
+        "created_at": r["created_at"],
+        "updated_at": r["updated_at"],
+    }
+
 
 @router.get("/memories")
 @router.get("/boards/{slug}/memories")
 def list_board_memories(
     slug: str = "all",
     category: str | None = None,
+    status: str | None = None,
+    role_scope: str | None = None,
     q: str | None = None,
     limit: int = 50,
     offset: int = 0,
@@ -54,24 +111,32 @@ def list_board_memories(
                 raise HTTPException(status_code=404, detail=f"Board '{slug}' not found")
 
         if slug == "all":
-            query = "SELECT id, board_slug, task_id, category, content, tags, author, created_at, updated_at FROM board_memories WHERE 1=1"
+            query = f"SELECT {_MEMORY_SELECT_COLS} FROM board_memories WHERE 1=1"
             params: list[Any] = []
         else:
-            query = "SELECT id, board_slug, task_id, category, content, tags, author, created_at, updated_at FROM board_memories WHERE board_slug = ?"
-            params: list[Any] = [slug]
+            query = (
+                f"SELECT {_MEMORY_SELECT_COLS} FROM board_memories WHERE board_slug = ?"
+            )
+            params = [slug]
 
         if category and category != "all":
             query += " AND category = ?"
             params.append(category)
 
-        if q and q.strip():
-            query += " AND (content LIKE ? OR tags LIKE ?)"
-            params.extend([f"%{q.strip()}%", f"%{q.strip()}%"])
+        if status and status != "all":
+            query += " AND status = ?"
+            params.append(normalize_memory_status(status))
 
-        count_query = query.replace(
-            "SELECT id, board_slug, task_id, category, content, tags, author, created_at, updated_at",
-            "SELECT COUNT(*)",
-        )
+        if role_scope and role_scope != "all":
+            query += " AND role_scope = ?"
+            params.append(normalize_role_scope(role_scope))
+
+        if q and q.strip():
+            query += " AND (content LIKE ? OR tags LIKE ? OR scope_paths LIKE ?)"
+            pat = f"%{q.strip()}%"
+            params.extend([pat, pat, pat])
+
+        count_query = query.replace(f"SELECT {_MEMORY_SELECT_COLS}", "SELECT COUNT(*)")
         cursor.execute(count_query, params)
         total = cursor.fetchone()[0]
 
@@ -80,27 +145,7 @@ def list_board_memories(
         cursor.execute(query, params)
         rows = cursor.fetchall()
 
-        memories = []
-        for r in rows:
-            tags = []
-            try:
-                tags = json.loads(r[5] or "[]")
-            except Exception:
-                pass
-            memories.append(
-                {
-                    "id": r[0],
-                    "board_slug": r[1],
-                    "task_id": r[2],
-                    "category": r[3],
-                    "content": r[4],
-                    "tags": tags,
-                    "author": r[6],
-                    "created_at": r[7],
-                    "updated_at": r[8],
-                }
-            )
-
+        memories = [_serialize_memory_row(r) for r in rows]
         return {"ok": True, "board_slug": slug, "total": total, "memories": memories}
 
 
@@ -120,6 +165,10 @@ def create_board_memory(slug: str, req: MemoryCreate):
     mem_id = f"mem-{secrets.token_hex(4)}"
     tags_json = json.dumps(req.tags or [])
     author = req.author or "user"
+    role_scope = normalize_role_scope(req.role_scope)
+    scope_paths = normalize_scope_paths(req.scope_paths)
+    scope_paths_json = json.dumps(scope_paths)
+    evidence_sha = (req.evidence_sha or "").strip() or None
 
     with get_db_conn() as conn:
         cursor = conn.cursor()
@@ -146,30 +195,20 @@ def create_board_memory(slug: str, req: MemoryCreate):
             tags_json,
             author,
             now,
+            status="active",
+            role_scope=role_scope,
+            scope_paths_json=scope_paths_json,
+            evidence_sha=evidence_sha,
+            last_verified_at=now if evidence_sha else None,
         )
-        conn.commit()
 
-    if cat != "rejected_proposal":
-        try:
-            try:
-                from ..memory_service import get_mem0_client
-            except (ImportError, ValueError):
-                from memory_service import get_mem0_client  # type: ignore
-            client = get_mem0_client()
-            if client:
-                client.add(
-                    req.content.strip(),
-                    user_id=slug,
-                    metadata={
-                        "memory_id": mem_id,
-                        "category": cat,
-                        "task_id": req.task_id or "",
-                        "author": author,
-                        "tags": req.tags or [],
-                    },
-                )
-        except Exception as _me:
-            _log.debug("Mem0 memory index failed: %s", _me)
+        if req.supersedes and req.supersedes.strip():
+            cursor.execute(
+                "UPDATE board_memories SET status = 'superseded', superseded_by = ?, updated_at = ? WHERE id = ? AND board_slug = ?",
+                (mem_id, now, req.supersedes.strip(), slug),
+            )
+
+        conn.commit()
 
     return {
         "ok": True,
@@ -178,9 +217,15 @@ def create_board_memory(slug: str, req: MemoryCreate):
             "board_slug": slug,
             "task_id": req.task_id,
             "category": cat,
-            "content": req.content.strip(),
+            "content": stripped_content,
             "tags": req.tags or [],
             "author": author,
+            "status": "active",
+            "role_scope": role_scope,
+            "scope_paths": scope_paths,
+            "evidence_sha": evidence_sha,
+            "superseded_by": None,
+            "last_verified_at": now if evidence_sha else None,
             "created_at": now,
             "updated_at": now,
         },
@@ -195,7 +240,7 @@ def update_board_memory(memory_id: str, req: MemoryUpdate):
     with get_db_conn() as conn:
         cursor = conn.cursor()
         cursor.execute(
-            "SELECT id, board_slug, task_id, category, content, tags, author, created_at, updated_at FROM board_memories WHERE id = ?",
+            f"SELECT {_MEMORY_SELECT_COLS} FROM board_memories WHERE id = ?",
             (memory_id,),
         )
         row = cursor.fetchone()
@@ -204,15 +249,13 @@ def update_board_memory(memory_id: str, req: MemoryUpdate):
                 status_code=404, detail=f"Memory '{memory_id}' not found"
             )
 
-        updates = []
-        params = []
-        new_cat: str | None = None
+        updates: list[str] = []
+        params: list[Any] = []
         if req.category is not None:
             cat = req.category.strip().lower()
             if cat in VALID_MEMORY_CATEGORIES:
                 updates.append("category = ?")
                 params.append(cat)
-                new_cat = cat
         if req.content is not None:
             stripped_content = req.content.strip()
             if not stripped_content:
@@ -230,6 +273,25 @@ def update_board_memory(memory_id: str, req: MemoryUpdate):
         if req.task_id is not None:
             updates.append("task_id = ?")
             params.append(req.task_id or None)
+        if req.status is not None:
+            updates.append("status = ?")
+            params.append(normalize_memory_status(req.status))
+        if req.role_scope is not None:
+            updates.append("role_scope = ?")
+            params.append(normalize_role_scope(req.role_scope))
+        if req.scope_paths is not None:
+            updates.append("scope_paths = ?")
+            params.append(json.dumps(normalize_scope_paths(req.scope_paths)))
+        if req.evidence_sha is not None:
+            sha = req.evidence_sha.strip() or None
+            updates.append("evidence_sha = ?")
+            params.append(sha)
+            if sha:
+                updates.append("last_verified_at = ?")
+                params.append(now)
+        if req.superseded_by is not None:
+            updates.append("superseded_by = ?")
+            params.append(req.superseded_by.strip() or None)
 
         if updates:
             updates.append("updated_at = ?")
@@ -240,45 +302,12 @@ def update_board_memory(memory_id: str, req: MemoryUpdate):
             )
             conn.commit()
 
-        if new_cat == "rejected_proposal":
-            try:
-                try:
-                    from ..memory_service import get_mem0_client
-                except (ImportError, ValueError):
-                    from memory_service import get_mem0_client  # type: ignore
-                client = get_mem0_client()
-                if client:
-                    client.delete(memory_id)
-            except Exception as _md:
-                _log.debug(
-                    "Mem0 cleanup on recategorize to rejected_proposal failed: %s", _md
-                )
-
         cursor.execute(
-            "SELECT id, board_slug, task_id, category, content, tags, author, created_at, updated_at FROM board_memories WHERE id = ?",
+            f"SELECT {_MEMORY_SELECT_COLS} FROM board_memories WHERE id = ?",
             (memory_id,),
         )
         r = cursor.fetchone()
-        tags = []
-        try:
-            tags = json.loads(r[5] or "[]")
-        except Exception:
-            pass
-
-        return {
-            "ok": True,
-            "memory": {
-                "id": r[0],
-                "board_slug": r[1],
-                "task_id": r[2],
-                "category": r[3],
-                "content": r[4],
-                "tags": tags,
-                "author": r[6],
-                "created_at": r[7],
-                "updated_at": r[8],
-            },
-        }
+        return {"ok": True, "memory": _serialize_memory_row(r)}
 
 
 @router.delete("/memories/{memory_id}")
@@ -294,18 +323,41 @@ def delete_board_memory(memory_id: str):
             )
         conn.commit()
 
-    try:
-        try:
-            from ..memory_service import get_mem0_client
-        except (ImportError, ValueError):
-            from memory_service import get_mem0_client  # type: ignore
-        client = get_mem0_client()
-        if client:
-            client.delete(memory_id)
-    except Exception:
-        pass
-
     return {"ok": True, "deleted": memory_id}
+
+
+@router.post("/boards/{slug}/memories/check-staleness")
+def check_board_memory_staleness(slug: str, dry_run: bool = False):
+    """Run a zero-token Git evidence_sha staleness check on a board's active memories."""
+    init_db()
+    with get_db_conn() as conn:
+        row = conn.execute("SELECT slug FROM boards WHERE slug = ?", (slug,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail=f"Board '{slug}' not found")
+        res = check_memory_staleness(conn, slug, dry_run=dry_run)
+        if not dry_run:
+            conn.commit()
+    return res
+
+
+@router.post("/boards/{slug}/memories/reflect")
+def reflect_board_memories_route(slug: str, req: MemoryReflectRequest | None = None):
+    """Run a Hindsight-style Reflect consolidation pass on a board's memories."""
+    init_db()
+    payload = req or MemoryReflectRequest()
+    with get_db_conn() as conn:
+        row = conn.execute("SELECT slug FROM boards WHERE slug = ?", (slug,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail=f"Board '{slug}' not found")
+        res = reflect_board_memories(
+            conn,
+            slug,
+            use_llm=payload.use_llm,
+            dry_run=payload.dry_run,
+        )
+        if not payload.dry_run:
+            conn.commit()
+    return res
 
 
 list_memories = list_board_memories

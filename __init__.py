@@ -903,6 +903,12 @@ def register(ctx: Any):
             default=None,
             help=f"Category filter ({', '.join(_memory_categories)})",
         )
+        p_mlist.add_argument(
+            "--status",
+            default=None,
+            choices=["all", "active", "superseded", "needs_reverify"],
+            help="Lifecycle status filter (default: all)",
+        )
         p_mlist.add_argument("--query", "-q", default=None, help="Keyword search query")
 
         p_madd = mem_subs.add_parser(
@@ -927,9 +933,63 @@ def register(ctx: Any):
             help="Author name (defaults to HERMES_PROFILE or 'user')",
         )
         p_madd.add_argument("--task", default=None, help="Associated task ID")
+        p_madd.add_argument(
+            "--role-scope",
+            default="all",
+            choices=[
+                "all",
+                "zf-builder",
+                "zf-reviewer",
+                "zf-orchestrator",
+                "zf-goldfish",
+            ],
+            help="Target agent profile scope (default: all)",
+        )
+        p_madd.add_argument(
+            "--scope-paths",
+            default=None,
+            help="Comma-separated repo-relative file paths anchored to this memory",
+        )
+        p_madd.add_argument(
+            "--evidence-sha",
+            default=None,
+            help="Git commit SHA when this memory was verified",
+        )
+        p_madd.add_argument(
+            "--supersedes",
+            default=None,
+            help="Existing memory ID to mark superseded by this new entry",
+        )
 
         p_mdel = mem_subs.add_parser("delete", help="Delete a memory by ID")
         p_mdel.add_argument("memory_id", help="Memory ID")
+
+        p_mref = mem_subs.add_parser(
+            "reflect",
+            help="Run Hindsight-style Reflect consolidation & Git staleness check on a board",
+        )
+        p_mref.add_argument("--board", required=True, help="Board slug")
+        p_mref.add_argument(
+            "--no-llm",
+            action="store_true",
+            help="Run deterministic Git staleness, dedup, and junk pruning only (0 tokens)",
+        )
+        p_mref.add_argument(
+            "--dry-run",
+            action="store_true",
+            help="Preview proposed Reflect actions without modifying the database",
+        )
+
+        p_mstale = mem_subs.add_parser(
+            "check-staleness",
+            help="Run zero-token Git evidence_sha staleness check on a board",
+        )
+        p_mstale.add_argument("--board", required=True, help="Board slug")
+        p_mstale.add_argument(
+            "--dry-run",
+            action="store_true",
+            help="Report stale memories without updating status",
+        )
 
         # migrate
         p_mig = subparsers.add_parser(
@@ -1768,26 +1828,35 @@ def register(ctx: Any):
                 res = _list_memories(
                     slug=args.board,
                     category=getattr(args, "category", None),
+                    status=getattr(args, "status", None),
                     q=getattr(args, "query", None),
                 )
                 memories = res.get("memories", [])
                 print(
                     f"\nRepository Memories for '{args.board}' ({len(memories)} entries):"
                 )
-                print(f"{'ID':<14} {'CATEGORY':<14} {'AUTHOR':<14} {'CONTENT'}")
-                print("-" * 80)
+                print(
+                    f"{'ID':<14} {'STATUS':<15} {'CATEGORY':<14} {'ROLE':<14} {'CONTENT'}"
+                )
+                print("-" * 95)
                 for m in memories:
+                    st = m.get("status", "active")
                     cat = m.get("category", "general")
-                    author = m.get("author", "user")
+                    role_s = m.get("role_scope", "all")
                     content = m.get("content", "").replace("\n", " ")
                     if len(content) > 45:
                         content = content[:42] + "..."
-                    print(f"{m['id']:<14} {cat:<14} {author:<14} {content}")
+                    print(f"{m['id']:<14} {st:<15} {cat:<14} {role_s:<14} {content}")
                 print()
             elif m_act == "add":
                 tag_list = (
                     [t.strip() for t in args.tags.split(",") if t.strip()]
                     if getattr(args, "tags", None)
+                    else []
+                )
+                scope_paths = (
+                    [p.strip() for p in args.scope_paths.split(",") if p.strip()]
+                    if getattr(args, "scope_paths", None)
                     else []
                 )
                 author = getattr(args, "author", None) or get_active_profile() or "user"
@@ -1808,6 +1877,10 @@ def register(ctx: Any):
                         tags=tag_list,
                         author=author,
                         task_id=getattr(args, "task", None),
+                        role_scope=getattr(args, "role_scope", "all") or "all",
+                        scope_paths=scope_paths,
+                        evidence_sha=getattr(args, "evidence_sha", None),
+                        supersedes=getattr(args, "supersedes", None),
                     )
                 except Exception as e:
                     print(f"✗ Invalid memory payload: {e}")
@@ -1820,6 +1893,43 @@ def register(ctx: Any):
             elif m_act == "delete":
                 res = _delete_memory(args.memory_id)
                 print(f"✓ Deleted memory '{args.memory_id}'.")
+            elif m_act == "reflect":
+                from dashboard.db import get_db_conn as _mem_db_conn
+                from dashboard.memory_service import reflect_board_memories
+
+                use_llm = not bool(getattr(args, "no_llm", False))
+                dry_run = bool(getattr(args, "dry_run", False))
+                with _mem_db_conn() as _mc:
+                    res = reflect_board_memories(
+                        _mc, args.board, use_llm=use_llm, dry_run=dry_run
+                    )
+                    if not dry_run:
+                        _mc.commit()
+                st = res.get("staleness", {})
+                mode_tag = " (DRY RUN)" if dry_run else ""
+                print(
+                    f"✓ Memory Reflect{mode_tag} for '{args.board}': "
+                    f"checked={st.get('checked', 0)}, flagged_stale={st.get('flagged_stale', 0)}, "
+                    f"deterministic_actions={len(res.get('deterministic', {}).get('applied', []))}, "
+                    f"llm_actions={len(res.get('llm', {}).get('applied', []))}"
+                )
+                if res.get("llm", {}).get("error"):
+                    print(f"  (note) LLM reflect skipped: {res['llm']['error']}")
+            elif m_act == "check-staleness":
+                from dashboard.db import get_db_conn as _mem_db_conn
+                from dashboard.memory_service import check_memory_staleness
+
+                dry_run = bool(getattr(args, "dry_run", False))
+                with _mem_db_conn() as _mc:
+                    res = check_memory_staleness(_mc, args.board, dry_run=dry_run)
+                    if not dry_run:
+                        _mc.commit()
+                print(
+                    f"✓ Staleness check for '{args.board}': "
+                    f"checked={res.get('checked', 0)}, flagged_stale={res.get('flagged_stale', 0)}"
+                )
+                for sid in res.get("stale_ids", []):
+                    print(f"  - {sid} -> needs_reverify")
 
         elif action == "migrate":
             try:

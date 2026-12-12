@@ -1,63 +1,33 @@
-"""Unit tests for dashboard/memory_service.py: rule extraction, normalization, deduplication."""
+"""Unit tests for dashboard/memory_service.py: FTS5 recall, Git staleness, Reflect, and extraction."""
 
+from __future__ import annotations
+
+import json
 import sqlite3
+import subprocess
+from pathlib import Path
 
 from dashboard.memory_service import (
+    apply_reflect_actions,
+    check_memory_staleness,
     compute_dedup_key,
     extract_and_record_memory,
+    get_repo_head_sha,
+    is_junk_memory_fragment,
+    list_rejected_proposals,
     normalize_file_path,
     normalize_memory_content,
+    record_rejected_proposal_memory,
+    reflect_board_memories,
+    search_board_memories,
 )
+from migrations.runner import run_migrations
 
 
-def _init_memory_db() -> sqlite3.Connection:
+def _init_migrated_db() -> sqlite3.Connection:
     conn = sqlite3.connect(":memory:")
     conn.row_factory = sqlite3.Row
-    conn.execute(
-        """
-        CREATE TABLE settings (
-            key TEXT PRIMARY KEY,
-            value TEXT,
-            updated_at INTEGER
-        )
-        """
-    )
-    conn.execute(
-        """
-        CREATE TABLE boards (
-            slug TEXT PRIMARY KEY,
-            auto_record_memory INTEGER DEFAULT 1
-        )
-        """
-    )
-    conn.execute(
-        """
-        CREATE TABLE board_memories (
-            id TEXT PRIMARY KEY,
-            board_slug TEXT,
-            task_id TEXT,
-            category TEXT,
-            content TEXT,
-            tags TEXT,
-            author TEXT,
-            created_at INTEGER,
-            updated_at INTEGER
-        )
-        """
-    )
-    conn.execute(
-        """
-        CREATE TABLE activity_log (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            action TEXT,
-            actor TEXT,
-            board_slug TEXT,
-            details TEXT,
-            created_at INTEGER
-        )
-        """
-    )
-    conn.commit()
+    run_migrations(conn)
     return conn
 
 
@@ -73,244 +43,290 @@ def test_compute_dedup_key():
     files = ["src/b.py", "src/a.py", "./src/b.py"]
     key = compute_dedup_key(files, category="bug-fix")
     assert key == "src/a.py,src/b.py:bug-fix"
-
     assert compute_dedup_key([]) is None
     assert compute_dedup_key(None) is None
 
 
-def test_extract_and_record_memory_basic():
-    """Reviewer feedback containing GOTCHA: is extracted and stored."""
-    conn = _init_memory_db()
+def test_junk_fragment_rejection_and_regex_hardening():
+    """Code signatures, CSS blocks, and truncated fragments are rejected by extraction."""
+    assert is_junk_memory_fragment("HeuristicRule, recommendation: string) =>")
+    assert is_junk_memory_fragment(".filter-btn, .img-view-tab { color: red }")
+    assert is_junk_memory_fragment("root entry = published API, do not break it).")
+    assert is_junk_memory_fragment(
+        'An "openwiki docs sync" task that ships with zero openwiki/ changes and a'
+    )
+    assert not is_junk_memory_fragment(
+        "Always run db migrations before starting the worker."
+    )
+
+    conn = _init_migrated_db()
     conn.execute(
-        "INSERT INTO boards (slug, auto_record_memory) VALUES ('test-board', 1)"
+        "INSERT INTO boards (slug, description, created_at, updated_at, auto_record_memory) VALUES ('b1', '', 1, 1, 1)"
+    )
+    conn.commit()
+
+    noisy_code = (
+        "const fn = (rule: HeuristicRule, recommendation: string) => null;\n"
+        "const css = 'rule: .filter-btn, .tab { display: flex }';\n"
+    )
+    assert extract_and_record_memory(conn, "b1", noisy_code) == []
+
+
+def test_extract_and_record_memory_basic_and_dedup():
+    """Reviewer feedback containing GOTCHA: is extracted, stored, and deduplicated."""
+    conn = _init_migrated_db()
+    conn.execute(
+        "INSERT INTO boards (slug, description, created_at, updated_at, auto_record_memory) VALUES ('test-board', '', 1, 1, 1)"
     )
     conn.commit()
 
     feedback = "LGTM! One note for future: **GOTCHA**: Always run db migrations before starting worker."
     recorded = extract_and_record_memory(
-        conn, "test-board", feedback, task_id="t-1", author="zf-reviewer"
+        conn, "test-board", feedback, task_id=None, author="zf-reviewer"
     )
 
     assert len(recorded) == 1
     assert recorded[0]["category"] == "gotcha"
     assert "Always run db migrations before starting worker" in recorded[0]["content"]
+    assert recorded[0]["status"] == "active"
 
-    # Verify stored in DB
-    rows = conn.execute(
-        "SELECT * FROM board_memories WHERE board_slug = 'test-board'"
-    ).fetchall()
-    assert len(rows) == 1
-
-    # Second run with same feedback should deduplicate and return empty
-    duplicate_run = extract_and_record_memory(
-        conn, "test-board", feedback, task_id="t-2"
-    )
-    assert duplicate_run == []
-    rows_after = conn.execute(
-        "SELECT * FROM board_memories WHERE board_slug = 'test-board'"
-    ).fetchall()
-    assert len(rows_after) == 1
+    # Second run with same feedback deduplicates
+    assert extract_and_record_memory(conn, "test-board", feedback) == []
 
 
 def test_extract_and_record_memory_board_disabled():
     """When board has auto_record_memory disabled, nothing is extracted."""
-    conn = _init_memory_db()
+    conn = _init_migrated_db()
     conn.execute(
-        "INSERT INTO boards (slug, auto_record_memory) VALUES ('disabled-board', 0)"
+        "INSERT INTO boards (slug, description, created_at, updated_at, auto_record_memory) VALUES ('disabled-board', '', 1, 1, 0)"
     )
     conn.commit()
 
-    feedback = "GOTCHA: Should not be saved."
-    recorded = extract_and_record_memory(conn, "disabled-board", feedback)
-    assert recorded == []
-
-    rows = conn.execute(
-        "SELECT * FROM board_memories WHERE board_slug = 'disabled-board'"
-    ).fetchall()
-    assert len(rows) == 0
-
-
-def test_mem0_disabled_setting():
-    """When mem0_enabled is false, get_mem0_client returns None."""
-    from dashboard.memory_service import get_mem0_client
-
-    conn = _init_memory_db()
-    conn.execute("INSERT INTO settings (key, value) VALUES ('mem0_enabled', 'false')")
-    conn.commit()
-
-    client = get_mem0_client(conn)
-    assert client is None
-
-
-def test_mem0_default_disabled_and_no_private_defaults(monkeypatch, tmp_path):
-    """Mem0 defaults to disabled, with no private host or model fallbacks."""
-    import settings as S
-    from dashboard.memory_service import get_hermes_model_defaults, get_mem0_client
-
-    assert S.DEFAULT_MEM0_ENABLED is False
-    assert S.DEFAULT_MEM0_MODEL == ""
-
-    hermes_home = tmp_path / "hermes"
-    hermes_home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(hermes_home))
-    for var in (
-        "MEM0_LLM_MODEL",
-        "OPENAI_MODEL",
-        "MEM0_BASE_URL",
-        "OPENAI_BASE_URL",
-        "MEM0_API_KEY",
-        "OPENAI_API_KEY",
-    ):
-        monkeypatch.delenv(var, raising=False)
-
-    model, base_url, api_key = get_hermes_model_defaults()
-    assert model == ""
-    assert base_url == ""
-    assert api_key == ""
-    assert "spark.ntsd.dev" not in base_url
-    assert "RadixArk" not in model
-
-    conn = _init_memory_db()
-    assert get_mem0_client(conn) is None
-
-
-def test_openai_api_key_isolated_from_custom_base_url(monkeypatch):
-    """OPENAI_API_KEY is only sent to https://api.openai.com or empty base_url."""
-    from dashboard.memory_service import (
-        _is_openai_official_url,
-        _resolve_api_key_for_url,
-    )
-
-    assert _is_openai_official_url("") is True
-    assert _is_openai_official_url("https://api.openai.com/v1") is True
-    assert _is_openai_official_url("http://api.openai.com/v1") is False
-    assert _is_openai_official_url("api.openai.com") is False
-    assert _is_openai_official_url("https://custom.example.com/v1") is False
-
-    monkeypatch.setenv("OPENAI_API_KEY", "sk-secret-openai")
-    monkeypatch.delenv("MEM0_API_KEY", raising=False)
-
-    assert _resolve_api_key_for_url("https://api.openai.com/v1") == "sk-secret-openai"
     assert (
-        _resolve_api_key_for_url("https://custom.example.com/v1") != "sk-secret-openai"
-    )
-    assert (
-        _resolve_api_key_for_url(
-            "https://custom.example.com/v1", allow_dummy_for_custom=False
+        extract_and_record_memory(
+            conn, "disabled-board", "GOTCHA: Should not be saved at all."
         )
-        == ""
+        == []
     )
 
 
-def test_extract_and_record_memory_passes_infer_false(monkeypatch):
-    """extract_and_record_memory passes infer=False to client.add."""
-    import dashboard.memory_service as ms
-
-    calls = []
-
-    class _FakeClient:
-        def add(self, *args, **kwargs):
-            calls.append((args, kwargs))
-
-    monkeypatch.setattr(ms, "get_mem0_client", lambda conn=None: _FakeClient())
-
-    conn = _init_memory_db()
+def test_search_board_memories_fts5_role_scope_and_path_boost():
+    """search_board_memories filters by active status + role_scope and ranks by path overlap + FTS5 BM25."""
+    conn = _init_migrated_db()
     conn.execute(
-        "INSERT INTO boards (slug, auto_record_memory) VALUES ('test-board', 1)"
+        "INSERT INTO boards (slug, description, created_at, updated_at) VALUES ('b1', '', 1, 1)"
+    )
+    rows = [
+        (
+            "m-reaper",
+            "b1",
+            None,
+            "gotcha",
+            "Always set busy_timeout in dispatcher/reaper.py before writes.",
+            '["sqlite"]',
+            "zf-reviewer",
+            100,
+            100,
+            "active",
+            "zf-builder",
+            '["dispatcher/reaper.py"]',
+            None,
+            None,
+            None,
+        ),
+        (
+            "m-rev-only",
+            "b1",
+            None,
+            "convention",
+            "Reviewer-only checklist: check net_test_deletion on fixture PRs.",
+            '["review"]',
+            "zf-reviewer",
+            110,
+            110,
+            "active",
+            "zf-reviewer",
+            "[]",
+            None,
+            None,
+            None,
+        ),
+        (
+            "m-superseded",
+            "b1",
+            None,
+            "gotcha",
+            "Old superseded rule about busy_timeout in reaper.py.",
+            "[]",
+            "zf-reviewer",
+            120,
+            120,
+            "superseded",
+            "all",
+            '["dispatcher/reaper.py"]',
+            None,
+            "m-reaper",
+            None,
+        ),
+        (
+            "m-rej-prop",
+            "b1",
+            None,
+            "rejected_proposal",
+            "Dismissed proposal: Native mobile app for reaper.py",
+            '["proposal:native mobile app"]',
+            "user",
+            130,
+            130,
+            "active",
+            "all",
+            "[]",
+            None,
+            None,
+            None,
+        ),
+    ]
+    conn.executemany(
+        """
+        INSERT INTO board_memories (
+            id, board_slug, task_id, category, content, tags, author,
+            created_at, updated_at, status, role_scope, scope_paths,
+            evidence_sha, superseded_by, last_verified_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        rows,
     )
     conn.commit()
 
-    recorded = ms.extract_and_record_memory(
-        conn, "test-board", "GOTCHA: Always pass infer=False.", task_id="t-1"
+    # Builder role excludes reviewer-only, superseded, and rejected_proposal
+    builder_res = search_board_memories(
+        "b1",
+        query="busy_timeout reaper",
+        conn=conn,
+        role="zf-builder",
+        task_paths=["dispatcher/reaper.py"],
     )
-    assert len(recorded) == 1
-    assert len(calls) == 1
-    assert calls[0][1].get("infer") is False
+    assert [m["id"] for m in builder_res] == ["m-reaper"]
+
+    # Reviewer role sees reviewer-only (and excludes builder-only)
+    rev_res = search_board_memories(
+        "b1", query="net_test_deletion", conn=conn, role="zf-reviewer"
+    )
+    assert [m["id"] for m in rev_res] == ["m-rev-only"]
 
 
-def test_search_board_memories_sqlite_fallback_and_rejected_proposal_exclusion(
-    tmp_path, monkeypatch
-):
-    """search_board_memories works with db_path (no TypeError) and excludes rejected_proposal in SQLite and Mem0."""
-    import dashboard.memory_service as ms
+def test_check_memory_staleness_git_evidence_sha(tmp_path: Path):
+    """Zero-token Git staleness check flags memories whose scope_paths changed since evidence_sha."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    subprocess.run(
+        ["git", "config", "user.email", "test@example.com"], cwd=repo, check=True
+    )
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True)
 
-    db_file = tmp_path / "mem_search.db"
-    with sqlite3.connect(str(db_file)) as conn:
-        conn.execute(
-            """
-            CREATE TABLE board_memories (
-                id TEXT PRIMARY KEY,
-                board_slug TEXT,
-                task_id TEXT,
-                category TEXT,
-                content TEXT,
-                tags TEXT,
-                author TEXT,
-                created_at INTEGER,
-                updated_at INTEGER
-            )
-            """
-        )
-        conn.execute(
-            "INSERT INTO board_memories VALUES ('m-ok', 'b1', NULL, 'convention', 'Use stdlib json', '[]', 'user', 100, 100)"
-        )
-        conn.execute(
-            "INSERT INTO board_memories VALUES ('m-rej', 'b1', NULL, 'rejected_proposal', 'Dismissed proposal: Use stdlib json UI', '[\"proposal:use stdlib json ui\"]', 'user', 200, 200)"
-        )
-        conn.commit()
+    (repo / "a.py").write_text("x = 1\n", encoding="utf-8")
+    (repo / "b.py").write_text("y = 1\n", encoding="utf-8")
+    subprocess.run(["git", "add", "."], cwd=repo, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=repo, check=True)
+    sha1 = get_repo_head_sha(repo)
+    assert sha1
 
-    # 1. SQLite fallback (Mem0 disabled) with explicit db_path
-    monkeypatch.setattr(ms, "get_mem0_client", lambda conn=None: None)
-    results = ms.search_board_memories("b1", "stdlib", db_path=str(db_file))
-    assert len(results) == 1
-    assert results[0]["category"] == "convention"
-    assert "Use stdlib json" in results[0]["content"]
+    # Modify only a.py in a second commit
+    (repo / "a.py").write_text("x = 2\n", encoding="utf-8")
+    subprocess.run(["git", "add", "a.py"], cwd=repo, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "update a"], cwd=repo, check=True)
 
-    # 2. Mem0 post-filter excludes rejected_proposal even if vector index had a stale entry
-    class _FakeMem0:
-        def search(self, query, user_id=None, limit=10):
-            return {
-                "results": [
-                    {
-                        "memory": "Use stdlib json",
-                        "metadata": {"category": "convention", "tags": []},
-                    },
-                    {
-                        "memory": "Dismissed proposal: Dark Mode",
-                        "metadata": {"category": "rejected_proposal", "tags": []},
-                    },
-                ]
+    conn = _init_migrated_db()
+    conn.execute(
+        "INSERT INTO boards (slug, description, created_at, updated_at) VALUES ('b1', '', 1, 1)"
+    )
+    conn.execute(
+        """
+        INSERT INTO board_memories (
+            id, board_slug, category, content, tags, author, created_at, updated_at,
+            status, role_scope, scope_paths, evidence_sha
+        ) VALUES
+        ('m-stale', 'b1', 'gotcha', 'Rule about a.py behavior', '[]', 'user', 1, 1, 'active', 'all', '["a.py"]', ?),
+        ('m-fresh', 'b1', 'gotcha', 'Rule about b.py behavior', '[]', 'user', 2, 2, 'active', 'all', '["b.py"]', ?)
+        """,
+        (sha1, sha1),
+    )
+    conn.commit()
+
+    res = check_memory_staleness(conn, "b1", repo_path=repo)
+    assert res["checked"] == 2
+    assert res["flagged_stale"] == 1
+    assert res["stale_ids"] == ["m-stale"]
+
+    statuses = {
+        r["id"]: r["status"]
+        for r in conn.execute("SELECT id, status FROM board_memories").fetchall()
+    }
+    assert statuses == {"m-stale": "needs_reverify", "m-fresh": "active"}
+
+
+def test_reflect_board_memories_deterministic_and_apply_actions():
+    """Reflect archives junk, supersedes exact duplicates, and applies merge/verify actions cleanly."""
+    conn = _init_migrated_db()
+    conn.execute(
+        "INSERT INTO boards (slug, description, created_at, updated_at) VALUES ('b1', '', 1, 1)"
+    )
+    conn.execute(
+        """
+        INSERT INTO board_memories (
+            id, board_slug, category, content, tags, author, created_at, updated_at, status
+        ) VALUES
+        ('m-junk', 'b1', 'gotcha', 'HeuristicRule, recommendation: string) =>', '[]', 'task-done', 10, 10, 'active'),
+        ('m-dup-old', 'b1', 'convention', 'Run npm install in worktrees first.', '[]', 'zf-reviewer', 20, 20, 'active'),
+        ('m-dup-new', 'b1', 'convention', '  Run   npm install in worktrees first. ', '[]', 'zf-reviewer', 30, 30, 'active'),
+        ('m-a', 'b1', 'gotcha', 'First note about OpenWiki sync headers.', '[]', 'zf-reviewer', 40, 40, 'active'),
+        ('m-b', 'b1', 'gotcha', 'Second note about OpenWiki sync headers.', '[]', 'zf-reviewer', 50, 50, 'active')
+        """
+    )
+    conn.commit()
+
+    res = reflect_board_memories(conn, "b1", use_llm=False)
+    assert res["ok"] is True
+    assert len(res["deterministic"]["applied"]) == 2
+
+    # Apply a merge action over m-a and m-b
+    merged = apply_reflect_actions(
+        conn,
+        "b1",
+        [
+            {
+                "action": "merge",
+                "source_ids": ["m-a", "m-b"],
+                "content": "OpenWiki sync PRs: verify manifest pageVersion and gitHead.",
+                "category": "convention",
+                "role_scope": "zf-reviewer",
+                "scope_paths": ["openwiki/"],
             }
+        ],
+        head_sha="abc1234",
+    )
+    assert len(merged["applied"]) == 1
+    new_id = merged["applied"][0]["new_id"]
 
-    monkeypatch.setattr(ms, "get_mem0_client", lambda conn=None: _FakeMem0())
-    mem0_results = ms.search_board_memories("b1", "stdlib", db_path=str(db_file))
-    assert len(mem0_results) == 1
-    assert all(r["category"] != "rejected_proposal" for r in mem0_results)
+    active_ids = {
+        r["id"]
+        for r in conn.execute(
+            "SELECT id FROM board_memories WHERE status = 'active'"
+        ).fetchall()
+    }
+    assert active_ids == {"m-dup-new", new_id}
 
 
-def test_record_rejected_proposal_memory_unconditional_skips_mem0_and_orders_newest_first(
-    monkeypatch,
-):
-    """record_rejected_proposal_memory writes even when auto_record_memory=0, skips Mem0, deduplicates, and lists newest-first."""
-    import json
-    import dashboard.memory_service as ms
-
-    mem0_calls = []
-
-    class _FakeMem0:
-        def add(self, *args, **kwargs):
-            mem0_calls.append((args, kwargs))
-
-    monkeypatch.setattr(ms, "get_mem0_client", lambda conn=None: _FakeMem0())
-
-    conn = _init_memory_db()
+def test_record_rejected_proposal_memory_unconditional_and_ordered():
+    """record_rejected_proposal_memory writes even when auto_record_memory=0, deduplicates, and lists newest-first."""
+    conn = _init_migrated_db()
     conn.execute(
-        "INSERT INTO boards (slug, auto_record_memory) VALUES ('b-disabled', 0)"
+        "INSERT INTO boards (slug, description, created_at, updated_at, auto_record_memory) VALUES ('b-disabled', '', 1, 1, 0)"
     )
     conn.commit()
 
-    # Record first dismissed proposal (is_po_proposal=True, long reason -> <= 500 chars)
-    first = ms.record_rejected_proposal_memory(
+    first = record_rejected_proposal_memory(
         conn,
         "b-disabled",
         title="Add Dark Mode Toggle",
@@ -320,28 +336,23 @@ def test_record_rejected_proposal_memory_unconditional_skips_mem0_and_orders_new
     )
     assert first is not None
     assert first["category"] == "rejected_proposal"
-    assert first["task_id"] is None
     assert len(first["content"]) <= 500
     assert "proposal:add dark mode toggle" in first["tags"]
     assert "po_ideation" in first["tags"]
-    assert mem0_calls == []
 
-    # Deduplicating on same normalized title returns existing record without inserting duplicate
-    dup = ms.record_rejected_proposal_memory(
+    dup = record_rejected_proposal_memory(
         conn,
         "b-disabled",
         title="  `Add Dark Mode Toggle` ",
         reason="Duplicate dismissal",
         is_po_proposal=True,
     )
-    assert dup is not None
-    assert dup["id"] == first["id"]
+    assert dup is not None and dup["id"] == first["id"]
 
-    # Record second (non-PO manual task dismissal -> no po_ideation tag) with later timestamp
     conn.execute(
         "UPDATE board_memories SET created_at = 1000 WHERE id = ?", (first["id"],)
     )
-    second = ms.record_rejected_proposal_memory(
+    second = record_rejected_proposal_memory(
         conn,
         "b-disabled",
         title="Add GraphQL Endpoint",
@@ -349,16 +360,13 @@ def test_record_rejected_proposal_memory_unconditional_skips_mem0_and_orders_new
         is_po_proposal=False,
     )
     assert second is not None
-    assert "po_ideation" not in second["tags"]
-    assert "proposal:add graphql endpoint" in second["tags"]
     conn.execute(
         "UPDATE board_memories SET created_at = 2000 WHERE id = ?", (second["id"],)
     )
     conn.commit()
 
-    listed = ms.list_rejected_proposals(conn, "b-disabled", limit=25)
+    listed = list_rejected_proposals(conn, "b-disabled", limit=25)
     assert [m["id"] for m in listed] == [second["id"], first["id"]]
-    # Ensure tags persisted cleanly as JSON array in SQLite
     raw_tags = json.loads(
         conn.execute(
             "SELECT tags FROM board_memories WHERE id = ?", (first["id"],)

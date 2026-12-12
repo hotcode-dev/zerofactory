@@ -1869,8 +1869,8 @@ function InstructionsView({ instructionTab, setInstructionTab, setActiveView }) 
 			},
 			{
 				icon: "🧠",
-				title: "Mem0 Vector Memory",
-				desc: "Hybrid semantic vector memory via Mem0 + Qdrant (FastEmbed ONNX CPU / OpenAI), auto-recorded on task completion."
+				title: "SQLite FTS5 + Reflect Memory",
+				desc: "Zero-dep SQLite FTS5 BM25 + file-path recall, Git evidence_sha staleness checks, and Hindsight-style Reflect consolidation."
 			}
 		].map((card, idx) => React.createElement("div", {
 			key: idx,
@@ -1902,7 +1902,7 @@ function InstructionsView({ instructionTab, setInstructionTab, setActiveView }) 
 				color: "bg-slate-900 border-violet-500/70 text-violet-200",
 				role: "Terminal Completed",
 				actor: "System (Closed)",
-				desc: "PR merged on GitHub or task closed terminally. Worktree pruned and background Mem0 repository memory extracted."
+				desc: "PR merged on GitHub or task closed terminally. Worktree pruned and repository memory extracted to SQLite FTS5."
 			}
 		].map((col, idx) => React.createElement("div", {
 			key: idx,
@@ -2218,7 +2218,7 @@ function InstructionsView({ instructionTab, setInstructionTab, setActiveView }) 
 				strokeDasharray: "4 3",
 				fill: "none",
 				markerEnd: "url(#zfk-arrow)"
-			}), pill(465, 549, 224, "human ⚡ Recover Task ➔ building", "#cbd5e1", "#334155"), node(32, 302, 174, 58, "#064e3b", "#10b981", "building", "Todo ➔ Running", "zf-builder"), node(276, 302, 180, 58, "#0c4a6e", "#38bdf8", "packaging", "Running (awaiting_pr)", "dispatcher • 0 tokens"), node(526, 302, 180, 58, "#064e3b", "#10b981", "review", "Todo ➔ Running", "zf-reviewer (≤2 rnds)"), node(776, 302, 174, 58, "#134e4a", "#14b8a6", "awaiting_merge", "Human Column (Top)", "human • PR ready"), node(1010, 302, 118, 58, "#2e1065", "#a78bfa", "done", "Done Column", "terminal • Mem0"), node(340, 476, 250, 56, "#78350f", "#f59e0b", "recovery", "Todo ➔ Running (Max 1x)", "zf-orchestrator"), node(776, 476, 174, 56, "#4c0519", "#f43f5e", "blocked", "Human Column", "human • escalation"));
+			}), pill(465, 549, 224, "human ⚡ Recover Task ➔ building", "#cbd5e1", "#334155"), node(32, 302, 174, 58, "#064e3b", "#10b981", "building", "Todo ➔ Running", "zf-builder"), node(276, 302, 180, 58, "#0c4a6e", "#38bdf8", "packaging", "Running (awaiting_pr)", "dispatcher • 0 tokens"), node(526, 302, 180, 58, "#064e3b", "#10b981", "review", "Todo ➔ Running", "zf-reviewer (≤2 rnds)"), node(776, 302, 174, 58, "#134e4a", "#14b8a6", "awaiting_merge", "Human Column (Top)", "human • PR ready"), node(1010, 302, 118, 58, "#2e1065", "#a78bfa", "done", "Done Column", "terminal • FTS5"), node(340, 476, 250, 56, "#78350f", "#f59e0b", "recovery", "Todo ➔ Running (Max 1x)", "zf-orchestrator"), node(776, 476, 174, 56, "#4c0519", "#f43f5e", "blocked", "Human Column", "human • escalation"));
 		})())), React.createElement("div", { className: "space-y-3 pt-3 border-t border-slate-800" }, React.createElement("div", { className: "text-xs font-bold text-slate-200 uppercase tracking-wider" }, "End-to-End Autonomous Execution Flow"), React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs" }, [
 			{
 				num: "1",
@@ -2267,7 +2267,7 @@ function InstructionsView({ instructionTab, setInstructionTab, setActiveView }) 
 				title: "Human Merge",
 				badge: "Human ➔ Done",
 				bcolor: "text-teal-100 bg-teal-900/90 border-teal-500/70",
-				desc: "Approved PRs surface at the top of Human (awaiting_merge). Once merged on GitHub, dispatcher marks Done, prunes the worktree, and extracts Mem0 memory."
+				desc: "Approved PRs surface at the top of Human (awaiting_merge). Once merged on GitHub, dispatcher marks Done, prunes the worktree, and extracts SQLite FTS5 memory."
 			}
 		].map((step, idx) => React.createElement("div", {
 			key: idx,
@@ -2370,7 +2370,7 @@ function InstructionsView({ instructionTab, setInstructionTab, setActiveView }) 
 			{
 				id: "done",
 				title: "Done",
-				desc: "Terminal completed & merged tickets. Worktrees pruned and background Mem0 repository memory extracted.",
+				desc: "Terminal completed & merged tickets. Worktrees pruned and repository memory extracted to SQLite FTS5.",
 				trigger: "PR merged on GitHub or closed"
 			}
 		].map((c) => React.createElement("div", {
@@ -2461,32 +2461,32 @@ function InstructionsView({ instructionTab, setInstructionTab, setActiveView }) 
 		}, React.createElement("div", { className: "flex items-center gap-2 font-bold text-white text-xs font-mono" }, React.createElement("span", null, w.icon), w.title), React.createElement("p", { className: "text-xs text-slate-200 leading-relaxed m-0 font-normal" }, w.desc)))), React.createElement("div", { className: "p-4.5 bg-sky-950/50 border border-sky-500/70 rounded-xl space-y-2 text-xs shadow-sm" }, React.createElement("div", { className: "font-bold flex items-center gap-2 text-sky-200 text-sm" }, "🎯 Key Agent Benefits:"), React.createElement("ul", { className: "text-slate-100 text-xs leading-relaxed m-0 pl-4 space-y-1 font-normal list-disc" }, React.createElement("li", null, React.createElement("strong", { className: "text-white" }, "30–40% Token Savings:"), " Slashes exploratory grep_search, find_by_name, and random file reads by up to 40%."), React.createElement("li", null, React.createElement("strong", { className: "text-white" }, "Prevents Context Drift:"), " Prevents agents from hallucinating outdated conventions or diverging from established patterns."), React.createElement("li", null, React.createElement("strong", { className: "text-white" }, "Native MCP Tools (Zero ENV):"), " Pre-configured stdio MCP server (openwiki_begin, openwiki_submit_page, openwiki_search) with 0 external API keys or manual exports required."), React.createElement("li", null, React.createElement("strong", { className: "text-white" }, "Fast Onboarding:"), " New tasks start immediately with full architectural orientation in a single compact markdown read."))), React.createElement("div", { className: "flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 text-xs text-slate-300 font-medium" }, React.createElement("span", null, "Setup trigger: 1-click recommendation banner on Kanban board, Board Settings modal, or CLI:"), React.createElement("span", { className: "font-mono text-sky-300 bg-slate-950 px-2.5 py-1 rounded-lg border border-slate-700 select-all shrink-0" }, "hermes zerofactory setup-openwiki --board <slug>"))));
 	};
 	const renderMemorySection = () => {
-		return React.createElement("div", { className: "space-y-6" }, React.createElement("div", { className: "bg-slate-900/70 border border-slate-700/80 rounded-2xl p-4 sm:p-6 space-y-5 shadow-md" }, React.createElement("div", { className: "flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-slate-800" }, React.createElement("h3", { className: "text-base font-bold text-white m-0 flex items-center gap-2 tracking-wide" }, React.createElement("span", null, "🧠"), "Mem0 Hybrid Vector Memory Substrate"), React.createElement("span", { className: "text-xs font-mono px-2.5 py-0.5 rounded-full font-bold bg-indigo-950/80 text-indigo-300 border border-indigo-800/60" }, "Qdrant Vector DB • SQLite Dual-Write")), React.createElement("p", { className: "text-xs text-slate-100 leading-relaxed m-0 font-normal" }, "Zero Factory integrates ", React.createElement("strong", { className: "text-white" }, "Mem0"), " alongside an embedded ", React.createElement("strong", { className: "text-white" }, "Qdrant"), " vector database and local SQLite storage. Specialist agents and developers persist repository conventions, architectural decisions, and bug gotchas scoped per board. When tasks execute, relevant memories are semantically queried and injected into prompts so agents never repeat past mistakes."), React.createElement("div", { className: "grid grid-cols-1 md:grid-cols-3 gap-4" }, [
+		return React.createElement("div", { className: "space-y-6" }, React.createElement("div", { className: "bg-slate-900/70 border border-slate-700/80 rounded-2xl p-4 sm:p-6 space-y-5 shadow-md" }, React.createElement("div", { className: "flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-slate-800" }, React.createElement("h3", { className: "text-base font-bold text-white m-0 flex items-center gap-2 tracking-wide" }, React.createElement("span", null, "🧠"), "SQLite FTS5 + Git Evidence + Reflect Memory Engine"), React.createElement("span", { className: "text-xs font-mono px-2.5 py-0.5 rounded-full font-bold bg-indigo-950/80 text-indigo-300 border border-indigo-800/60" }, "Zero-Dep SQLite FTS5 • Git-Grounded • Hindsight Reflect")), React.createElement("p", { className: "text-xs text-slate-100 leading-relaxed m-0 font-normal" }, "Zero Factory stores repository conventions, architectural decisions, and bug gotchas directly in ", React.createElement("strong", { className: "text-white" }, "SQLite (board_memories)"), " indexed with built-in ", React.createElement("strong", { className: "text-white" }, "FTS5 BM25"), " — zero external vector databases or embedding runtimes required. Memories are scoped by agent role and repo paths, verified against Git ", React.createElement("span", { className: "font-mono text-indigo-300 bg-slate-950 px-1 py-0.5 rounded border border-slate-700" }, "evidence_sha"), ", and consolidated via a Hindsight-style ", React.createElement("strong", { className: "text-white" }, "Reflect"), " pass."), React.createElement("div", { className: "grid grid-cols-1 md:grid-cols-3 gap-4" }, [
 			{
-				title: "FastEmbed (Local ONNX CPU)",
-				badge: "100% Local • Default",
+				title: "SQLite FTS5 + File-Path Recall",
+				badge: "Zero External Deps",
 				badgeColor: "text-emerald-300 bg-emerald-950/80 border-emerald-800/60",
 				icon: "⚡",
-				desc: "Runs locally on CPU via onnxruntime using BAAI/bge-small-en-v1.5 (384-dim). Zero external OpenAI API keys needed."
+				desc: "Combines FTS5 BM25 keyword search (catching exact symbols/files), scope_paths overlap boost, and role_scope filtering directly inside zerofactory.db."
 			},
 			{
-				title: "OpenAI / Compatible Embeddings",
-				badge: "Cloud / Custom",
+				title: "Git evidence_sha Staleness Check",
+				badge: "Zero Token Cost",
 				badgeColor: "text-amber-300 bg-amber-950/80 border-amber-800/60",
-				icon: "🌐",
-				desc: "Supports OpenAI embeddings (text-embedding-3-small, 1536-dim) or any OpenAI-compatible embedding API with API key override."
+				icon: "🔍",
+				desc: "Deterministic git diff check against anchored scope_paths automatically flags memories as needs_reverify whenever their underlying files change."
 			},
 			{
-				title: "Direct Vectorization (infer=False)",
-				badge: "Zero Hallucination",
+				title: "Hindsight-Style Reflect Pass",
+				badge: "Self-Cleaning",
 				badgeColor: "text-sky-300 bg-sky-950/80 border-sky-800/60",
-				icon: "🎯",
-				desc: "Clean structured memory statements are vectorized directly without LLM re-inference, ensuring high-fidelity extraction without hallucinations."
+				icon: "🪞",
+				desc: "Merges near-duplicate lessons into crisp rules, supersedes contradictions (status='superseded'), and archives stale or truncated fragments."
 			}
 		].map((item, idx) => React.createElement("div", {
 			key: idx,
 			className: "bg-slate-950/80 border border-slate-700/80 rounded-xl p-4.5 space-y-2 shadow-sm"
-		}, React.createElement("div", { className: "flex items-center justify-between gap-1" }, React.createElement("div", { className: "flex items-center gap-2 font-bold text-white text-xs font-mono" }, React.createElement("span", null, item.icon), item.title), React.createElement("span", { className: "text-[10px] font-mono px-1.5 py-0.5 rounded border font-semibold " + item.badgeColor }, item.badge)), React.createElement("p", { className: "text-xs text-slate-200 leading-relaxed m-0 font-normal" }, item.desc))))), React.createElement("div", { className: "bg-slate-900/70 border border-slate-700/80 rounded-2xl p-4 sm:p-6 space-y-4 shadow-md" }, React.createElement("div", { className: "flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-slate-800" }, React.createElement("h3", { className: "text-base font-bold text-white m-0 flex items-center gap-2 tracking-wide" }, React.createElement("span", null, "🔄"), "Automated Background Recording (No Manual Tasks Needed)"), React.createElement("span", { className: "text-xs font-mono px-2.5 py-0.5 rounded-full font-bold bg-emerald-950/80 text-emerald-300 border border-emerald-800/60" }, "Zero Token Overhead")), React.createElement("p", { className: "text-xs text-slate-100 leading-relaxed m-0 font-normal" }, "Unlike traditional tools that require filing separate chore tickets to record memories, Zero Factory records repository knowledge automatically in the background:"), React.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-4" }, React.createElement("div", { className: "p-4.5 bg-slate-950/80 border border-slate-700/80 rounded-xl space-y-2 shadow-sm" }, React.createElement("div", { className: "font-bold text-emerald-300 text-xs flex items-center gap-2" }, "🎉 On PR Merge / Task Completion (Done):"), React.createElement("p", { className: "text-slate-200 text-xs leading-relaxed m-0 font-normal" }, "When a PR merges on GitHub and the dispatcher marks the ticket as ", React.createElement("span", { className: "font-mono text-emerald-300 bg-slate-900 px-1 py-0.5 rounded border border-slate-700" }, "Done"), ", key architectural implementations, conventions, and test patterns are parsed and automatically committed to Mem0 vector storage and SQLite.")), React.createElement("div", { className: "p-4.5 bg-slate-950/80 border border-slate-700/80 rounded-xl space-y-2 shadow-sm" }, React.createElement("div", { className: "font-bold text-purple-300 text-xs flex items-center gap-2" }, "🔍 On Review Feedback & Blockers:"), React.createElement("p", { className: "text-slate-200 text-xs leading-relaxed m-0 font-normal" }, "When reviewers leave feedback or tasks are blocked with review reasons, structured prefixes like ", React.createElement("span", { className: "font-mono text-indigo-300 bg-slate-900 px-1 py-0.5 rounded border border-slate-700" }, "GOTCHA:"), ", ", React.createElement("span", { className: "font-mono text-indigo-300 bg-slate-900 px-1 py-0.5 rounded border border-slate-700" }, "CONVENTION:"), ", or ", React.createElement("span", { className: "font-mono text-indigo-300 bg-slate-900 px-1 py-0.5 rounded border border-slate-700" }, "DECISION:"), " are automatically captured.")))), React.createElement("div", { className: "bg-slate-900/70 border border-slate-700/80 rounded-2xl p-4 sm:p-6 space-y-4 shadow-md" }, React.createElement("h3", { className: "text-base font-bold text-white m-0 flex items-center gap-2 tracking-wide" }, React.createElement("span", null, "🏷️"), "Structured Taxonomy & Prompt Pre-Digestion"), React.createElement("div", { className: "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs" }, [
+		}, React.createElement("div", { className: "flex items-center justify-between gap-1" }, React.createElement("div", { className: "flex items-center gap-2 font-bold text-white text-xs font-mono" }, React.createElement("span", null, item.icon), item.title), React.createElement("span", { className: "text-[10px] font-mono px-1.5 py-0.5 rounded border font-semibold " + item.badgeColor }, item.badge)), React.createElement("p", { className: "text-xs text-slate-200 leading-relaxed m-0 font-normal" }, item.desc))))), React.createElement("div", { className: "bg-slate-900/70 border border-slate-700/80 rounded-2xl p-4 sm:p-6 space-y-4 shadow-md" }, React.createElement("div", { className: "flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-slate-800" }, React.createElement("h3", { className: "text-base font-bold text-white m-0 flex items-center gap-2 tracking-wide" }, React.createElement("span", null, "🔄"), "Automated Background Recording (No Manual Tasks Needed)"), React.createElement("span", { className: "text-xs font-mono px-2.5 py-0.5 rounded-full font-bold bg-emerald-950/80 text-emerald-300 border border-emerald-800/60" }, "Zero Token Overhead")), React.createElement("p", { className: "text-xs text-slate-100 leading-relaxed m-0 font-normal" }, "Unlike traditional tools that require filing separate chore tickets to record memories, Zero Factory records repository knowledge automatically in the background:"), React.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-4" }, React.createElement("div", { className: "p-4.5 bg-slate-950/80 border border-slate-700/80 rounded-xl space-y-2 shadow-sm" }, React.createElement("div", { className: "font-bold text-emerald-300 text-xs flex items-center gap-2" }, "🎉 On PR Merge / Task Completion (Done):"), React.createElement("p", { className: "text-slate-200 text-xs leading-relaxed m-0 font-normal" }, "When a PR merges on GitHub and the dispatcher marks the ticket as ", React.createElement("span", { className: "font-mono text-emerald-300 bg-slate-900 px-1 py-0.5 rounded border border-slate-700" }, "Done"), ", key architectural implementations, conventions, and test patterns are parsed and automatically committed to SQLite board_memories (indexed by FTS5).")), React.createElement("div", { className: "p-4.5 bg-slate-950/80 border border-slate-700/80 rounded-xl space-y-2 shadow-sm" }, React.createElement("div", { className: "font-bold text-purple-300 text-xs flex items-center gap-2" }, "🔍 On Review Feedback & Blockers:"), React.createElement("p", { className: "text-slate-200 text-xs leading-relaxed m-0 font-normal" }, "When reviewers leave feedback or tasks are blocked with review reasons, structured prefixes like ", React.createElement("span", { className: "font-mono text-indigo-300 bg-slate-900 px-1 py-0.5 rounded border border-slate-700" }, "GOTCHA:"), ", ", React.createElement("span", { className: "font-mono text-indigo-300 bg-slate-900 px-1 py-0.5 rounded border border-slate-700" }, "CONVENTION:"), ", or ", React.createElement("span", { className: "font-mono text-indigo-300 bg-slate-900 px-1 py-0.5 rounded border border-slate-700" }, "DECISION:"), " are automatically captured.")))), React.createElement("div", { className: "bg-slate-900/70 border border-slate-700/80 rounded-2xl p-4 sm:p-6 space-y-4 shadow-md" }, React.createElement("h3", { className: "text-base font-bold text-white m-0 flex items-center gap-2 tracking-wide" }, React.createElement("span", null, "🏷️"), "Structured Taxonomy & Prompt Pre-Digestion"), React.createElement("div", { className: "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs" }, [
 			{
 				cat: "convention",
 				color: "text-indigo-300 bg-indigo-950/80 border-indigo-800/60",
@@ -2510,7 +2510,7 @@ function InstructionsView({ instructionTab, setInstructionTab, setActiveView }) 
 			{
 				cat: "rejected_proposal",
 				color: "text-fuchsia-300 bg-fuchsia-950/80 border-fuchsia-800/60",
-				desc: "Dismissed PO proposals (SQLite-only, isolated from Mem0 & builder/reviewer prompts)"
+				desc: "Dismissed PO proposals (isolated from builder/reviewer prompt recall)"
 			},
 			{
 				cat: "general",
@@ -2520,7 +2520,7 @@ function InstructionsView({ instructionTab, setInstructionTab, setActiveView }) 
 		].map((t, idx) => React.createElement("div", {
 			key: idx,
 			className: "p-3 rounded-xl border space-y-1.5 shadow-sm " + t.color
-		}, React.createElement("span", { className: "font-bold font-mono text-xs block" }, t.cat), React.createElement("p", { className: "text-[11px] text-slate-200 leading-snug m-0 font-normal" }, t.desc)))), React.createElement("div", { className: "p-4 bg-indigo-950/40 border border-indigo-600/60 rounded-xl space-y-2 text-xs" }, React.createElement("div", { className: "font-bold text-indigo-200 text-xs flex items-center gap-2" }, "🎯 Automatic Agent Injection:"), React.createElement("p", { className: "text-slate-100 text-xs leading-relaxed m-0 font-normal" }, "Before ", React.createElement("strong", { className: "text-white" }, "zf-builder"), " or ", React.createElement("strong", { className: "text-white" }, "zf-reviewer"), " launches, the dispatcher performs semantic cosine retrieval matching the current task's title and description against the board's memories. Relevant conventions and gotchas are injected into the prompt under ", React.createElement("span", { className: "font-mono text-indigo-300 bg-slate-950 px-1 py-0.5 rounded border border-slate-700" }, "## Repository Memory & Conventions"), "."))), React.createElement("div", { className: "bg-slate-900/70 border border-slate-700/80 rounded-2xl p-4 sm:p-6 space-y-4 shadow-md" }, React.createElement("h3", { className: "text-base font-bold text-white m-0 flex items-center gap-2 tracking-wide" }, React.createElement("span", null, "⚙️"), "Configuration & Settings"), React.createElement("p", { className: "text-xs text-slate-100 leading-relaxed m-0 font-normal" }, "Memory engine settings are easily accessible in the Dashboard ", React.createElement("strong", { className: "text-white" }, "Settings Modal"), " (top navigation bar):"), React.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-3 text-xs" }, React.createElement("div", { className: "p-3.5 bg-slate-950/80 border border-slate-700/80 rounded-xl space-y-1" }, React.createElement("div", { className: "font-mono font-bold text-indigo-300" }, "mem0_enabled"), React.createElement("p", { className: "text-slate-200 m-0 font-normal" }, "Master switch to turn Mem0 vector memory on or off across all boards.")), React.createElement("div", { className: "p-3.5 bg-slate-950/80 border border-slate-700/80 rounded-xl space-y-1" }, React.createElement("div", { className: "font-mono font-bold text-indigo-300" }, "mem0_embedder_provider"), React.createElement("p", { className: "text-slate-200 m-0 font-normal" }, "Toggle between FastEmbed (Local ONNX CPU, no API key) and OpenAI.")), React.createElement("div", { className: "p-3.5 bg-slate-950/80 border border-slate-700/80 rounded-xl space-y-1" }, React.createElement("div", { className: "font-mono font-bold text-indigo-300" }, "mem0_model & mem0_base_url"), React.createElement("p", { className: "text-slate-200 m-0 font-normal" }, "Used in OpenAI mode (defaults to ~/.hermes/config.yaml; hidden when FastEmbed is active).")), React.createElement("div", { className: "p-3.5 bg-slate-950/80 border border-slate-700/80 rounded-xl space-y-1" }, React.createElement("div", { className: "font-mono font-bold text-indigo-300" }, "Auto-Record Toggle"), React.createElement("p", { className: "text-slate-200 m-0 font-normal" }, "Per-board override button in Agents -> Repository Memory sub-tab header.")))));
+		}, React.createElement("span", { className: "font-bold font-mono text-xs block" }, t.cat), React.createElement("p", { className: "text-[11px] text-slate-200 leading-snug m-0 font-normal" }, t.desc)))), React.createElement("div", { className: "p-4 bg-indigo-950/40 border border-indigo-600/60 rounded-xl space-y-2 text-xs" }, React.createElement("div", { className: "font-bold text-indigo-200 text-xs flex items-center gap-2" }, "🎯 Automatic Agent Injection:"), React.createElement("p", { className: "text-slate-100 text-xs leading-relaxed m-0 font-normal" }, "Before ", React.createElement("strong", { className: "text-white" }, "zf-builder"), " or ", React.createElement("strong", { className: "text-white" }, "zf-reviewer"), " launches, the dispatcher runs hybrid SQLite FTS5 BM25 + file-path overlap retrieval filtered by active status and agent role_scope. Matched conventions and gotchas are injected intact (no truncation) into the prompt."))), React.createElement("div", { className: "bg-slate-900/70 border border-slate-700/80 rounded-2xl p-4 sm:p-6 space-y-4 shadow-md" }, React.createElement("h3", { className: "text-base font-bold text-white m-0 flex items-center gap-2 tracking-wide" }, React.createElement("span", null, "⚙️"), "Configuration & Settings"), React.createElement("p", { className: "text-xs text-slate-100 leading-relaxed m-0 font-normal" }, "Memory engine settings are easily accessible in the Dashboard ", React.createElement("strong", { className: "text-white" }, "Settings Modal"), " (top navigation bar):"), React.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-3 text-xs" }, React.createElement("div", { className: "p-3.5 bg-slate-950/80 border border-slate-700/80 rounded-xl space-y-1" }, React.createElement("div", { className: "font-mono font-bold text-indigo-300" }, "auto_record_memory"), React.createElement("p", { className: "text-slate-200 m-0 font-normal" }, "Global switch to auto-extract structured GOTCHA:/CONVENTION:/DECISION: notes from feedback.")), React.createElement("div", { className: "p-3.5 bg-slate-950/80 border border-slate-700/80 rounded-xl space-y-1" }, React.createElement("div", { className: "font-mono font-bold text-indigo-300" }, "status & superseded_by"), React.createElement("p", { className: "text-slate-200 m-0 font-normal" }, "Tracks active, needs_reverify, and superseded lifecycle states so outdated rules never pollute prompts.")), React.createElement("div", { className: "p-3.5 bg-slate-950/80 border border-slate-700/80 rounded-xl space-y-1" }, React.createElement("div", { className: "font-mono font-bold text-indigo-300" }, "role_scope & scope_paths"), React.createElement("p", { className: "text-slate-200 m-0 font-normal" }, "Scopes memories to specific profiles (e.g. zf-reviewer) and repo paths for targeted recall and Git staleness checks.")), React.createElement("div", { className: "p-3.5 bg-slate-950/80 border border-slate-700/80 rounded-xl space-y-1" }, React.createElement("div", { className: "font-mono font-bold text-indigo-300" }, "Auto-Record Toggle"), React.createElement("p", { className: "text-slate-200 m-0 font-normal" }, "Per-board override button in Agents -> Repository Memory sub-tab header.")))));
 	};
 	const renderCliSection = () => {
 		return React.createElement("div", { className: "space-y-5" }, [
@@ -2659,12 +2659,20 @@ function InstructionsView({ instructionTab, setInstructionTab, setActiveView }) 
 				group: "Memory & Repository Knowledge",
 				cmds: [
 					{
-						cmd: "hermes zerofactory memory list --board <slug> [--category rejected_proposal]",
+						cmd: "hermes zerofactory memory list --board <slug> [--status active] [--category rejected_proposal]",
 						desc: "List persistent repository memories, conventions, or dismissed proposal history"
 					},
 					{
-						cmd: "hermes zerofactory memory add --board <slug> \"<content>\" --category convention",
-						desc: "Record a new repository memory or gotcha"
+						cmd: "hermes zerofactory memory add --board <slug> \"<content>\" --category convention [--role-scope zf-reviewer] [--scope-paths path1,path2] [--supersedes <id>]",
+						desc: "Record a new repository memory, optionally anchored to paths or superseding an older ID"
+					},
+					{
+						cmd: "hermes zerofactory memory check-staleness --board <slug> [--dry-run]",
+						desc: "Run zero-token Git evidence_sha staleness sweep to flag memories whose backing files changed"
+					},
+					{
+						cmd: "hermes zerofactory memory reflect --board <slug> [--no-llm] [--dry-run]",
+						desc: "Run Hindsight-style Reflect consolidation (dedup, supersede contradictions, prune stale items)"
 					},
 					{
 						cmd: "hermes zerofactory memory delete <memory_id>",
@@ -2768,7 +2776,7 @@ function InstructionsView({ instructionTab, setInstructionTab, setActiveView }) 
 		},
 		{
 			id: "memory",
-			label: "Mem0 Repository Memory",
+			label: "Repository Memory",
 			icon: "🧠"
 		},
 		{
@@ -4377,67 +4385,7 @@ function SettingsModal(props) {
 			...settingsForm,
 			auto_create_github_issues: e.target.checked
 		})
-	})), React.createElement("div", { className: "flex items-center justify-between pt-1" }, React.createElement("div", null, React.createElement("div", { className: "flex items-center gap-1.5" }, React.createElement("span", { className: "text-sm" }, "⚡"), React.createElement("label", { className: "block text-xs font-semibold text-slate-200 tracking-wide" }, "Mem0 Semantic Memory Engine")), React.createElement("p", { className: "text-[11px] text-slate-400 m-0 leading-relaxed mt-0.5" }, "Use Mem0 vector database for semantic retrieval of repository memories. Inherits Hermes agent model and base URL.")), React.createElement("input", {
-		type: "checkbox",
-		className: "h-4 w-4 rounded border-slate-700 bg-slate-950 text-indigo-600 focus:ring-indigo-500 cursor-pointer",
-		checked: Boolean(settingsForm.mem0_enabled),
-		onChange: (e) => setSettingsForm({
-			...settingsForm,
-			mem0_enabled: e.target.checked
-		})
-	})), Boolean(settingsForm.mem0_enabled) && React.createElement("div", { className: "space-y-3 pt-1 bg-slate-950/60 p-3 rounded-lg border border-slate-800/70 mt-1" }, React.createElement("div", { className: "space-y-1" }, React.createElement("div", { className: "flex items-center justify-between" }, React.createElement("label", { className: "block text-[11px] font-medium text-slate-300" }, "Embedder Engine"), React.createElement("span", { className: `text-[10px] font-medium ${settingsForm.mem0_embedder_provider === "openai" ? "text-amber-400" : "text-emerald-400"}` }, settingsForm.mem0_embedder_provider === "openai" ? "Requires OpenAI API Key" : "✓ 100% Local (No OpenAI Key Required)")), React.createElement("select", {
-		className: "w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-indigo-500 font-sans cursor-pointer",
-		value: settingsForm.mem0_embedder_provider || "fastembed",
-		onChange: (e) => setSettingsForm({
-			...settingsForm,
-			mem0_embedder_provider: e.target.value
-		})
-	}, React.createElement("option", { value: "fastembed" }, "FastEmbed (Local ONNX CPU - No OpenAI needed)"), React.createElement("option", { value: "openai" }, "OpenAI / Compatible Embeddings"))), settingsForm.mem0_embedder_provider === "openai" && React.createElement(React.Fragment, null, React.createElement("div", { className: "space-y-1" }, React.createElement("div", { className: "flex items-center justify-between" }, React.createElement("label", { className: "block text-[11px] font-medium text-slate-300" }, "Mem0 LLM Model"), React.createElement("span", { className: "text-[10px] text-indigo-400 font-medium" }, "Inherits from Hermes agent")), React.createElement("input", {
-		type: "text",
-		placeholder: "gpt-4o-mini (inherited from Hermes config.yaml)",
-		className: "w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 font-mono",
-		value: settingsForm.mem0_model ?? "",
-		onChange: (e) => setSettingsForm({
-			...settingsForm,
-			mem0_model: e.target.value
-		})
-	})), React.createElement("div", { className: "space-y-1" }, React.createElement("div", { className: "flex items-center justify-between" }, React.createElement("label", { className: "block text-[11px] font-medium text-slate-300" }, "Mem0 / Hermes Base URL"), React.createElement("span", { className: "text-[10px] text-indigo-400 font-medium" }, "Inherits from Hermes base_url")), React.createElement("input", {
-		type: "text",
-		placeholder: "https://api.openai.com/v1 (inherited from Hermes config.yaml)",
-		className: "w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 font-mono",
-		value: settingsForm.mem0_base_url ?? "",
-		onChange: (e) => setSettingsForm({
-			...settingsForm,
-			mem0_base_url: e.target.value
-		})
-	})), React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" }, React.createElement("div", { className: "space-y-1" }, React.createElement("label", { className: "block text-[11px] font-medium text-slate-300" }, "Embedding Model"), React.createElement("input", {
-		type: "text",
-		placeholder: "text-embedding-3-small",
-		className: "w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 font-mono",
-		value: settingsForm.mem0_embedder_model ?? "",
-		onChange: (e) => setSettingsForm({
-			...settingsForm,
-			mem0_embedder_model: e.target.value
-		})
-	})), React.createElement("div", { className: "space-y-1" }, React.createElement("label", { className: "block text-[11px] font-medium text-slate-300" }, "API Key (Optional)"), React.createElement("input", {
-		type: "password",
-		placeholder: "sk-...",
-		className: "w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 font-mono",
-		value: settingsForm.mem0_api_key ?? "",
-		onChange: (e) => setSettingsForm({
-			...settingsForm,
-			mem0_api_key: e.target.value
-		})
-	})))), settingsForm.mem0_embedder_provider !== "openai" && React.createElement("div", { className: "space-y-1" }, React.createElement("div", { className: "flex items-center justify-between" }, React.createElement("label", { className: "block text-[11px] font-medium text-slate-300" }, "FastEmbed ONNX Model"), React.createElement("span", { className: "text-[10px] text-slate-400 font-medium" }, "Runs on local CPU (384-dim)")), React.createElement("input", {
-		type: "text",
-		placeholder: "BAAI/bge-small-en-v1.5 (default)",
-		className: "w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 font-mono",
-		value: settingsForm.mem0_embedder_model ?? "",
-		onChange: (e) => setSettingsForm({
-			...settingsForm,
-			mem0_embedder_model: e.target.value
-		})
-	})))), React.createElement("div", { className: "pt-2 border-t border-slate-800/80 space-y-3" }, React.createElement("div", { className: "flex items-start justify-between gap-3" }, React.createElement("div", null, React.createElement("div", { className: "flex items-center gap-1.5" }, React.createElement("span", { className: "text-sm" }, "🤖"), React.createElement("label", { className: "block text-xs font-semibold text-slate-200 tracking-wide" }, "Agent Profiles & Skills")), React.createElement("p", { className: "text-[11px] text-slate-400 m-0 leading-relaxed mt-0.5" }, "Synchronize SOUL.md prompts, skills, and root model/providers/reasoning settings across zf-orchestrator, zf-goldfish, zf-builder, and zf-reviewer in ~/.hermes/profiles/ (preserves profile plugins, MCP servers, toolsets, and .env).")), React.createElement("button", {
+	}))), React.createElement("div", { className: "pt-2 border-t border-slate-800/80 space-y-3" }, React.createElement("div", { className: "flex items-start justify-between gap-3" }, React.createElement("div", null, React.createElement("div", { className: "flex items-center gap-1.5" }, React.createElement("span", { className: "text-sm" }, "🤖"), React.createElement("label", { className: "block text-xs font-semibold text-slate-200 tracking-wide" }, "Agent Profiles & Skills")), React.createElement("p", { className: "text-[11px] text-slate-400 m-0 leading-relaxed mt-0.5" }, "Synchronize SOUL.md prompts, skills, and root model/providers/reasoning settings across zf-orchestrator, zf-goldfish, zf-builder, and zf-reviewer in ~/.hermes/profiles/ (preserves profile plugins, MCP servers, toolsets, and .env).")), React.createElement("button", {
 		type: "button",
 		disabled: isSyncingProfiles,
 		onClick: handleSyncProfiles,
@@ -5051,12 +4999,6 @@ function ZeroFactoryKanbanApp() {
 		langfuse_capture_mode: "sanitized",
 		langfuse_env: "zerofactory",
 		auto_record_memory: true,
-		mem0_enabled: false,
-		mem0_base_url: "",
-		mem0_api_key: "",
-		mem0_model: "",
-		mem0_embedder_provider: "fastembed",
-		mem0_embedder_model: "",
 		auto_create_github_issues: false,
 		auto_start_dispatcher: false
 	});
@@ -5227,12 +5169,6 @@ function ZeroFactoryKanbanApp() {
 					langfuse_capture_mode: data.settings.langfuse_capture_mode ?? "sanitized",
 					langfuse_env: data.settings.langfuse_env ?? "zerofactory",
 					auto_record_memory: data.settings.auto_record_memory ?? true,
-					mem0_enabled: data.settings.mem0_enabled ?? false,
-					mem0_base_url: data.settings.mem0_base_url ?? "",
-					mem0_api_key: data.settings.mem0_api_key ?? "",
-					mem0_model: data.settings.mem0_model ?? "",
-					mem0_embedder_provider: data.settings.mem0_embedder_provider ?? "fastembed",
-					mem0_embedder_model: data.settings.mem0_embedder_model ?? "",
 					auto_create_github_issues: Boolean(data.settings.auto_create_github_issues),
 					auto_start_dispatcher: Boolean(data.settings.auto_start_dispatcher)
 				});
@@ -5259,12 +5195,6 @@ function ZeroFactoryKanbanApp() {
 				langfuse_capture_mode: String(settingsForm.langfuse_capture_mode || "sanitized").trim(),
 				langfuse_env: String(settingsForm.langfuse_env || "zerofactory").trim(),
 				auto_record_memory: Boolean(settingsForm.auto_record_memory !== false),
-				mem0_enabled: Boolean(settingsForm.mem0_enabled),
-				mem0_base_url: String(settingsForm.mem0_base_url || "").trim(),
-				mem0_api_key: String(settingsForm.mem0_api_key || "").trim(),
-				mem0_model: String(settingsForm.mem0_model || "").trim(),
-				mem0_embedder_provider: String(settingsForm.mem0_embedder_provider || "fastembed").trim().toLowerCase(),
-				mem0_embedder_model: String(settingsForm.mem0_embedder_model || "").trim(),
 				auto_create_github_issues: Boolean(settingsForm.auto_create_github_issues),
 				auto_start_dispatcher: Boolean(settingsForm.auto_start_dispatcher)
 			};
@@ -5288,12 +5218,6 @@ function ZeroFactoryKanbanApp() {
 					langfuse_capture_mode: res.settings.langfuse_capture_mode ?? "sanitized",
 					langfuse_env: res.settings.langfuse_env ?? "zerofactory",
 					auto_record_memory: res.settings.auto_record_memory ?? true,
-					mem0_enabled: res.settings.mem0_enabled ?? false,
-					mem0_base_url: res.settings.mem0_base_url ?? "",
-					mem0_api_key: res.settings.mem0_api_key ?? "",
-					mem0_model: res.settings.mem0_model ?? "",
-					mem0_embedder_provider: res.settings.mem0_embedder_provider ?? "fastembed",
-					mem0_embedder_model: res.settings.mem0_embedder_model ?? "",
 					auto_create_github_issues: Boolean(res.settings.auto_create_github_issues),
 					auto_start_dispatcher: Boolean(res.settings.auto_start_dispatcher)
 				});

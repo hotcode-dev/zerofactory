@@ -1,6 +1,6 @@
 # Zero Factory — Architecture & Deep-Dive Reference
 
-This document holds the detailed technical reference for Zero Factory's runtime architecture, multi-repository workspaces, Mem0 vector memory, token-efficient cron gates, precommit pipeline, and OpenWiki integration. For the quickstart and overview, see [README.md](../README.md). For step-by-step state transitions, see [FLOWS.md](FLOWS.md).
+This document holds the detailed technical reference for Zero Factory's runtime architecture, multi-repository workspaces, SQLite FTS5 + Git-grounded Reflect memory engine, token-efficient cron gates, precommit pipeline, and OpenWiki integration. For the quickstart and overview, see [README.md](../README.md). For step-by-step state transitions, see [FLOWS.md](FLOWS.md).
 
 ---
 
@@ -66,18 +66,22 @@ Project Board: checkout-platform
 
 ---
 
-## Mem0 Vector Memory & Agents Dashboard
+## SQLite FTS5 + Git Evidence + Reflect Memory Engine
 
-Zero Factory pairs SQLite `board_memories` with optional **Mem0** (`mem0ai`, `fastembed`, `qdrant-client`) and an embedded Qdrant vector store (`mem0_enabled: false` by default). When Mem0 is disabled or not installed, Zero Factory falls back cleanly to SQLite `board_memories`.
+Zero Factory stores persistent repository memory in SQLite `board_memories` indexed by built-in **FTS5** (`board_memories_fts`) — with zero external vector databases, embedding models, or daemon dependencies.
 
-- **Embedders**: `fastembed` (default, 100% local ONNX CPU via `BAAI/bge-small-en-v1.5`, 384-dim) or `openai` (`text-embedding-3-small`, 1536-dim) in dimension-isolated Qdrant collections (`zerofactory_memories_fastembed` vs `zerofactory_memories_openai`).
-- **Deterministic Recording (`infer=False`)**: Dual-writes structured facts (`convention`, `gotcha`, `decision`, `rejected_path`, `general`) to Qdrant and SQLite.
-- **`rejected_proposal` Isolation (SQLite-Only)**: Dismissing a pre-approval task or PO proposal (`POST /tasks/{id}/dismiss`, `hermes zerofactory dismiss`, or deleting an unapproved PO proposal) unconditionally records a `rejected_proposal` memory in SQLite `board_memories` (even when `auto_record_memory` is off) while skipping Mem0 vector writes and excluding `rejected_proposal` from `search_board_memories()` and `digest_board_memories_context()`. Only the PO Ideation pre-digest reads `rejected_proposal` memories so dismissed ideas never pollute builder, reviewer, or triage prompts.
-- **Automated Extraction**: Extracts learnings on PR merge and from reviewer/rejection comments prefixed with `GOTCHA:`, `CONVENTION:`, `RULE:`, `DECISION:`, `ARCH:`, `REJECTED_PATH:`, `LESSON:`, `LEARNING:`, or `TIP:`.
+- **Hybrid Retrieval (`search_board_memories`)**: Filters `status = 'active'` and `role_scope IN ('all', profile)`, then ranks candidates by **file-path overlap** (`scope_paths` intersecting task paths) + **SQLite FTS5 BM25** keyword match + recency. Boards with `<= limit` active memories achieve 100% recall, and stored rules are injected intact without silent truncation.
+- **Lifecycle & Supersession**: Every memory tracks `status` (`active`, `superseded`, `needs_reverify`), `role_scope` (`all`, `zf-builder`, `zf-reviewer`, `zf-orchestrator`, `zf-goldfish`), `scope_paths`, `evidence_sha`, `superseded_by`, and `last_verified_at`. Passing `--supersedes <mem_id>` (CLI/API) cleanly invalidates outdated rules without losing audit history.
+- **Zero-Token Git Staleness Check (`check_memory_staleness`)**: For active memories anchored with `evidence_sha` and `scope_paths`, runs `git diff --name-only <evidence_sha>..HEAD -- <paths>` and flags modified entries as `needs_reverify`.
+- **Hindsight-Style Reflect Pass (`reflect_board_memories`)**: Consolidates a board's memories in two phases — (1) deterministic 0-token staleness sweep, exact-duplicate supersession, and junk/fragment archiving; (2) optional LLM consolidation pass that merges near-duplicates, supersedes contradictions, and verifies/archives stale rules.
+- **`rejected_proposal` Isolation**: Dismissing a pre-approval task or PO proposal (`POST /tasks/{id}/dismiss`, `hermes zerofactory dismiss`, or deleting an unapproved PO proposal) unconditionally records a `rejected_proposal` memory in `board_memories` (even when `auto_record_memory` is off) while excluding it from `search_board_memories()` and `digest_board_memories_context()`. Only the PO Ideation pre-digest reads `rejected_proposal` memories so dismissed ideas never pollute builder, reviewer, or triage prompts.
+- **Automated Extraction**: Extracts learnings on PR merge and from reviewer/rejection comments using line-anchored or ALL-CAPS prefixes (`GOTCHA:`, `CONVENTION:`, `RULE:`, `DECISION:`, `ARCH:`, `REJECTED_PATH:`, `LESSON:`, `LEARNING:`, or `TIP:`), rejecting code/CSS fragments and truncated prose.
 - **Memory CLI**:
   ```bash
-  hermes zerofactory memory list --board <slug> [--category <cat>] [-q <query>]
-  hermes zerofactory memory add --board <slug> "<content>" --category convention --tags "test,lint"
+  hermes zerofactory memory list --board <slug> [--status active] [--category <cat>] [-q <query>]
+  hermes zerofactory memory add --board <slug> "<content>" --category convention [--role-scope zf-reviewer] [--scope-paths path1,path2] [--supersedes <id>]
+  hermes zerofactory memory check-staleness --board <slug> [--dry-run]
+  hermes zerofactory memory reflect --board <slug> [--no-llm] [--dry-run]
   hermes zerofactory memory delete <memory_id>
   ```
 

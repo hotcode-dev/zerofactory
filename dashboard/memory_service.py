@@ -1,4 +1,12 @@
-"""Zero Factory Dashboard — Mem0 memory extraction, semantic retrieval, and recording service."""
+"""Zero Factory Dashboard — SQLite FTS5, Git-anchored staleness, and Hindsight-style Reflect memory service.
+
+Replaces the legacy Mem0/Qdrant/FastEmbed stack with zero-dependency local storage:
+- SQLite ``board_memories`` + FTS5 full-text index (``board_memories_fts``)
+- File-path (``scope_paths``) + role (``role_scope``) + BM25 hybrid retrieval
+- Zero-token Git ``evidence_sha`` staleness detection
+- Hindsight-style ``reflect_board_memories`` consolidation (merge duplicates,
+  supersede contradictions, verify or archive stale entries)
+"""
 
 from __future__ import annotations
 
@@ -8,14 +16,14 @@ import os
 import re
 import secrets
 import sqlite3
+import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
-
-# Disable PostHog telemetry in Mem0 to avoid network hangs and extra migration vector stores
-os.environ["MEM0_TELEMETRY"] = "false"
 
 _PLUGIN_ROOT = str(Path(__file__).resolve().parent.parent)
 if _PLUGIN_ROOT not in sys.path:
@@ -36,228 +44,37 @@ except (ImportError, ValueError):
 
 _log = logging.getLogger(__name__)
 
-AUTO_MEMORY_PREFIX_REGEX = re.compile(
-    r"(?:^|\n|[\s\.\;\,\:\-\(\)\[\]])(?:\*{1,2})?(GOTCHA|RULE|CONVENTION|GUIDELINE|DECISION|ARCH|REJECTED_PATH|REJECTED PATH|REJECTED|LESSON|LEARNING|TIP)(?:\*{1,2})?:\s*(?:\*{1,2})?([^\n\r]+)",
-    re.IGNORECASE,
+VALID_MEMORY_STATUSES = {"active", "superseded", "needs_reverify"}
+VALID_ROLE_SCOPES = {
+    "all",
+    "zf-builder",
+    "zf-reviewer",
+    "zf-orchestrator",
+    "zf-goldfish",
+}
+
+_MEMORY_KEYWORDS = (
+    "GOTCHA|RULE|CONVENTION|GUIDELINE|DECISION|ARCH|"
+    "REJECTED_PATH|REJECTED PATH|REJECTED|LESSON|LEARNING|TIP"
 )
 
-_mem0_client = None
-_mem0_client_config = None
+# Match either:
+# 1. Start-of-line (with optional markdown bullet/quote/heading/bold) + keyword (case-insensitive)
+# 2. Mid-line explicit ALL-CAPS keyword (with optional bold), avoiding false positives on
+#    TypeScript/CSS code snippets like `rule: HeuristicRule` or `tip: string`.
+AUTO_MEMORY_LINE_REGEX = re.compile(
+    rf"^(?:\s*(?:[-*+>]|#{{1,6}})\s+)?(?:\*{{1,2}})?({_MEMORY_KEYWORDS})(?:\*{{1,2}})?:\s*(?:\*{{1,2}})?([^\n\r]+)",
+    re.IGNORECASE | re.MULTILINE,
+)
+AUTO_MEMORY_PREFIX_REGEX = AUTO_MEMORY_LINE_REGEX
+AUTO_MEMORY_INLINE_REGEX = re.compile(
+    rf"(?:[\s\.\;\,\:\-\(\)\[\]])(?:\*{{1,2}})?({_MEMORY_KEYWORDS})(?:\*{{1,2}})?:\s*(?:\*{{1,2}})?([^\n\r]+)",
+)
 
-
-def get_mem0_dir() -> Path:
-    """Return local directory for Mem0 vector storage and history."""
-    base = os.environ.get("ZEROFACTORY_DIR")
-    if base:
-        p = Path(base) / "mem0"
-    else:
-        p = Path.home() / ".zerofactory" / "mem0"
-    p.mkdir(parents=True, exist_ok=True)
-    return p
-
-
-def _is_openai_official_url(base_url: str) -> bool:
-    """Return True only when base_url is empty or targets https://api.openai.com."""
-    cleaned = (base_url or "").strip()
-    if not cleaned:
-        return True
-    parsed = urlparse(cleaned)
-    return parsed.scheme == "https" and parsed.hostname == "api.openai.com"
-
-
-def _resolve_api_key_for_url(
-    base_url: str,
-    explicit_key: str = "",
-    *,
-    allow_dummy_for_custom: bool = True,
-) -> str:
-    """Resolve an API key without ever leaking OPENAI_API_KEY to non-OpenAI hosts."""
-    key = (explicit_key or "").strip() or os.environ.get("MEM0_API_KEY", "").strip()
-    if key:
-        return key
-    if _is_openai_official_url(base_url):
-        return os.environ.get("OPENAI_API_KEY", "").strip()
-    return "dummy-key" if allow_dummy_for_custom else ""
-
-
-def get_hermes_model_defaults() -> tuple[str, str, str]:
-    """Retrieve default (model, base_url, api_key) inherited from the Hermes agent setup."""
-    hermes_model = ""
-    hermes_base_url = ""
-    try:
-        try:
-            from profile_manager import get_root_model_config  # type: ignore
-
-            cfg = get_root_model_config()
-            m = cfg.get("model", {})
-            if isinstance(m, dict):
-                hermes_model = m.get("default") or ""
-                hermes_base_url = m.get("base_url") or ""
-        except Exception:
-            pass
-
-        if not hermes_model or not hermes_base_url:
-            import yaml
-
-            try:
-                from ..paths import get_hermes_home  # type: ignore
-            except (ImportError, ValueError):
-                from paths import get_hermes_home  # type: ignore
-
-            hermes_cfg_file = get_hermes_home() / "config.yaml"
-            if hermes_cfg_file.exists():
-                data = yaml.safe_load(hermes_cfg_file.read_text(encoding="utf-8")) or {}
-                m = data.get("model", {})
-                if isinstance(m, dict):
-                    hermes_model = hermes_model or m.get("default") or ""
-                    hermes_base_url = hermes_base_url or m.get("base_url") or ""
-    except Exception as e:
-        _log.debug("Could not inspect Hermes model config: %s", e)
-
-    model = (
-        hermes_model
-        or os.environ.get("MEM0_LLM_MODEL")
-        or os.environ.get("OPENAI_MODEL")
-        or ""
-    )
-    base_url = (
-        hermes_base_url
-        or os.environ.get("MEM0_BASE_URL")
-        or os.environ.get("OPENAI_BASE_URL")
-        or ""
-    )
-    api_key = _resolve_api_key_for_url(base_url, allow_dummy_for_custom=False)
-    return model, base_url, api_key
-
-
-def get_mem0_client(conn: sqlite3.Connection | None = None):
-    """Lazily initialize and return the Mem0 Memory instance configured for Zero Factory.
-
-    Returns None if Mem0 is disabled in settings (mem0_enabled is False).
-    """
-    global _mem0_client, _mem0_client_config
-
-    os.environ["MEM0_TELEMETRY"] = "false"
-
-    settings = {}
-    if conn is not None:
-        try:
-            settings = load_settings(conn)
-        except Exception:
-            pass
-    else:
-        try:
-            with get_db_conn() as db_conn:
-                settings = load_settings(db_conn)
-        except Exception:
-            pass
-
-    if not settings.get("mem0_enabled", False):
-        return None
-
-    def_model, def_base_url, _def_api_key = get_hermes_model_defaults()
-
-    base_url = (
-        settings.get("mem0_base_url") or os.environ.get("MEM0_BASE_URL") or def_base_url
-    )
-    api_key = _resolve_api_key_for_url(
-        base_url,
-        explicit_key=settings.get("mem0_api_key") or "",
-        allow_dummy_for_custom=True,
-    )
-    llm_model = (
-        settings.get("mem0_model") or os.environ.get("MEM0_LLM_MODEL") or def_model
-    )
-    embedder_provider = (
-        (
-            settings.get("mem0_embedder_provider")
-            or os.environ.get("MEM0_EMBEDDER_PROVIDER")
-            or "fastembed"
-        )
-        .strip()
-        .lower()
-    )
-
-    if embedder_provider == "openai":
-        embedder_model = (
-            settings.get("mem0_embedder_model")
-            or os.environ.get("MEM0_EMBEDDER_MODEL")
-            or "text-embedding-3-small"
-        )
-        embedder_cfg: dict[str, Any] = {
-            "api_key": api_key,
-            "model": embedder_model,
-        }
-        if base_url:
-            embedder_cfg["openai_base_url"] = base_url
-        embedder_config = {
-            "provider": "openai",
-            "config": embedder_cfg,
-        }
-        collection_name = "zerofactory_memories_openai"
-        dims = 1536
-    else:
-        embedder_provider = "fastembed"
-        embedder_model = (
-            settings.get("mem0_embedder_model")
-            or os.environ.get("MEM0_EMBEDDER_MODEL")
-            or "BAAI/bge-small-en-v1.5"
-        )
-        embedder_config = {
-            "provider": "fastembed",
-            "config": {
-                "model": embedder_model,
-                "embedding_dims": 384,
-            },
-        }
-        collection_name = "zerofactory_memories_fastembed"
-        dims = 384
-
-    current_config = (base_url, llm_model, embedder_provider, embedder_model, api_key)
-    if _mem0_client is not None and _mem0_client_config == current_config:
-        return _mem0_client
-
-    mem0_dir = get_mem0_dir()
-    qdrant_path = str(mem0_dir / "qdrant")
-    history_db_path = str(mem0_dir / "history.db")
-
-    try:
-        from mem0 import Memory
-
-        config: dict[str, Any] = {
-            "vector_store": {
-                "provider": "qdrant",
-                "config": {
-                    "path": qdrant_path,
-                    "collection_name": collection_name,
-                    "embedding_model_dims": dims,
-                },
-            },
-            "embedder": embedder_config,
-            "history_db_path": history_db_path,
-        }
-
-        has_llm_endpoint = bool(base_url) or bool(
-            _is_openai_official_url(base_url) and api_key
-        )
-        if llm_model and has_llm_endpoint:
-            llm_cfg: dict[str, Any] = {
-                "api_key": api_key,
-                "model": llm_model,
-            }
-            if base_url:
-                llm_cfg["openai_base_url"] = base_url
-            config["llm"] = {
-                "provider": "openai",
-                "config": llm_cfg,
-            }
-
-        _mem0_client = Memory.from_config(config)
-        _mem0_client_config = current_config
-        return _mem0_client
-    except Exception as e:
-        _log.debug("Could not initialize Mem0 client: %s", e)
-        return None
+_FTS5_TOKEN_RE = re.compile(r"[A-Za-z0-9_./-]{2,}")
+_CODE_FRAGMENT_RE = re.compile(
+    r"(?:=>\s*$|^\s*[.#][\w-]+\s*,.*\{[^}]*\}\s*$|^\s*[A-Z]\w+\s*,\s*\w+\s*:\s*\w+)"
+)
 
 
 def normalize_memory_content(content: str) -> str:
@@ -268,10 +85,65 @@ def normalize_memory_content(content: str) -> str:
 
 
 def normalize_file_path(path_str: str) -> str:
-    """Normalize file path for consistent deduplication comparisons."""
+    """Normalize file path for consistent deduplication and scope comparisons."""
     p = str(path_str).strip().replace("\\", "/")
     p = re.sub(r"^\./+", "", p)
     return p.lstrip("/").lower()
+
+
+def normalize_scope_paths(paths: list[str] | str | None) -> list[str]:
+    """Normalize a list (or JSON string) of repo-relative scope paths."""
+    if not paths:
+        return []
+    raw_list: list[Any]
+    if isinstance(paths, str):
+        try:
+            parsed = json.loads(paths)
+            raw_list = parsed if isinstance(parsed, list) else [paths]
+        except Exception:
+            raw_list = [p.strip() for p in paths.split(",") if p.strip()]
+    elif isinstance(paths, list):
+        raw_list = paths
+    else:
+        return []
+
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in raw_list:
+        if not isinstance(item, str):
+            continue
+        cleaned = item.strip().replace("\\", "/")
+        cleaned = re.sub(r"^\./+", "", cleaned).lstrip("/")
+        if cleaned and cleaned.lower() not in seen:
+            seen.add(cleaned.lower())
+            out.append(cleaned)
+    return out
+
+
+def normalize_role_scope(role: str | None) -> str:
+    """Normalize role_scope to a canonical profile or 'all'."""
+    if not role:
+        return "all"
+    cleaned = str(role).strip().lower()
+    alias_map = {
+        "all": "all",
+        "any": "all",
+        "builder": "zf-builder",
+        "zf-builder": "zf-builder",
+        "reviewer": "zf-reviewer",
+        "zf-reviewer": "zf-reviewer",
+        "orchestrator": "zf-orchestrator",
+        "zf-orchestrator": "zf-orchestrator",
+        "goldfish": "zf-goldfish",
+        "zf-goldfish": "zf-goldfish",
+    }
+    return alias_map.get(cleaned, "all")
+
+
+def normalize_memory_status(status: str | None) -> str:
+    """Normalize memory status to active, superseded, or needs_reverify."""
+    cleaned = str(status or "active").strip().lower()
+    return cleaned if cleaned in VALID_MEMORY_STATUSES else "active"
 
 
 def compute_dedup_key(
@@ -294,130 +166,286 @@ def compute_dedup_key(
     return f"{','.join(sorted_files)}:{cat}"
 
 
+def is_junk_memory_fragment(content: str) -> bool:
+    """Return True if extracted text looks like a code fragment or broken/truncated prose."""
+    text = (content or "").strip()
+    if len(text) < 12:
+        return True
+    if _CODE_FRAGMENT_RE.search(text):
+        return True
+    # Unbalanced closing parenthesis with no opening parenthesis (mid-parenthetical capture)
+    if text.rstrip(".;,").endswith(")") and "(" not in text:
+        return True
+    # Truncated mid-clause ending on a dangling article/conjunction
+    if re.search(r"\b(?:and|or|the|a|an|of|to|with|for|in)\s*$", text, re.IGNORECASE):
+        return True
+    return False
+
+
+def _table_columns(conn: sqlite3.Connection, table: str) -> set[str]:
+    try:
+        return {r[1] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+    except Exception:
+        return set()
+
+
+def _has_fts5_table(conn: sqlite3.Connection) -> bool:
+    try:
+        row = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='board_memories_fts'"
+        ).fetchone()
+        return row is not None
+    except Exception:
+        return False
+
+
+def _build_fts5_query(query: str) -> str:
+    """Convert arbitrary task text into a safe FTS5 OR-query over informative tokens."""
+    stop = {
+        "the",
+        "and",
+        "for",
+        "with",
+        "from",
+        "that",
+        "this",
+        "into",
+        "when",
+        "task",
+        "description",
+        "repository",
+        "fix",
+        "add",
+        "update",
+    }
+    raw_tokens = _FTS5_TOKEN_RE.findall(query or "")
+    tokens: list[str] = []
+    seen: set[str] = set()
+    for tok in raw_tokens:
+        low = tok.lower()
+        if low in stop or low in seen:
+            continue
+        seen.add(low)
+        # Escape double quotes for FTS5 phrase quoting
+        safe = tok.replace('"', '""')
+        tokens.append(f'"{safe}"')
+        if len(tokens) >= 16:
+            break
+    return " OR ".join(tokens)
+
+
+def _path_overlap_score(scope_paths: list[str], task_paths: list[str]) -> float:
+    """Compute overlap boost between a memory's scope_paths and a task's touched paths."""
+    if not scope_paths or not task_paths:
+        return 0.0
+    norm_task = [normalize_file_path(p) for p in task_paths if p]
+    score = 0.0
+    for sp in scope_paths:
+        nsp = normalize_file_path(sp)
+        if not nsp:
+            continue
+        for tp in norm_task:
+            if not tp:
+                continue
+            if nsp == tp:
+                score += 6.0
+            elif tp.startswith(nsp.rstrip("/") + "/") or nsp.startswith(
+                tp.rstrip("/") + "/"
+            ):
+                score += 3.0
+    return score
+
+
+def _row_to_memory_dict(row: Any, score: float = 1.0) -> dict[str, Any]:
+    keys = set(row.keys()) if hasattr(row, "keys") else set()
+
+    def _get(k: str, default: Any = None) -> Any:
+        return row[k] if k in keys else default
+
+    tags: list[str] = []
+    try:
+        tags = json.loads(_get("tags") or "[]")
+    except Exception:
+        tags = []
+
+    scope_paths = normalize_scope_paths(_get("scope_paths"))
+
+    return {
+        "id": _get("id"),
+        "board_slug": _get("board_slug"),
+        "task_id": _get("task_id"),
+        "category": _get("category") or "general",
+        "content": _get("content") or "",
+        "tags": tags,
+        "author": _get("author") or "user",
+        "status": _get("status") or "active",
+        "role_scope": _get("role_scope") or "all",
+        "scope_paths": scope_paths,
+        "evidence_sha": _get("evidence_sha"),
+        "superseded_by": _get("superseded_by"),
+        "last_verified_at": _get("last_verified_at"),
+        "created_at": _get("created_at"),
+        "updated_at": _get("updated_at"),
+        "score": score,
+    }
+
+
 def search_board_memories(
     board_slug: str,
     query: str | None = None,
-    limit: int = 8,
+    limit: int = 10,
     db_path: str | None = None,
     conn: sqlite3.Connection | None = None,
+    role: str | None = None,
+    task_paths: list[str] | None = None,
+    include_inactive: bool = False,
 ) -> list[dict[str, Any]]:
-    """Search board memories semantically using Mem0 vector index, falling back to SQLite."""
-    results = []
+    """Retrieve board memories using SQLite FTS5 BM25 + file-path overlap + role scoping.
 
-    # 1. Try Mem0 semantic search if query is provided
-    if query and query.strip():
-        try:
-            client = get_mem0_client(conn)
-            if client:
+    - Excludes ``rejected_proposal`` and (by default) non-active memories.
+    - Filters by ``role_scope IN ('all', role)`` when ``role`` is provided.
+    - When a board has ``<= limit`` eligible memories, returns all of them (100% recall).
+    - Otherwise ranks by file-path overlap + FTS5 BM25 + recency.
+    """
+    if not board_slug:
+        return []
+
+    max_results = max(1, int(limit))
+    norm_role = normalize_role_scope(role) if role else None
+    norm_task_paths = normalize_scope_paths(task_paths)
+
+    def _run(active_conn: sqlite3.Connection) -> list[dict[str, Any]]:
+        cols = _table_columns(active_conn, "board_memories")
+        if not cols:
+            return []
+        has_lifecycle = "status" in cols
+        has_role = "role_scope" in cols
+        has_scope = "scope_paths" in cols
+
+        select_cols = [
+            "id",
+            "board_slug",
+            "task_id",
+            "category",
+            "content",
+            "tags",
+            "author",
+            "created_at",
+            "updated_at",
+        ]
+        for extra in (
+            "status",
+            "role_scope",
+            "scope_paths",
+            "evidence_sha",
+            "superseded_by",
+            "last_verified_at",
+        ):
+            if extra in cols:
+                select_cols.append(extra)
+
+        where_parts = ["board_slug = ?", "category != 'rejected_proposal'"]
+        params: list[Any] = [board_slug]
+        if has_lifecycle and not include_inactive:
+            where_parts.append("status = 'active'")
+        if has_role and norm_role and norm_role != "all":
+            where_parts.append("(role_scope = 'all' OR role_scope = ?)")
+            params.append(norm_role)
+
+        where_sql = " AND ".join(where_parts)
+        rows = active_conn.execute(
+            f"SELECT {', '.join(select_cols)} FROM board_memories WHERE {where_sql} ORDER BY created_at DESC",
+            params,
+        ).fetchall()
+
+        if not rows:
+            return []
+
+        # Compute FTS5 BM25 scores when query is provided and FTS5 table exists
+        fts_scores: dict[str, float] = {}
+        if query and query.strip() and _has_fts5_table(active_conn):
+            fts_q = _build_fts5_query(query)
+            if fts_q:
                 try:
-                    m_res = client.search(
-                        query=query.strip(),
-                        filters={"user_id": board_slug},
-                        limit=limit,
-                    )
-                except Exception:
-                    m_res = client.search(
-                        query=query.strip(), user_id=board_slug, limit=limit
-                    )
+                    fts_rows = active_conn.execute(
+                        """
+                        SELECT m.id, bm25(board_memories_fts) AS rank
+                        FROM board_memories_fts
+                        JOIN board_memories m ON m.rowid = board_memories_fts.rowid
+                        WHERE board_memories_fts MATCH ?
+                          AND m.board_slug = ?
+                          AND m.category != 'rejected_proposal'
+                        ORDER BY rank ASC
+                        LIMIT 100
+                        """,
+                        (fts_q, board_slug),
+                    ).fetchall()
+                    for fr in fts_rows:
+                        # SQLite bm25() returns negative numbers where more-negative = better match
+                        raw_rank = float(fr["rank"] if hasattr(fr, "keys") else fr[1])
+                        mid = str(fr["id"] if hasattr(fr, "keys") else fr[0])
+                        fts_scores[mid] = max(0.1, -raw_rank)
+                except Exception as e:
+                    _log.debug("FTS5 query failed for board '%s': %s", board_slug, e)
 
-                items = (
-                    m_res.get("results", [])
-                    if isinstance(m_res, dict)
-                    else (m_res if isinstance(m_res, list) else [])
-                )
-                for item in items:
-                    content = (
-                        item.get("memory")
-                        or item.get("text")
-                        or item.get("content")
-                        or ""
-                    )
-                    meta = item.get("metadata") or {}
-                    cat = meta.get("category") or "general"
-                    if str(cat).strip().lower() == "rejected_proposal":
-                        continue
-                    tags = meta.get("tags") or []
-                    results.append(
-                        {
-                            "id": item.get("id") or meta.get("memory_id"),
-                            "category": cat,
-                            "content": content,
-                            "tags": tags,
-                            "author": meta.get("author") or "mem0",
-                            "score": item.get("score", 1.0),
-                        }
-                    )
-                if results:
-                    return results
-        except Exception as e:
-            _log.debug("Mem0 search for board '%s' failed: %s", board_slug, e)
+        scored: list[tuple[float, int, dict[str, Any]]] = []
+        for idx, r in enumerate(rows):
+            mem = _row_to_memory_dict(r, score=1.0)
+            mid = str(mem["id"])
+            path_boost = (
+                _path_overlap_score(mem["scope_paths"], norm_task_paths)
+                if has_scope and norm_task_paths
+                else 0.0
+            )
+            bm25_boost = fts_scores.get(mid, 0.0)
+            # Small recency decay so newer memories win ties
+            recency_tie = max(0.0, 1.0 - (idx * 0.01))
+            total_score = path_boost + bm25_boost + recency_tie
+            mem["score"] = round(total_score, 4)
+            scored.append((total_score, int(mem.get("created_at") or 0), mem))
 
-    # 2. SQLite retrieval fallback (or when query is not semantic)
+        # If total eligible memories fit within limit, return all (100% recall), sorted by relevance
+        scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        return [item[2] for item in scored[:max_results]]
+
     try:
-        rows = []
         if conn is not None:
-            cur = conn.cursor()
-            rows = cur.execute(
-                """
-                SELECT id, category, content, tags, author
-                FROM board_memories
-                WHERE board_slug = ? AND category != 'rejected_proposal'
-                ORDER BY created_at DESC
-                LIMIT ?
-                """,
-                (board_slug, limit),
-            ).fetchall()
-        elif db_path:
+            return _run(conn)
+        if db_path:
             direct_conn = sqlite3.connect(str(db_path), timeout=2.0)
             direct_conn.row_factory = sqlite3.Row
             try:
-                rows = direct_conn.execute(
-                    """
-                    SELECT id, category, content, tags, author
-                    FROM board_memories
-                    WHERE board_slug = ? AND category != 'rejected_proposal'
-                    ORDER BY created_at DESC
-                    LIMIT ?
-                    """,
-                    (board_slug, limit),
-                ).fetchall()
+                return _run(direct_conn)
             finally:
                 direct_conn.close()
-        else:
-            from .db import get_db_conn as _gdb
-
-            with _gdb() as fallback_conn:
-                rows = fallback_conn.execute(
-                    """
-                    SELECT id, category, content, tags, author
-                    FROM board_memories
-                    WHERE board_slug = ? AND category != 'rejected_proposal'
-                    ORDER BY created_at DESC
-                    LIMIT ?
-                    """,
-                    (board_slug, limit),
-                ).fetchall()
-
-        for r in rows:
-            tag_list = []
-            try:
-                tag_list = json.loads(r["tags"] or "[]")
-            except Exception:
-                pass
-            results.append(
-                {
-                    "id": r["id"],
-                    "category": r["category"] or "general",
-                    "content": r["content"] or "",
-                    "tags": tag_list,
-                    "author": r["author"] or "user",
-                    "score": 1.0,
-                }
-            )
+        with get_db_conn() as fallback_conn:
+            return _run(fallback_conn)
     except Exception as e:
-        _log.debug("SQLite memory fallback failed: %s", e)
+        _log.debug("SQLite memory search failed for board '%s': %s", board_slug, e)
+        return []
 
-    return results
+
+def _extract_matches(text: str) -> list[tuple[str, str]]:
+    """Extract (keyword, raw_content) pairs using line-anchored + ALL-CAPS inline patterns."""
+    seen_spans: set[tuple[int, int]] = set()
+    matches: list[tuple[int, str, str]] = []
+
+    for m in AUTO_MEMORY_LINE_REGEX.finditer(text):
+        seen_spans.add(m.span())
+        matches.append((m.start(), m.group(1), m.group(2)))
+
+    for m in AUTO_MEMORY_INLINE_REGEX.finditer(text):
+        # Skip if overlapping with a line-anchored match
+        if any(s <= m.start() < e for s, e in seen_spans):
+            continue
+        kw = m.group(1)
+        # Mid-line matches MUST be ALL-CAPS to avoid matching code like `rule: HeuristicRule`
+        if kw != kw.upper():
+            continue
+        matches.append((m.start(), kw, m.group(2)))
+
+    matches.sort(key=lambda x: x[0])
+    return [(kw, content) for _, kw, content in matches]
 
 
 def extract_and_record_memory(
@@ -426,8 +454,11 @@ def extract_and_record_memory(
     text: str,
     task_id: str | None = None,
     author: str = "zf-reviewer",
+    role_scope: str = "all",
+    scope_paths: list[str] | None = None,
+    evidence_sha: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Extract structured rules/gotchas and record to Mem0 and board_memories."""
+    """Extract structured rules/gotchas and record to SQLite ``board_memories``."""
     if not text or not board_slug:
         return []
 
@@ -465,28 +496,35 @@ def extract_and_record_memory(
         "rejected": "rejected_path",
     }
 
+    norm_role = normalize_role_scope(role_scope)
+    norm_paths = normalize_scope_paths(scope_paths)
+    scope_paths_json = json.dumps(norm_paths)
+
     recorded = []
     now = int(time.time())
+    cols = _table_columns(conn, "board_memories")
+    active_filter = " AND status = 'active'" if "status" in cols else ""
 
-    for match in AUTO_MEMORY_PREFIX_REGEX.finditer(text):
-        raw_prefix = match.group(1).lower().strip()
-        raw_content = match.group(2).strip()
-
-        clean_content = raw_content.strip("`*\"' ")
-        if len(clean_content) < 5 or len(clean_content) > 1000:
+    for raw_kw, raw_content in _extract_matches(text):
+        raw_prefix = raw_kw.lower().strip()
+        clean_content = raw_content.strip().strip("`*\"' ")
+        if len(clean_content) > 500:
+            clean_content = clean_content[:497].rstrip() + "..."
+        if is_junk_memory_fragment(clean_content):
             continue
 
         cat = category_map.get(raw_prefix, "gotcha")
 
         dedup_key = normalize_memory_content(clean_content)
         exact_row = conn.execute(
-            "SELECT id FROM board_memories WHERE board_slug = ? AND content = ?",
+            f"SELECT id FROM board_memories WHERE board_slug = ? AND content = ?{active_filter}",
             (board_slug, clean_content),
         ).fetchone()
         if exact_row:
             continue
         rows = conn.execute(
-            "SELECT content FROM board_memories WHERE board_slug = ?", (board_slug,)
+            f"SELECT content FROM board_memories WHERE board_slug = ?{active_filter}",
+            (board_slug,),
         ).fetchall()
         if any(normalize_memory_content(r["content"]) == dedup_key for r in rows):
             continue
@@ -495,26 +533,6 @@ def extract_and_record_memory(
         tags = ["auto-recorded", f"from-{author}"]
         tags_json = json.dumps(tags)
 
-        # 1. Store in Mem0
-        try:
-            client = get_mem0_client()
-            if client:
-                client.add(
-                    clean_content,
-                    user_id=board_slug,
-                    infer=False,
-                    metadata={
-                        "memory_id": mem_id,
-                        "category": cat,
-                        "task_id": task_id or "",
-                        "author": author,
-                        "tags": tags,
-                    },
-                )
-        except Exception as _me:
-            _log.debug("Mem0 auto-record index failed: %s", _me)
-
-        # 2. Store in SQLite table
         insert_board_memory(
             conn,
             mem_id,
@@ -525,6 +543,11 @@ def extract_and_record_memory(
             tags_json,
             author,
             now,
+            status="active",
+            role_scope=norm_role,
+            scope_paths_json=scope_paths_json,
+            evidence_sha=evidence_sha,
+            last_verified_at=now if evidence_sha else None,
         )
 
         if task_id:
@@ -548,6 +571,12 @@ def extract_and_record_memory(
                 "content": clean_content,
                 "tags": tags,
                 "author": author,
+                "status": "active",
+                "role_scope": norm_role,
+                "scope_paths": norm_paths,
+                "evidence_sha": evidence_sha,
+                "superseded_by": None,
+                "last_verified_at": now if evidence_sha else None,
                 "created_at": now,
                 "updated_at": now,
             }
@@ -564,13 +593,7 @@ def record_rejection_memory(
     task_title: str | None = None,
     author: str = "user",
 ) -> list[dict]:
-    """Record human spec/PR rejection feedback as a `rejected_path` anti-pattern memory.
-
-    First extracts any explicitly prefixed memories (`GOTCHA:`, `CONVENTION:`, etc.).
-    If none were extracted and the feedback is substantive (>=10 chars), persists a
-    concise `rejected_path` memory to SQLite + Mem0 (respecting `auto_record_memory`
-    and content deduplication) so future runs on the board avoid repeating the mistake.
-    """
+    """Record human spec/PR rejection feedback as a `rejected_path` anti-pattern memory."""
     if not board_slug or not feedback or not feedback.strip():
         return []
 
@@ -611,15 +634,19 @@ def record_rejection_memory(
     )
     clean_content = f"{prefix}{collapsed}"[:500].strip()
 
+    cols = _table_columns(conn, "board_memories")
+    active_filter = " AND status = 'active'" if "status" in cols else ""
+
     dedup_key = normalize_memory_content(clean_content)
     exact_row = conn.execute(
-        "SELECT id FROM board_memories WHERE board_slug = ? AND content = ?",
+        f"SELECT id FROM board_memories WHERE board_slug = ? AND content = ?{active_filter}",
         (board_slug, clean_content),
     ).fetchone()
     if exact_row:
         return []
     rows = conn.execute(
-        "SELECT content FROM board_memories WHERE board_slug = ?", (board_slug,)
+        f"SELECT content FROM board_memories WHERE board_slug = ?{active_filter}",
+        (board_slug,),
     ).fetchall()
     if any(normalize_memory_content(r["content"]) == dedup_key for r in rows):
         return []
@@ -628,24 +655,6 @@ def record_rejection_memory(
     mem_id = f"mem-{secrets.token_hex(4)}"
     tags = ["auto-recorded", "human-rejection", f"from-{author}"]
     tags_json = json.dumps(tags)
-
-    try:
-        client = get_mem0_client()
-        if client:
-            client.add(
-                clean_content,
-                user_id=board_slug,
-                infer=False,
-                metadata={
-                    "memory_id": mem_id,
-                    "category": "rejected_path",
-                    "task_id": task_id or "",
-                    "author": author,
-                    "tags": tags,
-                },
-            )
-    except Exception as _me:
-        _log.debug("Mem0 rejection-memory index failed: %s", _me)
 
     insert_board_memory(
         conn,
@@ -680,6 +689,12 @@ def record_rejection_memory(
             "content": clean_content,
             "tags": tags,
             "author": author,
+            "status": "active",
+            "role_scope": "all",
+            "scope_paths": [],
+            "evidence_sha": None,
+            "superseded_by": None,
+            "last_verified_at": None,
             "created_at": now,
             "updated_at": now,
         }
@@ -695,7 +710,7 @@ def record_rejected_proposal_memory(
     author: str = "user",
     is_po_proposal: bool = True,
 ) -> dict[str, Any] | None:
-    """Unconditionally record a dismissed/deleted proposal into board_memories (skipping Mem0)."""
+    """Unconditionally record a dismissed/deleted proposal into board_memories."""
     clean_title = " ".join(str(title or "").strip().split())
     if not board_slug or not clean_title:
         return None
@@ -716,7 +731,6 @@ def record_rejected_proposal_memory(
     tags_json = json.dumps(tags)
     now = int(time.time())
 
-    # Deduplicate by normalized proposal:<title> tag within board_slug
     existing_rows = conn.execute(
         "SELECT id, tags, created_at FROM board_memories WHERE board_slug = ? AND category = 'rejected_proposal'",
         (board_slug,),
@@ -798,7 +812,7 @@ def list_rejected_proposals(
                 "id": r["id"],
                 "board_slug": r["board_slug"],
                 "task_id": r["task_id"],
-                "category": r["category"],
+                "category": r["category"] or "rejected_proposal",
                 "content": r["content"] or "",
                 "tags": tags,
                 "author": r["author"] or "user",
@@ -807,3 +821,508 @@ def list_rejected_proposals(
             }
         )
     return out
+
+
+# ---------------------------------------------------------------------------
+# Git evidence_sha staleness detection (zero-token)
+# ---------------------------------------------------------------------------
+
+
+def get_repo_head_sha(repo_path: str | Path | None) -> str | None:
+    """Return the current Git HEAD commit SHA for ``repo_path``, or None."""
+    if not repo_path:
+        return None
+    rp = Path(repo_path)
+    if not rp.exists():
+        return None
+    try:
+        res = subprocess.run(
+            ["git", "-C", str(rp), "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        if res.returncode == 0:
+            sha = res.stdout.strip()
+            return sha or None
+    except Exception:
+        pass
+    return None
+
+
+def resolve_board_repo_path(conn: sqlite3.Connection, board_slug: str) -> Path | None:
+    """Best-effort resolution of a board's primary local Git checkout directory."""
+    try:
+        base = Path(os.environ.get("ZEROFACTORY_DIR") or (Path.home() / ".zerofactory"))
+        repos_dir = base / "workspaces" / board_slug / "repos"
+        if repos_dir.exists() and repos_dir.is_dir():
+            for child in sorted(repos_dir.iterdir()):
+                if child.is_dir() and (child / ".git").exists():
+                    return child
+    except Exception:
+        pass
+    return None
+
+
+def check_memory_staleness(
+    conn: sqlite3.Connection,
+    board_slug: str,
+    repo_path: str | Path | None = None,
+    *,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Zero-token Git staleness sweep for active memories anchored with ``evidence_sha``.
+
+    For each active memory on ``board_slug`` that has both ``evidence_sha`` and
+    non-empty ``scope_paths``, runs ``git diff --name-only <evidence_sha>..HEAD -- <paths>``.
+    If any referenced file changed (or ``evidence_sha`` is no longer reachable), marks
+    the memory ``status = 'needs_reverify'`` (unless ``dry_run=True``).
+    """
+    cols = _table_columns(conn, "board_memories")
+    if "evidence_sha" not in cols or "scope_paths" not in cols or "status" not in cols:
+        return {
+            "ok": True,
+            "board_slug": board_slug,
+            "checked": 0,
+            "flagged_stale": 0,
+            "stale_ids": [],
+            "head_sha": None,
+        }
+
+    rp = Path(repo_path) if repo_path else resolve_board_repo_path(conn, board_slug)
+    head_sha = get_repo_head_sha(rp)
+    if not rp or not head_sha:
+        return {
+            "ok": True,
+            "board_slug": board_slug,
+            "checked": 0,
+            "flagged_stale": 0,
+            "stale_ids": [],
+            "head_sha": None,
+        }
+
+    rows = conn.execute(
+        """
+        SELECT id, scope_paths, evidence_sha
+        FROM board_memories
+        WHERE board_slug = ?
+          AND status = 'active'
+          AND category != 'rejected_proposal'
+          AND evidence_sha IS NOT NULL
+          AND evidence_sha != ''
+        """,
+        (board_slug,),
+    ).fetchall()
+
+    checked = 0
+    stale_ids: list[str] = []
+    stale_details: dict[str, list[str]] = {}
+    now = int(time.time())
+
+    for r in rows:
+        mid = str(r["id"])
+        ev_sha = str(r["evidence_sha"]).strip()
+        paths = normalize_scope_paths(r["scope_paths"])
+        if not paths or not ev_sha:
+            continue
+        checked += 1
+        if ev_sha == head_sha:
+            continue
+
+        try:
+            res = subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    str(rp),
+                    "diff",
+                    "--name-only",
+                    f"{ev_sha}..HEAD",
+                    "--",
+                    *paths,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=8,
+                check=False,
+            )
+            if res.returncode != 0:
+                # Unknown/rebased commit -> flag for re-verification
+                stale_ids.append(mid)
+                stale_details[mid] = ["<unresolvable evidence_sha>"]
+            else:
+                changed = [ln.strip() for ln in res.stdout.splitlines() if ln.strip()]
+                if changed:
+                    stale_ids.append(mid)
+                    stale_details[mid] = changed
+        except Exception as e:
+            _log.debug("Git staleness check failed for %s: %s", mid, e)
+
+    if stale_ids and not dry_run:
+        for mid in stale_ids:
+            conn.execute(
+                "UPDATE board_memories SET status = 'needs_reverify', updated_at = ? WHERE id = ?",
+                (now, mid),
+            )
+
+    return {
+        "ok": True,
+        "board_slug": board_slug,
+        "checked": checked,
+        "flagged_stale": len(stale_ids),
+        "stale_ids": stale_ids,
+        "stale_details": stale_details,
+        "head_sha": head_sha,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Hindsight-style Reflect consolidation
+# ---------------------------------------------------------------------------
+
+
+def _is_openai_official_url(base_url: str) -> bool:
+    cleaned = (base_url or "").strip()
+    if not cleaned:
+        return True
+    parsed = urlparse(cleaned)
+    return parsed.scheme == "https" and parsed.hostname == "api.openai.com"
+
+
+def get_hermes_model_defaults() -> tuple[str, str, str]:
+    """Retrieve default (model, base_url, api_key) inherited from the Hermes agent setup."""
+    hermes_model = ""
+    hermes_base_url = ""
+    try:
+        try:
+            from profile_manager import get_root_model_config  # type: ignore
+
+            cfg = get_root_model_config()
+            m = cfg.get("model", {})
+            if isinstance(m, dict):
+                hermes_model = m.get("default") or ""
+                hermes_base_url = m.get("base_url") or ""
+        except Exception:
+            pass
+
+        if not hermes_model or not hermes_base_url:
+            import yaml
+
+            try:
+                from ..paths import get_hermes_home  # type: ignore
+            except (ImportError, ValueError):
+                from paths import get_hermes_home  # type: ignore
+
+            hermes_cfg_file = get_hermes_home() / "config.yaml"
+            if hermes_cfg_file.exists():
+                data = yaml.safe_load(hermes_cfg_file.read_text(encoding="utf-8")) or {}
+                m = data.get("model", {})
+                if isinstance(m, dict):
+                    hermes_model = hermes_model or m.get("default") or ""
+                    hermes_base_url = hermes_base_url or m.get("base_url") or ""
+    except Exception as e:
+        _log.debug("Could not inspect Hermes model config: %s", e)
+
+    model = hermes_model or os.environ.get("OPENAI_MODEL") or ""
+    base_url = hermes_base_url or os.environ.get("OPENAI_BASE_URL") or ""
+    if _is_openai_official_url(base_url):
+        api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    else:
+        api_key = os.environ.get("OPENAI_API_KEY", "").strip() or "dummy-key"
+    return model, base_url, api_key
+
+
+def _call_reflect_llm(
+    board_slug: str,
+    memories: list[dict[str, Any]],
+    head_sha: str | None = None,
+) -> list[dict[str, Any]]:
+    """Ask the configured Hermes LLM to propose Reflect consolidation actions as JSON."""
+    model, base_url, api_key = get_hermes_model_defaults()
+    if not model:
+        return []
+    endpoint = (base_url or "https://api.openai.com/v1").rstrip(
+        "/"
+    ) + "/chat/completions"
+
+    compact = [
+        {
+            "id": m["id"],
+            "category": m["category"],
+            "status": m["status"],
+            "role_scope": m["role_scope"],
+            "scope_paths": m["scope_paths"],
+            "content": m["content"],
+        }
+        for m in memories
+    ]
+    prompt = (
+        f"You are performing a Hindsight-style Reflect consolidation on repository memories "
+        f"for board '{board_slug}' (HEAD={head_sha or 'unknown'}).\n"
+        'Return ONLY a JSON object: {"actions": [...]}.\n'
+        "Allowed actions:\n"
+        '- {"action": "merge", "source_ids": ["mem-...", ...], "content": "<=280 char merged rule", '
+        '"category": "gotcha|convention|decision|rejected_path|general", "role_scope": "all|zf-builder|zf-reviewer|zf-orchestrator", "scope_paths": [...]}\n'
+        '- {"action": "supersede", "old_id": "mem-...", "new_id": "mem-..."}\n'
+        '- {"action": "archive", "id": "mem-...", "reason": "why stale/broken"}\n'
+        '- {"action": "verify", "id": "mem-..."}\n'
+        "Rules: Merge near-duplicates into one crisp rule (<=280 chars). Supersede contradicted older memories. "
+        "Archive truncated fragments or one-off past task specs. Keep accurate, unique rules untouched.\n\n"
+        f"Memories:\n{json.dumps(compact, ensure_ascii=False)}"
+    )
+    payload = json.dumps(
+        {
+            "model": model,
+            "temperature": 0.0,
+            "response_format": {"type": "json_object"},
+            "messages": [
+                {
+                    "role": "system",
+                    "content": "You consolidate software repository memories into concise, accurate JSON actions.",
+                },
+                {"role": "user", "content": prompt},
+            ],
+        }
+    ).encode("utf-8")
+
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+
+    timeout = float(os.environ.get("ZEROFACTORY_REFLECT_TIMEOUT_SECONDS", "120"))
+    req = urllib.request.Request(endpoint, data=payload, headers=headers, method="POST")
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        body = json.loads(resp.read().decode("utf-8"))
+    raw_content = (
+        body.get("choices", [{}])[0].get("message", {}).get("content", "") or ""
+    ).strip()
+    if raw_content.startswith("```"):
+        raw_content = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_content, flags=re.S)
+    parsed = json.loads(raw_content)
+    actions = parsed.get("actions", [])
+    return actions if isinstance(actions, list) else []
+
+
+def apply_reflect_actions(
+    conn: sqlite3.Connection,
+    board_slug: str,
+    actions: list[dict[str, Any]],
+    *,
+    head_sha: str | None = None,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Deterministically apply validated Reflect actions to ``board_memories``."""
+    now = int(time.time())
+    existing = {
+        str(r["id"]): dict(r)
+        for r in conn.execute(
+            "SELECT * FROM board_memories WHERE board_slug = ? AND category != 'rejected_proposal'",
+            (board_slug,),
+        ).fetchall()
+    }
+    applied: list[dict[str, Any]] = []
+    skipped: list[dict[str, Any]] = []
+
+    for act in actions:
+        if not isinstance(act, dict):
+            continue
+        kind = str(act.get("action") or "").strip().lower()
+
+        if kind == "merge":
+            source_ids = [
+                str(sid)
+                for sid in (act.get("source_ids") or [])
+                if str(sid) in existing
+            ]
+            content = str(act.get("content") or "").strip()[:500]
+            if len(source_ids) < 2 or is_junk_memory_fragment(content):
+                skipped.append({"action": act, "reason": "invalid merge"})
+                continue
+            cat = str(act.get("category") or "convention").strip().lower()
+            if cat not in (
+                "decision",
+                "gotcha",
+                "convention",
+                "rejected_path",
+                "general",
+            ):
+                cat = "convention"
+            role_scope = normalize_role_scope(act.get("role_scope"))
+            scope_paths = normalize_scope_paths(act.get("scope_paths"))
+            new_id = f"mem-{secrets.token_hex(4)}"
+            if not dry_run:
+                insert_board_memory(
+                    conn,
+                    new_id,
+                    board_slug,
+                    None,
+                    cat,
+                    content,
+                    json.dumps(["reflected"]),
+                    "reflect",
+                    now,
+                    status="active",
+                    role_scope=role_scope,
+                    scope_paths_json=json.dumps(scope_paths),
+                    evidence_sha=head_sha,
+                    last_verified_at=now,
+                )
+                for sid in source_ids:
+                    conn.execute(
+                        "UPDATE board_memories SET status = 'superseded', superseded_by = ?, updated_at = ? WHERE id = ?",
+                        (new_id, now, sid),
+                    )
+            applied.append(
+                {
+                    "action": "merge",
+                    "source_ids": source_ids,
+                    "new_id": new_id,
+                    "content": content,
+                }
+            )
+
+        elif kind == "supersede":
+            old_id = str(act.get("old_id") or "")
+            new_id = str(act.get("new_id") or "")
+            if old_id not in existing or new_id not in existing or old_id == new_id:
+                skipped.append({"action": act, "reason": "invalid supersede ids"})
+                continue
+            if not dry_run:
+                conn.execute(
+                    "UPDATE board_memories SET status = 'superseded', superseded_by = ?, updated_at = ? WHERE id = ?",
+                    (new_id, now, old_id),
+                )
+            applied.append({"action": "supersede", "old_id": old_id, "new_id": new_id})
+
+        elif kind == "archive":
+            mid = str(act.get("id") or "")
+            if mid not in existing:
+                skipped.append({"action": act, "reason": "unknown id"})
+                continue
+            if not dry_run:
+                conn.execute(
+                    "UPDATE board_memories SET status = 'superseded', updated_at = ? WHERE id = ?",
+                    (now, mid),
+                )
+            applied.append(
+                {
+                    "action": "archive",
+                    "id": mid,
+                    "reason": str(act.get("reason") or ""),
+                }
+            )
+
+        elif kind == "verify":
+            mid = str(act.get("id") or "")
+            if mid not in existing:
+                skipped.append({"action": act, "reason": "unknown id"})
+                continue
+            if not dry_run:
+                conn.execute(
+                    "UPDATE board_memories SET status = 'active', evidence_sha = COALESCE(?, evidence_sha), last_verified_at = ?, updated_at = ? WHERE id = ?",
+                    (head_sha, now, now, mid),
+                )
+            applied.append({"action": "verify", "id": mid})
+
+    return {"applied": applied, "skipped": skipped}
+
+
+def reflect_board_memories(
+    conn: sqlite3.Connection,
+    board_slug: str,
+    *,
+    repo_path: str | Path | None = None,
+    use_llm: bool = True,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Run a Hindsight-style Reflect consolidation pass on a board's memories.
+
+    Phase 1 (deterministic, 0 tokens):
+      - Run Git ``evidence_sha`` staleness check.
+      - Supersede exact normalized duplicates (keeping the newest).
+      - Archive broken/truncated junk fragments.
+    Phase 2 (optional LLM pass when ``use_llm=True``):
+      - Ask the configured Hermes LLM to merge near-duplicates, reconcile
+        contradictions, and archive stale one-off task specs.
+    """
+    staleness = check_memory_staleness(
+        conn, board_slug, repo_path=repo_path, dry_run=dry_run
+    )
+    head_sha = staleness.get("head_sha")
+
+    rows = conn.execute(
+        """
+        SELECT * FROM board_memories
+        WHERE board_slug = ?
+          AND category != 'rejected_proposal'
+          AND status IN ('active', 'needs_reverify')
+        ORDER BY created_at DESC, id DESC
+        """,
+        (board_slug,),
+    ).fetchall()
+
+    deterministic_actions: list[dict[str, Any]] = []
+    seen_norm: dict[str, str] = {}
+    for r in rows:
+        mid = str(r["id"])
+        content = str(r["content"] or "")
+        if is_junk_memory_fragment(content):
+            deterministic_actions.append(
+                {"action": "archive", "id": mid, "reason": "junk_or_truncated_fragment"}
+            )
+            continue
+        norm = normalize_memory_content(content)
+        if norm in seen_norm:
+            deterministic_actions.append(
+                {"action": "supersede", "old_id": mid, "new_id": seen_norm[norm]}
+            )
+        else:
+            seen_norm[norm] = mid
+
+    det_res = apply_reflect_actions(
+        conn, board_slug, deterministic_actions, head_sha=head_sha, dry_run=dry_run
+    )
+
+    llm_res: dict[str, Any] = {"applied": [], "skipped": [], "error": None}
+    if use_llm:
+        remaining = [
+            _row_to_memory_dict(r)
+            for r in conn.execute(
+                """
+                SELECT * FROM board_memories
+                WHERE board_slug = ?
+                  AND category != 'rejected_proposal'
+                  AND status IN ('active', 'needs_reverify')
+                ORDER BY created_at DESC
+                """,
+                (board_slug,),
+            ).fetchall()
+        ]
+        if len(remaining) >= 2:
+            try:
+                proposed = _call_reflect_llm(board_slug, remaining, head_sha=head_sha)
+                llm_out = apply_reflect_actions(
+                    conn, board_slug, proposed, head_sha=head_sha, dry_run=dry_run
+                )
+                llm_res["applied"] = llm_out["applied"]
+                llm_res["skipped"] = llm_out["skipped"]
+            except Exception as e:
+                _log.debug(
+                    "Reflect LLM pass skipped/failed for '%s': %s", board_slug, e
+                )
+                llm_res["error"] = str(e)
+
+    return {
+        "ok": True,
+        "board_slug": board_slug,
+        "dry_run": dry_run,
+        "head_sha": head_sha,
+        "staleness": staleness,
+        "deterministic": det_res,
+        "llm": llm_res,
+        "total_applied": len(det_res["applied"]) + len(llm_res["applied"]),
+    }

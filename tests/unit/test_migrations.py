@@ -144,3 +144,28 @@ def test_0003_auto_egm_migration_and_minimal_db_fallback(tmp_path: Path):
         conn.execute("INSERT INTO boards (slug) VALUES ('legacy')")
         conn.commit()
         assert get_board_auto_egm_enabled(conn, "legacy") is False
+
+
+def test_0004_memory_fts5_and_reflect_migration(tmp_path: Path):
+    """0004 adds lifecycle/scope/evidence columns, FTS5 virtual table + triggers, and removes mem0_* settings."""
+    db_file = tmp_path / "m0004.db"
+    with sqlite3.connect(str(db_file)) as conn:
+        applied = run_migrations(conn)
+        assert "0004_memory_fts5_and_reflect" in applied
+        cols = {
+            row[1]
+            for row in conn.execute("PRAGMA table_info(board_memories)").fetchall()
+        }
+        assert {
+            "status",
+            "role_scope",
+            "scope_paths",
+            "evidence_sha",
+            "superseded_by",
+            "last_verified_at",
+        }.issubset(cols)
+        fts = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='board_memories_fts'"
+        ).fetchone()
+        assert fts is not None
+        assert run_migrations(conn) == []

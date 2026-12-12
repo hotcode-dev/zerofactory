@@ -187,19 +187,20 @@ def digest_board_memories_context(
     board_slug: str | None,
     task_context: str | None = None,
     db_path: str | None = None,
-    limit: int = 8,
+    limit: int = 10,
+    role: str | None = None,
+    task_paths: list[str] | None = None,
 ) -> str:
-    """Extract semantically matched repository memories, conventions, and gotchas via Mem0.
+    """Retrieve matched repository memories, conventions, and gotchas via SQLite FTS5 + scope_paths.
 
-    Pre-injects relevant repository knowledge learned from prior tasks directly into the agent
-    prompt to prevent repeat mistakes and align code style with repository conventions.
+    Pre-injects relevant active repository knowledge learned from prior tasks directly into
+    the agent prompt without silently truncating stored rules.
     """
     if not board_slug:
         return ""
 
     memories: list[dict[str, Any]] = []
 
-    # 1. Use Mem0 semantic search if task_context is provided
     try:
         try:
             from ..dashboard.memory_service import search_board_memories
@@ -211,11 +212,13 @@ def digest_board_memories_context(
             query=task_context,
             limit=limit,
             db_path=db_path,
+            role=role,
+            task_paths=task_paths,
         )
     except Exception as e:
         _log.debug("search_board_memories failed: %s", e)
 
-    # 2. Direct SQLite fallback if search_board_memories returned empty
+    # Direct SQLite fallback if search_board_memories returned empty
     if not memories:
         target_db = Path(db_path or os.environ.get("ZEROFACTORY_DB") or get_db_path())
         if target_db.exists():
@@ -223,11 +226,18 @@ def digest_board_memories_context(
                 with sqlite3.connect(str(target_db), timeout=2.0) as conn:
                     conn.row_factory = sqlite3.Row
                     cur = conn.cursor()
+                    cols = {
+                        r[1]
+                        for r in cur.execute(
+                            "PRAGMA table_info(board_memories)"
+                        ).fetchall()
+                    }
+                    status_clause = " AND status = 'active'" if "status" in cols else ""
                     rows = cur.execute(
-                        """
+                        f"""
                         SELECT category, content, tags, author
                         FROM board_memories
-                        WHERE board_slug = ? AND category != 'rejected_proposal'
+                        WHERE board_slug = ? AND category != 'rejected_proposal'{status_clause}
                         ORDER BY created_at DESC
                         LIMIT ?
                         """,
@@ -254,15 +264,13 @@ def digest_board_memories_context(
         return ""
 
     lines = [
-        "🧠 REPOSITORY KNOWLEDGE & CONVENTIONS (Semantically matched for this task):"
+        "🧠 REPOSITORY KNOWLEDGE & CONVENTIONS (Matched via SQLite FTS5 & file scope):"
         if task_context
         else "🧠 REPOSITORY KNOWLEDGE & CONVENTIONS (Learned from prior tasks):"
     ]
     for r in memories:
         cat = r.get("category") or "general"
         content = (r.get("content") or "").strip().replace("\n", " ")
-        if len(content) > 200:
-            content = content[:197] + "..."
         tags = r.get("tags") or []
         tag_str = f" [tags: {', '.join(tags)}]" if tags else ""
         lines.append(f"- [{cat}] {content}{tag_str}")
