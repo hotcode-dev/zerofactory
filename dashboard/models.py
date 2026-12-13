@@ -54,14 +54,6 @@ VALID_MEMORY_CATEGORIES = {
     "rejected_proposal",
     "general",
 }
-VALID_MEMORY_STATUSES = {"active", "superseded", "needs_reverify"}
-VALID_ROLE_SCOPES = {
-    "all",
-    "zf-builder",
-    "zf-reviewer",
-    "zf-orchestrator",
-    "zf-goldfish",
-}
 
 # Hard bound for manually written memory content (API + CLI). The auto-record
 # path caps at 1000 chars; manual writes get a tighter 500-char cap so a single

@@ -45,13 +45,6 @@ except (ImportError, ValueError):
 _log = logging.getLogger(__name__)
 
 VALID_MEMORY_STATUSES = {"active", "superseded", "needs_reverify"}
-VALID_ROLE_SCOPES = {
-    "all",
-    "zf-builder",
-    "zf-reviewer",
-    "zf-orchestrator",
-    "zf-goldfish",
-}
 
 _MEMORY_KEYWORDS = (
     "GOTCHA|RULE|CONVENTION|GUIDELINE|DECISION|ARCH|"
