@@ -285,7 +285,6 @@ try:
     )
     from .routes.agents import get_agents_status
     from .routes.boards import (
-        _get_cron_helpers,
         create_board,
         delete_board,
         list_boards,
@@ -366,7 +365,6 @@ except (ImportError, ValueError):
     )
     from routes.agents import get_agents_status  # type: ignore
     from routes.boards import (  # type: ignore
-        _get_cron_helpers,
         create_board,
         delete_board,
         list_boards,
