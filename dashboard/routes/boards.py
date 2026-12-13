@@ -75,12 +75,8 @@ def _get_cron_helpers():
             update_builtin_job,
         )
 
-    def prune_cron(slug: str) -> None:
-        pass
-
     return (
         ensure_builtin_cron_jobs,
-        prune_cron,
         trigger_builtin_job,
         list_builtin_jobs,
         update_builtin_job,
@@ -866,15 +862,7 @@ def delete_board(slug: str):
         conn.commit()
 
     if not os.environ.get("ZEROFACTORY_SKIP_CRON_SYNC"):
-        ensure_cron, prune_cron, *_ = _get_cron_helpers()
-        if prune_cron:
-            try:
-                prune_cron(slug)
-            except Exception as e:
-                _log.warning(
-                    "Failed to prune cron job for deleted board %s: %s", slug, e
-                )
-
+        ensure_cron, *_ = _get_cron_helpers()
         if ensure_cron:
             try:
                 ensure_cron()
