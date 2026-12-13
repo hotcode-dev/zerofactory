@@ -356,12 +356,12 @@ class TestPathsResolution(unittest.TestCase):
                 expected_db = hermes_home.resolve() / "zerofactory.db"
                 self.assertEqual(disp_cfg.get_db_path(), expected_db)
                 self.assertEqual(mig_runner._resolve_default_db_path(), expected_db)
-                self.assertEqual(ow_gate._get_db_path(), expected_db)
+                self.assertEqual(ow_gate.get_zerofactory_db_path(), expected_db)
                 self.assertEqual(
                     ow_gate._get_state_file(),
                     hermes_home.resolve() / "openwiki_state.json",
                 )
-                self.assertEqual(daily_stats._get_db_path(), expected_db)
+                self.assertEqual(daily_stats.get_zerofactory_db_path(), expected_db)
                 self.assertEqual(
                     stats_route._get_orchestrator_executions_db_path(),
                     str(
