@@ -297,6 +297,34 @@ def _is_zf_profile_session() -> bool:
         return get_active_profile() in ZF_PROFILES
 
 
+def _run_board_setup_action(args: argparse.Namespace, kind: str) -> None:
+    """Shared flow for the `setup-repo` / `setup-openwiki` CLI actions."""
+    board_slug = getattr(args, "board", None)
+    if not board_slug:
+        print("Error: --board <slug> is required.")
+        return
+    actor_val = getattr(args, "actor", None) or get_active_profile() or "user"
+    if kind == "precommit":
+        check, create = _check_board_precommit_status, _create_precommit_setup_task
+        notice, active, created = ".zerofactory/precommit.sh", "Precommit", "precommit"
+    else:
+        check, create = _check_board_openwiki_status, _create_openwiki_setup_task
+        notice, active, created = "OpenWiki", "OpenWiki", "OpenWiki"
+    status_info = check(board_slug)
+    if status_info.get(f"has_{kind}"):
+        path = status_info.get(kind + "_path")
+        print(f"Notice: Board '{board_slug}' already has {notice} at {path}.")
+    res = create(board_slug, actor=actor_val)
+    tid = res.get("task_id")
+    if not res.get("ok"):
+        print(f"✗ Failed to initiate setup task: {res.get('error')}")
+        return
+    if res.get("already_exists"):
+        print(f"✓ {active} setup task already active: {tid} ({res.get('status')})")
+    else:
+        print(f"✓ Created P0 {created} setup task: {tid}")
+
+
 def register(ctx: Any):
     """Register plugin CLI commands and lifecycle hooks with Hermes."""
 
@@ -1964,50 +1992,10 @@ def register(ctx: Any):
                     print("Database is up to date (no pending migrations).")
 
         elif action == "setup-repo":
-            board_slug = getattr(args, "board", None)
-            if not board_slug:
-                print("Error: --board <slug> is required.")
-                return
-            actor_val = getattr(args, "actor", None) or get_active_profile() or "user"
-            status_info = _check_board_precommit_status(board_slug)
-            if status_info.get("has_precommit"):
-                print(
-                    f"Notice: Board '{board_slug}' already has .zerofactory/precommit.sh at {status_info.get('precommit_path')}."
-                )
-
-            res = _create_precommit_setup_task(board_slug, actor=actor_val)
-            if res.get("ok"):
-                if res.get("already_exists"):
-                    print(
-                        f"✓ Precommit setup task already active: {res.get('task_id')} ({res.get('status')})"
-                    )
-                else:
-                    print(f"✓ Created P0 precommit setup task: {res.get('task_id')}")
-            else:
-                print(f"✗ Failed to initiate setup task: {res.get('error')}")
+            _run_board_setup_action(args, "precommit")
 
         elif action == "setup-openwiki":
-            board_slug = getattr(args, "board", None)
-            if not board_slug:
-                print("Error: --board <slug> is required.")
-                return
-            actor_val = getattr(args, "actor", None) or get_active_profile() or "user"
-            status_info = _check_board_openwiki_status(board_slug)
-            if status_info.get("has_openwiki"):
-                print(
-                    f"Notice: Board '{board_slug}' already has OpenWiki at {status_info.get('openwiki_path')}."
-                )
-
-            res = _create_openwiki_setup_task(board_slug, actor=actor_val)
-            if res.get("ok"):
-                if res.get("already_exists"):
-                    print(
-                        f"✓ OpenWiki setup task already active: {res.get('task_id')} ({res.get('status')})"
-                    )
-                else:
-                    print(f"✓ Created P0 OpenWiki setup task: {res.get('task_id')}")
-            else:
-                print(f"✗ Failed to initiate setup task: {res.get('error')}")
+            _run_board_setup_action(args, "openwiki")
 
     if hasattr(ctx, "register_cli_command"):
         ctx.register_cli_command(
