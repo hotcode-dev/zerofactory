@@ -188,3 +188,23 @@ def test_dashboard_css_is_portable_and_in_sync_with_js():
     assert rebuilt == style_css, (
         "committed dist/style.css does not match output of build_css.mjs"
     )
+
+
+def test_dashboard_root_restores_text_selection():
+    """Hermes Desktop/Webapp sets user-select: none on body; .zerofactory-root must opt back in."""
+    repo_root = Path(__file__).resolve().parent.parent.parent.parent
+    style_css = (repo_root / "dashboard" / "dist" / "style.css").read_text(
+        encoding="utf-8"
+    )
+    root_block = re.search(
+        r":scope,\s*\.zerofactory-root\s*\{[^}]*user-select:\s*text;[^}]*\}",
+        style_css,
+    )
+    assert root_block is not None, (
+        "dist/style.css must set user-select: text on :scope, .zerofactory-root"
+    )
+    assert "-webkit-user-select: text;" in root_block.group(0)
+
+    desktop_bundle = (repo_root / "desktop" / "plugin.js").read_text(encoding="utf-8")
+    assert "user-select: text;" in desktop_bundle
+    assert "-webkit-user-select: text;" in desktop_bundle

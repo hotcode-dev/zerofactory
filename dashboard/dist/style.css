@@ -3632,6 +3632,8 @@
 }
 :scope, .zerofactory-root {
   --font-sans: var(--theme-font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  -webkit-user-select: text;
+  user-select: text;
 }
 *, *::before, *::after {
   box-sizing: border-box;

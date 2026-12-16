@@ -16,9 +16,12 @@
  */
 @source "./dist/index.js";
 
-/* Keep host dashboard font inheritance safe */
+/* Keep host dashboard font inheritance safe and restore text selection
+ * inside Zero Factory (Hermes Desktop/Webapp sets user-select: none on body). */
 :root, :host {
   --font-sans: var(--theme-font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 /* Scoped border-box reset (Preflight is omitted to avoid leaking into host UI) */
