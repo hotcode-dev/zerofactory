@@ -425,3 +425,14 @@ def test_build_po_ideation_digest_bounds_size_and_enforces_symlink_confinement(
     assert "Architecture" in full_digest
     assert "ROADMAP_CHUNK" in full_digest
     assert "TOP_SECRET_OUTSIDE_REPO_DATA" not in full_digest
+
+
+def test_digest_reviewer_git_context_signature_has_no_dead_branch_param():
+    """Regression guard: ``branch_name`` was never read by the body (Ponytail
+    Rung 1 dead-param removal). The second positional must stay max_diff_lines
+    (int) so a str cannot shift into it from stale call sites."""
+    import inspect
+
+    params = inspect.signature(digest_reviewer_git_context).parameters
+    assert "branch_name" not in params
+    assert list(params)[1] == "max_diff_lines"
