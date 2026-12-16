@@ -1049,7 +1049,8 @@ def check_gh_auth_status(*, use_cache: bool = True) -> bool:
 
 def check_setup_status(*, use_cache: bool = True) -> dict[str, Any]:
     """Read-only check of Zero Factory profile readiness, template sync, and GitHub auth status."""
-    profiles_dir = get_hermes_home() / "profiles"
+    hermes_home = get_hermes_home()
+    profiles_dir = hermes_home / "profiles"
     templates_dir = get_plugin_root() / "templates"
     missing_profiles: list[str] = []
     outdated_profiles: list[str] = []
@@ -1062,7 +1063,7 @@ def check_setup_status(*, use_cache: bool = True) -> dict[str, Any]:
         ):
             missing_profiles.append(role)
             continue
-        if not _profile_has_llm_credentials(prof_dir):
+        if not _profile_has_llm_credentials(prof_dir, hermes_home=hermes_home):
             profiles_missing_llm_auth.append(role)
         soul_src = templates_dir / role / "SOUL.md"
         soul_dst = prof_dir / "SOUL.md"
@@ -1102,8 +1103,82 @@ def _is_loopback_url(url: Any) -> bool:
         return False
 
 
-def _profile_has_llm_credentials(prof_dir: Path) -> bool:
-    """Return True if a worker profile has profile-scoped LLM credentials or targets a local loopback endpoint."""
+_CUSTOM_ENDPOINT_PROVIDERS = frozenset(
+    {"custom", "ollama", "vllm", "llamacpp", "lmstudio"}
+)
+
+
+def _is_http_url(url: Any) -> bool:
+    if not isinstance(url, str) or not url.strip():
+        return False
+    try:
+        parsed = urlsplit(url.strip())
+        return parsed.scheme in ("http", "https") and bool(parsed.hostname)
+    except Exception:
+        return False
+
+
+def _entry_has_inline_or_env_credentials(
+    entry: dict[str, Any], env_keys: set[str]
+) -> bool:
+    if str(entry.get("api_key") or entry.get("apiKey") or "").strip():
+        return True
+    if str(entry.get("key_cmd") or "").strip():
+        return True
+    if entry.get("extra_headers") or entry.get("headers"):
+        return True
+    key_env = str(
+        entry.get("key_env")
+        or entry.get("api_key_env")
+        or entry.get("keyEnv")
+        or entry.get("apiKeyEnv")
+        or ""
+    ).strip()
+    return bool(key_env and key_env in env_keys)
+
+
+def _root_has_custom_endpoint_credentials(
+    hermes_home: Path, base_url: str, provider: str
+) -> bool:
+    """Return True if root config/.env defines credentials for a custom endpoint."""
+    root_env_keys = _read_dotenv_keys(hermes_home / ".env")
+    if "OPENAI_API_KEY" in root_env_keys or "LLM_API_KEY" in root_env_keys:
+        return True
+    root_cfg_path = hermes_home / "config.yaml"
+    if not root_cfg_path.is_file() or yaml is None:
+        return False
+    try:
+        root_cfg = yaml.safe_load(root_cfg_path.read_text(encoding="utf-8")) or {}
+    except Exception:
+        return False
+    if not isinstance(root_cfg, dict):
+        return False
+    root_model = root_cfg.get("model")
+    if isinstance(root_model, dict) and _entry_has_inline_or_env_credentials(
+        root_model, root_env_keys
+    ):
+        return True
+    norm_url = base_url.strip().rstrip("/")
+    root_providers = root_cfg.get("providers")
+    if isinstance(root_providers, dict):
+        for name, entry in root_providers.items():
+            if not isinstance(entry, dict):
+                continue
+            entry_urls = [
+                str(entry.get(k) or "").strip().rstrip("/")
+                for k in ("api", "base_url", "url", "baseUrl")
+            ]
+            if (name == provider or (norm_url and norm_url in entry_urls)) and (
+                _entry_has_inline_or_env_credentials(entry, root_env_keys)
+            ):
+                return True
+    return False
+
+
+def _profile_has_llm_credentials(
+    prof_dir: Path, *, hermes_home: Path | None = None
+) -> bool:
+    """Return True if a worker profile has profile-scoped LLM credentials or targets a keyless local/custom endpoint."""
     env_keys = _read_dotenv_keys(prof_dir / ".env")
     for key in env_keys:
         if key.endswith("_API_KEY") and not key.startswith("HERMES_LANGFUSE_"):
@@ -1127,18 +1202,23 @@ def _profile_has_llm_credentials(prof_dir: Path) -> bool:
             if isinstance(cfg, dict):
                 model_cfg = cfg.get("model")
                 if isinstance(model_cfg, dict):
-                    if str(model_cfg.get("api_key") or "").strip():
+                    if _entry_has_inline_or_env_credentials(model_cfg, env_keys):
                         return True
-                    if str(model_cfg.get("key_cmd") or "").strip():
+                    base_url = str(model_cfg.get("base_url") or "").strip()
+                    if _is_loopback_url(base_url):
                         return True
-                    if model_cfg.get("extra_headers") or model_cfg.get("headers"):
-                        return True
-                    m_key_env = str(
-                        model_cfg.get("key_env") or model_cfg.get("api_key_env") or ""
-                    ).strip()
-                    if m_key_env and m_key_env in env_keys:
-                        return True
-                    if _is_loopback_url(model_cfg.get("base_url")):
+                    active_provider = (
+                        str(model_cfg.get("provider") or "").strip().lower()
+                    )
+                    if (
+                        active_provider in _CUSTOM_ENDPOINT_PROVIDERS
+                        and _is_http_url(base_url)
+                        and not _root_has_custom_endpoint_credentials(
+                            hermes_home or get_hermes_home(),
+                            base_url,
+                            active_provider,
+                        )
+                    ):
                         return True
 
                 providers = cfg.get("providers")
@@ -1155,22 +1235,7 @@ def _profile_has_llm_credentials(prof_dir: Path) -> bool:
                         else [v for v in providers.values() if isinstance(v, dict)]
                     )
                     for entry in entries:
-                        if str(
-                            entry.get("api_key") or entry.get("apiKey") or ""
-                        ).strip():
-                            return True
-                        if str(entry.get("key_cmd") or "").strip():
-                            return True
-                        if entry.get("extra_headers") or entry.get("headers"):
-                            return True
-                        p_key_env = str(
-                            entry.get("key_env")
-                            or entry.get("api_key_env")
-                            or entry.get("keyEnv")
-                            or entry.get("apiKeyEnv")
-                            or ""
-                        ).strip()
-                        if p_key_env and p_key_env in env_keys:
+                        if _entry_has_inline_or_env_credentials(entry, env_keys):
                             return True
                         for url_k in ("api", "base_url", "url", "baseUrl"):
                             if _is_loopback_url(entry.get(url_k)):
@@ -1481,7 +1546,7 @@ def run_doctor(*, use_cache: bool = False) -> dict[str, Any]:
                 "label": "Worker profile LLM credentials",
                 "status": "warn",
                 "detail": f"No profile-scoped LLM credentials detected for: {', '.join(missing_llm_auth)}",
-                "hint": "Configure each profile in Hermes UI (/models?profile=<role>) or run 'hermes -p <role> model'.",
+                "hint": "Configure each profile in Hermes UI (Settings → Providers for <role>, or /models?profile=<role> in legacy dashboard) or run 'hermes -p <role> model'.",
             }
         )
     elif not missing:

@@ -6,7 +6,7 @@ import {
   host,
 } from "@hermes/plugin-sdk";
 import { ZeroFactoryKanbanApp } from "./App.jsx";
-import { setRestClient } from "./sdk.js";
+import { setRestClient, setHostNavigator } from "./sdk.js";
 import scopedStyles from "../dist/style.css?raw";
 
 const STYLE_ATTR = "data-zerofactory-desktop-styles";
@@ -36,6 +36,7 @@ export default {
   name: "Zero Factory",
   register(ctx) {
     setRestClient(ctx.rest);
+    setHostNavigator(host && typeof host.navigate === "function" ? host.navigate : null);
 
     const existing = document.head.querySelector(`style[${STYLE_ATTR}]`);
     if (existing) {
@@ -49,6 +50,7 @@ export default {
     ctx.onDispose(() => {
       styleEl.remove();
       setRestClient(null);
+      setHostNavigator(null);
     });
 
     ctx.registerMany([

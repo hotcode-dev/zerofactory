@@ -683,6 +683,58 @@ class TestProfileManagerUnit(unittest.TestCase):
             self.assertFalse(PM._env_file_has_llm_key(env_p))
             self.assertFalse(PM._env_file_has_llm_key(Path(td) / "missing.env"))
 
+    def test_keyless_custom_endpoint_is_accepted_unless_root_defines_credentials(self):
+        """Keyless custom endpoints (e.g. self-hosted vLLM/Ollama HTTPS proxy) do not trigger false missing-auth warnings unless root had credentials stripped."""
+        with tempfile.TemporaryDirectory() as td:
+            fake_home = Path(td) / "hermes"
+            fake_home.mkdir()
+            (fake_home / "config.yaml").write_text(
+                yaml.dump(
+                    {
+                        "model": {
+                            "default": "qwen4-35b-a3b",
+                            "provider": "custom",
+                            "base_url": "https://spark.example.internal:8001/v1",
+                        }
+                    },
+                    sort_keys=False,
+                ),
+                encoding="utf-8",
+            )
+            with (
+                patch("profile_manager.get_hermes_home", return_value=fake_home),
+                patch("profile_manager.check_gh_auth_status", return_value=True),
+                patch("profile_manager.check_plugin_update", return_value={}),
+                patch(
+                    "profile_manager.sync_langfuse_profiles",
+                    return_value={"synced": []},
+                ),
+            ):
+                PM.ensure_zf_profiles()
+                st_keyless = PM.check_setup_status(use_cache=False)
+                self.assertEqual(st_keyless["profiles_missing_llm_auth"], [])
+
+                # If root defines an inline api_key (which sync strips from workers),
+                # workers without their own credentials must still be flagged.
+                (fake_home / "config.yaml").write_text(
+                    yaml.dump(
+                        {
+                            "model": {
+                                "default": "qwen4-35b-a3b",
+                                "provider": "custom",
+                                "base_url": "https://spark.example.internal:8001/v1",
+                                "api_key": "sk-root-only",
+                            }
+                        },
+                        sort_keys=False,
+                    ),
+                    encoding="utf-8",
+                )
+                st_keyed = PM.check_setup_status(use_cache=False)
+                self.assertEqual(
+                    set(st_keyed["profiles_missing_llm_auth"]), set(PM.ZF_PROFILES)
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

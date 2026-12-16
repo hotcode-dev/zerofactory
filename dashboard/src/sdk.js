@@ -8,6 +8,7 @@ export const SDK = (typeof window !== "undefined" && window.__HERMES_PLUGIN_SDK_
 };
 
 let desktopRestClient = null;
+let desktopNavigator = null;
 
 /**
  * Bind the Hermes Desktop / Webapp plugin `ctx.rest` transport so all
@@ -16,6 +17,77 @@ let desktopRestClient = null;
  */
 export function setRestClient(restFn) {
   desktopRestClient = typeof restFn === "function" ? restFn : null;
+}
+
+/**
+ * Bind the Hermes Desktop / Webapp `host.navigate` function so links to
+ * host pages (Settings/Providers, Profiles, Plugins) use HashRouter / SPA
+ * navigation instead of broken legacy BrowserRouter paths.
+ */
+export function setHostNavigator(navFn) {
+  desktopNavigator = typeof navFn === "function" ? navFn : null;
+}
+
+function getLegacyBasePath() {
+  if (typeof window === "undefined") return "";
+  const raw = window.__HERMES_BASE_PATH__;
+  if (typeof raw !== "string") return "";
+  return raw.replace(/\/+$/, "");
+}
+
+function getDesktopRoute(target, params) {
+  if (target === "profile_llm") {
+    const role = params && params.profile ? String(params.profile) : "";
+    return (
+      "/settings?panel=settings&tab=providers" +
+      (role ? "&agentProfile=" + encodeURIComponent(role) : "")
+    );
+  }
+  if (target === "profiles") {
+    return "/profiles";
+  }
+  if (target === "plugins") {
+    return "/capabilities?tab=plugins";
+  }
+  return "/";
+}
+
+function getLegacyRoute(target, params) {
+  const base = getLegacyBasePath();
+  if (target === "profile_llm") {
+    const role = params && params.profile ? String(params.profile) : "";
+    return base + "/models" + (role ? "?profile=" + encodeURIComponent(role) : "");
+  }
+  if (target === "profiles") {
+    return base + "/profiles";
+  }
+  if (target === "plugins") {
+    return base + "/plugins";
+  }
+  return base || "/";
+}
+
+export function getHermesHref(target, params) {
+  if (desktopNavigator) {
+    return "#" + getDesktopRoute(target, params);
+  }
+  return getLegacyRoute(target, params);
+}
+
+export function navigateHermes(event, target, params) {
+  if (!desktopNavigator) {
+    return;
+  }
+  if (
+    event &&
+    (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
+  ) {
+    return;
+  }
+  if (event && typeof event.preventDefault === "function") {
+    event.preventDefault();
+  }
+  desktopNavigator(getDesktopRoute(target, params));
 }
 
 export function fetchJSON(url, options) {

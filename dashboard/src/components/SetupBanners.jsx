@@ -1,4 +1,5 @@
 import React from "react";
+import { getHermesHref, navigateHermes } from "../sdk.js";
 
 export function SetupBanners(props) {
   const {
@@ -106,7 +107,8 @@ export function SetupBanners(props) {
                         React.createElement(
                           "a",
                           {
-                            href: "/plugins",
+                            href: getHermesHref("plugins"),
+                            onClick: (e) => navigateHermes(e, "plugins"),
                             className: "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold text-xs bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm transition-all duration-150 cursor-pointer no-underline"
                           },
                           "🧩 Open Hermes Marketplace"
@@ -266,8 +268,9 @@ export function SetupBanners(props) {
                             "a",
                             {
                               key: role,
-                              href: "/models?profile=" + encodeURIComponent(role),
-                              title: "Open Hermes Models & API Key settings for " + role,
+                              href: getHermesHref("profile_llm", { profile: role }),
+                              onClick: (e) => navigateHermes(e, "profile_llm", { profile: role }),
+                              title: "Open Hermes Provider & API Key settings for " + role,
                               className: "inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-mono text-[11px] font-semibold bg-amber-600/90 hover:bg-amber-500 text-white shadow-sm transition-colors cursor-pointer no-underline"
                             },
                             "⚙️ " + role
@@ -276,7 +279,8 @@ export function SetupBanners(props) {
                         React.createElement(
                           "a",
                           {
-                            href: "/profiles",
+                            href: getHermesHref("profiles"),
+                            onClick: (e) => navigateHermes(e, "profiles"),
                             title: "Open Hermes Profiles page",
                             className: "inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition-colors cursor-pointer no-underline"
                           },
