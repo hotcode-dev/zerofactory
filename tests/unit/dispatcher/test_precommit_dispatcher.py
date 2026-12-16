@@ -87,7 +87,6 @@ def test_handle_precommit_failure_retries(initialized_db: Path, tmp_path: Path):
         _handle_precommit_failure(
             cursor,
             task_id,
-            "feat: my task",
             str(tmp_path),
             "Syntax error on line 5",
             now,
@@ -103,27 +102,21 @@ def test_handle_precommit_failure_retries(initialized_db: Path, tmp_path: Path):
         assert "Syntax error on line 5" in meta["last_precommit_error"]
 
         # Attempt 2
-        _handle_precommit_failure(
-            cursor, task_id, "feat: my task", str(tmp_path), "Syntax error 2", now
-        )
+        _handle_precommit_failure(cursor, task_id, str(tmp_path), "Syntax error 2", now)
         conn.commit()
         cursor.execute("SELECT metadata FROM tasks WHERE id = ?", (task_id,))
         meta = json.loads(cursor.fetchone()["metadata"])
         assert meta["precommit_retries"] == 2
 
         # Attempt 3
-        _handle_precommit_failure(
-            cursor, task_id, "feat: my task", str(tmp_path), "Syntax error 3", now
-        )
+        _handle_precommit_failure(cursor, task_id, str(tmp_path), "Syntax error 3", now)
         conn.commit()
         cursor.execute("SELECT metadata FROM tasks WHERE id = ?", (task_id,))
         meta = json.loads(cursor.fetchone()["metadata"])
         assert meta["precommit_retries"] == 3
 
         # Attempt 4 (exceeding default 3 retries, recovery_count == 0): Should route to todo (recovery) for zf-orchestrator
-        _handle_precommit_failure(
-            cursor, task_id, "feat: my task", str(tmp_path), "Syntax error 4", now
-        )
+        _handle_precommit_failure(cursor, task_id, str(tmp_path), "Syntax error 4", now)
         conn.commit()
         cursor.execute(
             "SELECT status, assignee, metadata FROM tasks WHERE id = ?", (task_id,)
@@ -144,9 +137,7 @@ def test_handle_precommit_failure_retries(initialized_db: Path, tmp_path: Path):
             (json.dumps(meta), task_id),
         )
         conn.commit()
-        _handle_precommit_failure(
-            cursor, task_id, "feat: my task", str(tmp_path), "Syntax error 5", now
-        )
+        _handle_precommit_failure(cursor, task_id, str(tmp_path), "Syntax error 5", now)
         conn.commit()
         cursor.execute(
             "SELECT status, assignee, metadata FROM tasks WHERE id = ?", (task_id,)
@@ -196,7 +187,6 @@ def test_precommit_timeout_retry_clears_build(initialized_db: Path, tmp_path: Pa
         _handle_precommit_failure(
             cursor,
             task_id,
-            "feat: timeout task",
             str(workspace),
             "Precommit script timed out after 300s.",
             now,
@@ -220,7 +210,6 @@ def test_precommit_timeout_retry_clears_build(initialized_db: Path, tmp_path: Pa
         _handle_precommit_failure(
             cursor,
             task_id2,
-            "feat: nonzero task",
             str(tmp_path / "ws2"),
             "AssertionError: x != y",
             now,
@@ -242,3 +231,11 @@ def test_run_deterministic_precommit_honors_timeout_env(tmp_path: Path, monkeypa
     assert passed is False
     assert code == -1
     assert "timed out after 1s" in out
+
+
+def test_precommit_failure_signature_has_no_dead_title_param():
+    """Regression guard: ``title`` was never read by _handle_precommit_failure
+    (Ponytail Rung 1 dead-param removal); it must not reappear in the signature."""
+    import inspect
+
+    assert "title" not in inspect.signature(_handle_precommit_failure).parameters
