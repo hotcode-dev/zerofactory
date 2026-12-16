@@ -5,6 +5,7 @@ import { AGENT_META, API_BASE, COLUMNS, STAGE_META } from "../constants.js";
 import { fetchJSON } from "../sdk.js";
 import { Modal } from "../components/Modal.jsx";
 import { GrillInterviewPanel } from "../components/GrillInterviewPanel.jsx";
+import { MarkdownView } from "../components/MarkdownView.jsx";
 
 export function TaskDetailModal(props) {
   const {
@@ -661,9 +662,9 @@ export function TaskDetailModal(props) {
                   React.createElement(
                     "div",
                     {
-                      className: "bg-slate-950/60 border border-slate-800/80 rounded-lg p-3.5 text-xs leading-relaxed text-slate-300 whitespace-pre-wrap"
+                      className: "bg-slate-950/60 border border-slate-800/80 rounded-lg p-3.5 text-xs leading-relaxed text-slate-300"
                     },
-                    selectedTask.description || "(No description provided)"
+                    selectedTask.description ? React.createElement(MarkdownView, { content: selectedTask.description }) : "(No description provided)"
                   )
                 ),
 
@@ -710,7 +711,7 @@ export function TaskDetailModal(props) {
                       React.createElement(
                         "div",
                         { className: "text-[11px] opacity-90 leading-relaxed" },
-                        audit.summary
+                        React.createElement(MarkdownView, { content: audit.summary })
                       ),
                     assumptionsText
                       ? React.createElement(
@@ -723,8 +724,8 @@ export function TaskDetailModal(props) {
                           ),
                           React.createElement(
                             "div",
-                            { className: "bg-slate-950/70 border border-slate-800/80 rounded-lg p-2.5 text-[11px] text-slate-200 whitespace-pre-wrap font-mono leading-relaxed" },
-                            assumptionsText
+                            { className: "bg-slate-950/70 border border-slate-800/80 rounded-lg p-2.5 text-[11px] text-slate-200 leading-relaxed" },
+                            React.createElement(MarkdownView, { content: assumptionsText })
                           )
                         )
                       : Boolean(taskMeta && taskMeta.auto_egm) &&
@@ -759,9 +760,9 @@ export function TaskDetailModal(props) {
                   React.createElement(
                     "div",
                     {
-                      className: "bg-purple-950/20 border border-purple-800/50 rounded-lg p-3.5 text-xs leading-relaxed text-purple-200 whitespace-pre-wrap font-mono select-text"
+                      className: "bg-purple-950/20 border border-purple-800/50 rounded-lg p-3.5 text-xs leading-relaxed text-purple-200 select-text"
                     },
-                    taskMeta.specification
+                    React.createElement(MarkdownView, { content: taskMeta.specification })
                   )
                 ),
 
@@ -1333,7 +1334,7 @@ export function TaskDetailModal(props) {
                             React.createElement("span", { className: "font-semibold text-indigo-400" }, "@" + c.author),
                             React.createElement("span", { className: "text-[0.6875rem] text-slate-500" }, timeAgo(c.created_at))
                           ),
-                          React.createElement("div", { className: "text-xs text-slate-300 whitespace-pre-wrap leading-relaxed" }, c.body)
+                          React.createElement("div", { className: "text-xs text-slate-300 leading-relaxed" }, React.createElement(MarkdownView, { content: c.body }))
                         )
                       )
                   ),

@@ -2976,6 +2976,20 @@ var ZeroFactoryDashboard = (function(exports) {
 				flushList();
 				continue;
 			}
+			if (trimmed.startsWith("```")) {
+				flushList();
+				const codeLines = [];
+				i += 1;
+				while (i < rawLines.length && !rawLines[i].trim().startsWith("```")) {
+					codeLines.push(rawLines[i]);
+					i += 1;
+				}
+				elements.push(React.createElement("pre", {
+					key: `code-${i}`,
+					className: "mt-1.5 mb-1 p-2.5 bg-black/40 border border-slate-800 rounded-lg text-[0.6875rem] font-mono text-emerald-300/90 whitespace-pre-wrap overflow-x-auto zfk-scrollbar leading-relaxed"
+				}, React.createElement("code", null, codeLines.join("\n"))));
+				continue;
+			}
 			if (trimmed.startsWith("### ")) {
 				flushList();
 				elements.push(React.createElement("h4", {
@@ -3542,7 +3556,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			onKeyDown: (e) => {
 				if (e.key === "Enter") e.target.blur();
 			}
-		}))), React.createElement("div", { className: "space-y-1.5" }, React.createElement("label", { className: "block text-xs font-semibold text-slate-400 tracking-wide" }, "Description / Acceptance Criteria"), React.createElement("div", { className: "bg-slate-950/60 border border-slate-800/80 rounded-lg p-3.5 text-xs leading-relaxed text-slate-300 whitespace-pre-wrap" }, selectedTask.description || "(No description provided)")), (() => {
+		}))), React.createElement("div", { className: "space-y-1.5" }, React.createElement("label", { className: "block text-xs font-semibold text-slate-400 tracking-wide" }, "Description / Acceptance Criteria"), React.createElement("div", { className: "bg-slate-950/60 border border-slate-800/80 rounded-lg p-3.5 text-xs leading-relaxed text-slate-300" }, selectedTask.description ? React.createElement(MarkdownView, { content: selectedTask.description }) : "(No description provided)")), (() => {
 			const isSpecApproval = selectedTask.stage === "spec_approval" || Boolean(taskMeta && (taskMeta.awaiting_approval || taskMeta.triage_phase === "human_approval"));
 			const audit = taskMeta && taskMeta.goldfish_audit;
 			const assumptionsText = extractAssumptionsSection(taskMeta && taskMeta.specification);
@@ -3550,8 +3564,8 @@ var ZeroFactoryDashboard = (function(exports) {
 			const verdict = audit && audit.verdict;
 			const bannerClass = verdict === "approved" ? "bg-emerald-950/30 border-emerald-500/40 text-emerald-200" : verdict === "revision_requested" ? "bg-rose-950/30 border-rose-500/40 text-rose-200" : "bg-amber-950/30 border-amber-500/40 text-amber-200";
 			const verdictBadge = verdict === "approved" ? "✅ SPEC AUDIT: APPROVED" : verdict === "revision_requested" ? "🔴 SPEC AUDIT: REVISION REQUESTED" + (audit && audit.blocker_count > 0 ? " (" + audit.blocker_count + " blocker" + (audit.blocker_count > 1 ? "s" : "") + ")" : "") : verdict === "unparseable" ? "⚠️ SPEC AUDIT: UNPARSEABLE (Review Carefully)" : "📋 SPEC APPROVAL PENDING";
-			return React.createElement("div", { className: "rounded-xl border p-3.5 space-y-2.5 text-xs " + bannerClass }, React.createElement("div", { className: "flex items-center justify-between gap-2 flex-wrap" }, React.createElement("span", { className: "font-bold tracking-wide" }, verdictBadge), Boolean(taskMeta && taskMeta.auto_egm) && React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-amber-950/70 text-amber-200 border border-amber-500/40" }, "⚡ Auto EGM")), audit && audit.summary && React.createElement("div", { className: "text-[11px] opacity-90 leading-relaxed" }, audit.summary), assumptionsText ? React.createElement("div", { className: "pt-2 border-t border-white/10 space-y-1" }, React.createElement("div", { className: "text-[11px] font-semibold uppercase tracking-wider opacity-85" }, "Assumptions & Reversible Defaults"), React.createElement("div", { className: "bg-slate-950/70 border border-slate-800/80 rounded-lg p-2.5 text-[11px] text-slate-200 whitespace-pre-wrap font-mono leading-relaxed" }, assumptionsText)) : Boolean(taskMeta && taskMeta.auto_egm) && React.createElement("div", { className: "pt-1.5 border-t border-white/10 text-[11px] opacity-85" }, "Auto EGM mode active — verify specification defaults below before approving."));
-		})(), Boolean(taskMeta && taskMeta.specification) && React.createElement("div", { className: "space-y-1.5" }, React.createElement("div", { className: "flex items-center justify-between" }, React.createElement("label", { className: "block text-xs font-semibold text-purple-400 tracking-wide flex items-center gap-1.5" }, "📋 Technical Specification (Sequential EGM)"), taskMeta.triage_phase && React.createElement("span", { className: "text-[10px] font-mono px-2 py-0.5 rounded-full bg-purple-950/80 text-purple-300 border border-purple-800/60 uppercase" }, taskMeta.triage_phase)), React.createElement("div", { className: "bg-purple-950/20 border border-purple-800/50 rounded-lg p-3.5 text-xs leading-relaxed text-purple-200 whitespace-pre-wrap font-mono select-text" }, taskMeta.specification)), React.createElement(GrillInterviewPanel, {
+			return React.createElement("div", { className: "rounded-xl border p-3.5 space-y-2.5 text-xs " + bannerClass }, React.createElement("div", { className: "flex items-center justify-between gap-2 flex-wrap" }, React.createElement("span", { className: "font-bold tracking-wide" }, verdictBadge), Boolean(taskMeta && taskMeta.auto_egm) && React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-amber-950/70 text-amber-200 border border-amber-500/40" }, "⚡ Auto EGM")), audit && audit.summary && React.createElement("div", { className: "text-[11px] opacity-90 leading-relaxed" }, React.createElement(MarkdownView, { content: audit.summary })), assumptionsText ? React.createElement("div", { className: "pt-2 border-t border-white/10 space-y-1" }, React.createElement("div", { className: "text-[11px] font-semibold uppercase tracking-wider opacity-85" }, "Assumptions & Reversible Defaults"), React.createElement("div", { className: "bg-slate-950/70 border border-slate-800/80 rounded-lg p-2.5 text-[11px] text-slate-200 leading-relaxed" }, React.createElement(MarkdownView, { content: assumptionsText }))) : Boolean(taskMeta && taskMeta.auto_egm) && React.createElement("div", { className: "pt-1.5 border-t border-white/10 text-[11px] opacity-85" }, "Auto EGM mode active — verify specification defaults below before approving."));
+		})(), Boolean(taskMeta && taskMeta.specification) && React.createElement("div", { className: "space-y-1.5" }, React.createElement("div", { className: "flex items-center justify-between" }, React.createElement("label", { className: "block text-xs font-semibold text-purple-400 tracking-wide flex items-center gap-1.5" }, "📋 Technical Specification (Sequential EGM)"), taskMeta.triage_phase && React.createElement("span", { className: "text-[10px] font-mono px-2 py-0.5 rounded-full bg-purple-950/80 text-purple-300 border border-purple-800/60 uppercase" }, taskMeta.triage_phase)), React.createElement("div", { className: "bg-purple-950/20 border border-purple-800/50 rounded-lg p-3.5 text-xs leading-relaxed text-purple-200 select-text" }, React.createElement(MarkdownView, { content: taskMeta.specification }))), React.createElement(GrillInterviewPanel, {
 			task: selectedTask,
 			loadTaskDetails,
 			loadTasksAndStats,
@@ -3696,7 +3710,7 @@ var ZeroFactoryDashboard = (function(exports) {
 		}, "+ Link"))), React.createElement("div", { className: "space-y-2" }, React.createElement("label", { className: "block text-xs font-semibold text-slate-400 tracking-wide" }, "Discussion & Activity (" + (selectedTask.comments && selectedTask.comments.length || 0) + ")"), React.createElement("div", { className: "space-y-2 max-h-52 overflow-y-auto zfk-scrollbar pr-1" }, !selectedTask.comments || selectedTask.comments.length === 0 ? React.createElement("div", { className: "text-xs text-slate-500 italic py-2" }, "No comments yet.") : selectedTask.comments.map((c) => React.createElement("div", {
 			key: c.id,
 			className: "bg-slate-950/60 border border-slate-800/80 rounded-lg p-3 space-y-1.5"
-		}, React.createElement("div", { className: "flex items-center justify-between text-xs" }, React.createElement("span", { className: "font-semibold text-indigo-400" }, "@" + c.author), React.createElement("span", { className: "text-[0.6875rem] text-slate-500" }, timeAgo(c.created_at))), React.createElement("div", { className: "text-xs text-slate-300 whitespace-pre-wrap leading-relaxed" }, c.body)))), React.createElement("form", {
+		}, React.createElement("div", { className: "flex items-center justify-between text-xs" }, React.createElement("span", { className: "font-semibold text-indigo-400" }, "@" + c.author), React.createElement("span", { className: "text-[0.6875rem] text-slate-500" }, timeAgo(c.created_at))), React.createElement("div", { className: "text-xs text-slate-300 leading-relaxed" }, React.createElement(MarkdownView, { content: c.body }))))), React.createElement("form", {
 			onSubmit: handleAddCommentSubmit,
 			className: "flex gap-2 mt-2"
 		}, React.createElement("input", {
