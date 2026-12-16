@@ -849,7 +849,7 @@ def get_repo_head_sha(repo_path: str | Path | None) -> str | None:
     return None
 
 
-def resolve_board_repo_path(conn: sqlite3.Connection, board_slug: str) -> Path | None:
+def resolve_board_repo_path(board_slug: str) -> Path | None:
     """Best-effort resolution of a board's primary local Git checkout directory."""
     try:
         base = Path(os.environ.get("ZEROFACTORY_DIR") or (Path.home() / ".zerofactory"))
@@ -888,7 +888,7 @@ def check_memory_staleness(
             "head_sha": None,
         }
 
-    rp = Path(repo_path) if repo_path else resolve_board_repo_path(conn, board_slug)
+    rp = Path(repo_path) if repo_path else resolve_board_repo_path(board_slug)
     head_sha = get_repo_head_sha(rp)
     if not rp or not head_sha:
         return {
