@@ -23,3 +23,9 @@ node_modules/
 
 # Legacy profiles folder (if leftover)
 profiles/
+
+# Local Impeccable tooling & provider hook installs
+.impeccable/
+.github/agents/
+.github/hooks/
+.github/skills/
