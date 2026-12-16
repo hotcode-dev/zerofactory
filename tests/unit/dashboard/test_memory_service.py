@@ -469,6 +469,30 @@ def test_custom_model_endpoint_uses_profile_scoped_cred_and_never_openai_key(
     assert api_key4 == "sk-openai-root-never-forward"
 
 
+def test_read_profile_dotenv_unified_parsing(tmp_path: Path):
+    """_read_profile_dotenv shares _iter_env_pairs: export prefix, quote strip, empty values kept."""
+    from dashboard.memory_service import _read_profile_dotenv
+
+    env_p = tmp_path / ".env"
+    env_p.write_text(
+        "# comment\n"
+        "export EXPORTED=exported-value\n"
+        "EMPTY_VALUE=\n"
+        "QUOTED='sq'\n"
+        'DOUBLE="dq"\n'
+        "NO_EQUALS\n",
+        encoding="utf-8",
+    )
+    assert _read_profile_dotenv(env_p) == {
+        "EXPORTED": "exported-value",
+        "EMPTY_VALUE": "",
+        "QUOTED": "sq",
+        "DOUBLE": "dq",
+    }
+    # Missing file yields an empty dict instead of raising
+    assert _read_profile_dotenv(tmp_path / "missing.env") == {}
+
+
 def test_call_reflect_llm_custom_endpoint_and_cross_origin_redirect_blocked(
     tmp_path: Path, monkeypatch
 ):
