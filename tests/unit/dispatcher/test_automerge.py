@@ -274,7 +274,6 @@ def test_scheduler_automerge_on_approval(tmp_path, monkeypatch):
             repo_path=tmp_path,
             board_slug="test-board",
             tenant=None,
-            db_path=db_file,
             now=2000,
         )
 
@@ -383,7 +382,6 @@ def test_scheduler_automerge_on_approval_with_task_tags_override(tmp_path, monke
             repo_path=tmp_path,
             board_slug="test-board",
             tenant=None,
-            db_path=db_file,
             now=2000,
         )
 
@@ -487,7 +485,6 @@ def test_scheduler_automerge_on_approval_fallback_tags_query(tmp_path, monkeypat
             repo_path=tmp_path,
             board_slug="test-board",
             tenant=None,
-            db_path=db_file,
             now=2000,
         )
 

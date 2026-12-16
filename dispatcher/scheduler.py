@@ -748,7 +748,6 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                                 repo_path,
                                 board_slug,
                                 tenant,
-                                db_path,
                                 now,
                             ):
                                 continue
@@ -1177,7 +1176,6 @@ def _poll_pr_and_route_review(
     repo_path: Path,
     board_slug: str | None,
     tenant: str | None,
-    db_path: Path,
     now: int,
 ) -> bool:
     """Poll the task's PR and route on its state and review verdicts.
