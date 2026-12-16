@@ -17,6 +17,7 @@ from dashboard.routes.boards import (
     sync_board_gh_issues_endpoint,
 )
 from dispatcher import worktree as dispatcher_worktree
+from dispatcher.scheduler import _package_and_open_pr
 
 
 def _params(fn) -> list[str]:
@@ -105,3 +106,46 @@ def test_create_openwiki_task_has_no_repo_dir_param():
     params = _params(mod.create_openwiki_task)
     assert "repo_dir" not in params
     assert params == ["board_slug", "diff_log", "repo_alias"]
+
+
+# --- 6. scheduler._package_and_open_pr: cascade-orphaned `db_path` ----------
+
+
+def test_package_and_open_pr_has_no_db_path_param():
+    # Orphaned by the setup_worktree dead-param cleanup: the param's only body
+    # read was the db_path argument of that call. Callers pass positionally, so
+    # pin the full ordered list to also guard against positional shifts.
+    params = _params(_package_and_open_pr)
+    assert "db_path" not in params
+    assert params == [
+        "conn",
+        "cursor",
+        "row",
+        "meta",
+        "workspace_path",
+        "repo_path",
+        "board_slug",
+        "tenant",
+        "now",
+    ]
+
+
+# --- 7. worktree._handle_pr_conflict_from_github: `title`/`db_path` ---------
+
+
+def test_handle_pr_conflict_from_github_has_no_title_or_db_path_params():
+    # Same cascade: the setup_worktree call inside this function no longer
+    # receives title/db_path, orphaning both params (titles carry no state
+    # here — the PR author lives in metadata).
+    params = _params(dispatcher_worktree._handle_pr_conflict_from_github)
+    assert "title" not in params
+    assert "db_path" not in params
+    assert params == [
+        "cursor",
+        "task_id",
+        "workspace_path",
+        "repo_path",
+        "tenant",
+        "board_slug",
+        "now",
+    ]

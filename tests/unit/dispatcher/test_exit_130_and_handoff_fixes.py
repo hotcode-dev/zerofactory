@@ -356,7 +356,6 @@ def test_scheduler_called_process_error_includes_stdout_and_stderr(tmp_path):
             repo,
             "b1",
             None,
-            tmp_path / "zf.db",
             200,
         )
 
