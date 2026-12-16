@@ -311,10 +311,8 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                             wt = _disp.setup_worktree(
                                 cursor,
                                 task_id,
-                                title,
                                 assignee,
                                 tenant,
-                                db_path,
                                 board_slug=board_slug,
                                 repo_alias=repo_alias,
                             )
@@ -393,11 +391,8 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                                             _disp._handle_local_merge_conflict(
                                                 cursor,
                                                 task_id,
-                                                title,
-                                                workspace_path,
                                                 conflict_files,
                                                 now,
-                                                merge_err,
                                             )
                                             continue
 
@@ -787,10 +782,8 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                                 wt = _disp.setup_worktree(
                                     cursor,
                                     task_id,
-                                    title,
                                     assignee,
                                     tenant,
-                                    db_path,
                                     board_slug=board_slug,
                                     repo_path=repo_path,
                                     repo_alias=repo_alias,
@@ -1630,10 +1623,8 @@ def _poll_pr_and_route_review(
             _disp.setup_worktree(
                 cursor,
                 task_id,
-                title,
                 builder_author,
                 tenant,
-                db_path,
                 board_slug=board_slug,
                 repo_alias=repo_alias,
             )
@@ -1967,11 +1958,8 @@ def _package_and_open_pr(
                 _disp._handle_local_merge_conflict(
                     cursor,
                     task_id,
-                    title,
-                    workspace_path,
                     markers,
                     now,
-                    "Unresolved conflict markers in worktree",
                 )
                 return False
             try:
@@ -2025,11 +2013,8 @@ def _package_and_open_pr(
             _disp._handle_local_merge_conflict(
                 cursor,
                 task_id,
-                title,
-                workspace_path,
                 initial_conflicts,
                 now,
-                "Unresolved conflicts in worktree",
             )
             return False
 
@@ -2049,7 +2034,6 @@ def _package_and_open_pr(
             _disp._handle_precommit_failure(
                 cursor,
                 task_id,
-                title,
                 workspace_path,
                 precommit_out,
                 now,
@@ -2112,7 +2096,6 @@ def _package_and_open_pr(
             _disp._handle_precommit_failure(
                 cursor,
                 task_id,
-                title,
                 workspace_path,
                 slop_out,
                 now,
@@ -2183,11 +2166,8 @@ def _package_and_open_pr(
             _disp._handle_local_merge_conflict(
                 cursor,
                 task_id,
-                title,
-                workspace_path,
                 conflict_files,
                 now,
-                merge_err,
             )
             return False
 
@@ -2226,11 +2206,8 @@ def _package_and_open_pr(
             _disp._handle_local_merge_conflict(
                 cursor,
                 task_id,
-                title,
-                workspace_path,
                 leftover_conflicts,
                 now,
-                "Leftover conflict markers detected after merge",
             )
             return False
 
@@ -2439,10 +2416,8 @@ def _package_and_open_pr(
         _disp.setup_worktree(
             cursor,
             task_id,
-            title,
             "zf-reviewer",
             tenant,
-            db_path,
             board_slug=board_slug,
             repo_alias=repo_alias,
         )

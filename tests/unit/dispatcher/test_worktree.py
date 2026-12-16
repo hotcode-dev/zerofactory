@@ -170,9 +170,7 @@ def test_handle_local_merge_conflict_increments_retries_and_routes_to_builder():
     conn.commit()
 
     cur = conn.cursor()
-    _handle_local_merge_conflict(
-        cur, "t1", "Feature 1", "/fake/ws", ["file.py"], now=1001
-    )
+    _handle_local_merge_conflict(cur, "t1", ["file.py"], now=1001)
     conn.commit()
 
     row = conn.execute(
@@ -199,9 +197,7 @@ def test_handle_local_merge_conflict_blocks_when_max_retries_exceeded():
 
     cur = conn.cursor()
     with patch.dict(os.environ, {"ZEROFACTORY_MAX_CONFLICT_RETRIES": "3"}):
-        _handle_local_merge_conflict(
-            cur, "t2", "Feature 2", "/fake/ws", ["file.py"], now=1001
-        )
+        _handle_local_merge_conflict(cur, "t2", ["file.py"], now=1001)
         conn.commit()
 
     row = conn.execute(
@@ -223,9 +219,7 @@ def test_handle_local_merge_conflict_blocks_when_max_retries_exceeded():
     )
     conn.commit()
     with patch.dict(os.environ, {"ZEROFACTORY_MAX_CONFLICT_RETRIES": "3"}):
-        _handle_local_merge_conflict(
-            cur, "t2", "Feature 2", "/fake/ws", ["file.py"], now=1002
-        )
+        _handle_local_merge_conflict(cur, "t2", ["file.py"], now=1002)
         conn.commit()
     row2 = conn.execute(
         "SELECT status, assignee, metadata FROM tasks WHERE id = 't2'"
@@ -381,10 +375,8 @@ def test_setup_worktree_multi_repo_side_by_side(tmp_path: Path):
         ws_path = setup_worktree(
             cur,
             task_id="t-101",
-            title="Multi Repo Task",
             assignee="zf-builder",
             tenant=None,
-            db_path=db_path,
             board_slug="test-board",
             repo_alias="prim",
         )
@@ -441,10 +433,8 @@ def test_setup_worktree_cleans_empty_task_root_on_failure(tmp_path: Path):
         res = setup_worktree(
             conn.cursor(),
             task_id="t-fail-clean",
-            title="Fail and Clean",
             assignee="zf-builder",
             tenant=str(repo),
-            db_path=Path("/tmp/dummy.db"),
         )
         assert res is None
         # task_root should not be left behind empty
@@ -533,12 +523,31 @@ def test_setup_worktree_reuses_existing_checked_out_worktree(tmp_path: Path):
         ws_path = setup_worktree(
             conn.cursor(),
             task_id="t-exist",
-            title="Existing WT Task",
             assignee="zf-builder",
             tenant=None,
-            db_path=tmp_path / "dummy.db",
             board_slug="test-board",
             repo_path=repo,
             repo_alias="different_alias",
         )
         assert ws_path == str(existing_dir)
+
+
+def test_dead_params_stay_removed_from_signatures():
+    """Regression guard: verified-dead params must stay removed (Ponytail Rung 1).
+
+    ``title``/``db_path`` on setup_worktree and ``title``/``workspace_path``/
+    ``err_msg`` on _handle_local_merge_conflict were declared but never read by
+    any function body; callers passed values that were silently discarded.
+    Re-adding them would recreate the misleading-interface and positional-shift
+    hazard this refactor removed.
+    """
+    import inspect
+
+    sw_params = set(inspect.signature(setup_worktree).parameters)
+    assert "title" not in sw_params
+    assert "db_path" not in sw_params
+
+    lm_params = set(inspect.signature(_handle_local_merge_conflict).parameters)
+    assert "title" not in lm_params
+    assert "workspace_path" not in lm_params
+    assert "err_msg" not in lm_params
