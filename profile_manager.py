@@ -20,6 +20,7 @@ import subprocess
 import tempfile
 import time
 import urllib.request
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
@@ -984,22 +985,40 @@ def check_plugin_update(*, use_cache: bool = True) -> dict[str, Any]:
     return result
 
 
+def _iter_env_pairs(env_path: Path) -> Iterator[tuple[str, str]]:
+    """Yield ``(key, unquoted-value)`` pairs from a ``.env`` file.
+
+    Skips blank lines, ``#`` comments, and lines without ``=``; strips a leading
+    ``export `` prefix, surrounding whitespace, and surrounding quotes from the
+    value. Missing or unreadable files yield nothing.
+    """
+    try:
+        lines = env_path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return
+    for line in lines:
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if stripped.startswith("export "):
+            stripped = stripped[len("export ") :].strip()
+        if "=" not in stripped:
+            continue
+        key, _, val = stripped.partition("=")
+        key = key.strip()
+        if key:
+            yield key, val.strip().strip("'\"")
+
+
 def _has_gh_token_in_zf_envs(profiles_dir: Path) -> bool:
     """Return True if any zf-* profile .env defines a non-empty GH_TOKEN or GITHUB_TOKEN."""
     for role in ZF_PROFILES:
         env_path = profiles_dir / role / ".env"
-        if not env_path.is_file():
-            continue
-        try:
-            for line in env_path.read_text(encoding="utf-8").splitlines():
-                stripped = line.strip()
-                if not stripped or stripped.startswith("#") or "=" not in stripped:
-                    continue
-                k, _, v = stripped.partition("=")
-                if k.strip() in ("GH_TOKEN", "GITHUB_TOKEN") and v.strip().strip("'\""):
-                    return True
-        except Exception:
-            pass
+        if any(
+            k in ("GH_TOKEN", "GITHUB_TOKEN") and v
+            for k, v in _iter_env_pairs(env_path)
+        ):
+            return True
     return False
 
 
@@ -1070,26 +1089,7 @@ def check_setup_status(*, use_cache: bool = True) -> dict[str, Any]:
 
 def _read_dotenv_keys(env_path: Path) -> set[str]:
     """Return the set of non-empty variable names defined in a ``.env`` file."""
-    keys: set[str] = set()
-    if not env_path.is_file():
-        return keys
-    try:
-        for line in env_path.read_text(encoding="utf-8").splitlines():
-            stripped = line.strip()
-            if not stripped or stripped.startswith("#"):
-                continue
-            if stripped.startswith("export "):
-                stripped = stripped[len("export ") :].strip()
-            if "=" not in stripped:
-                continue
-            k, _, v = stripped.partition("=")
-            key = k.strip()
-            val = v.strip().strip("'\"")
-            if key and val:
-                keys.add(key)
-    except OSError:
-        return set()
-    return keys
+    return {k for k, v in _iter_env_pairs(env_path) if v}
 
 
 def _is_loopback_url(url: Any) -> bool:
@@ -1183,25 +1183,14 @@ def _profile_has_llm_credentials(prof_dir: Path) -> bool:
 
 def _env_file_has_llm_key(env_path: Path) -> bool:
     """Return True if a .env file defines a non-empty LLM API key variable."""
-    if not env_path.is_file():
-        return False
-    try:
-        for line in env_path.read_text(encoding="utf-8").splitlines():
-            stripped = line.strip()
-            if not stripped or stripped.startswith("#") or "=" not in stripped:
-                continue
-            k, _, v = stripped.partition("=")
-            key = k.strip()
-            val = v.strip().strip("'\"")
-            if not val:
-                continue
-            if key.endswith("_API_KEY") and not key.startswith("HERMES_LANGFUSE_"):
-                return True
-            if key in ("OPENROUTER_KEY", "NOUS_TOKEN", "LLM_API_KEY"):
-                return True
-    except OSError:
-        return False
-    return False
+    return any(
+        v
+        and (
+            (k.endswith("_API_KEY") and not k.startswith("HERMES_LANGFUSE_"))
+            or k in ("OPENROUTER_KEY", "NOUS_TOKEN", "LLM_API_KEY")
+        )
+        for k, v in _iter_env_pairs(env_path)
+    )
 
 
 def _detect_llm_config(hermes_home: Path) -> tuple[bool, str]:

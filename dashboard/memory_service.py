@@ -42,6 +42,11 @@ try:
 except (ImportError, ValueError):
     from db import get_db_conn, insert_board_memory, log_activity  # type: ignore
 
+try:
+    from ..profile_manager import _iter_env_pairs  # type: ignore
+except (ImportError, ValueError):
+    from profile_manager import _iter_env_pairs  # type: ignore
+
 _log = logging.getLogger(__name__)
 
 VALID_MEMORY_STATUSES = {"active", "superseded", "needs_reverify"}
@@ -1015,28 +1020,7 @@ class _SameOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
 
 def _read_profile_dotenv(env_path: Path) -> dict[str, str]:
     """Parse KEY=VALUE pairs from a profile's ``.env`` file without mutating ``os.environ``."""
-    out: dict[str, str] = {}
-    if not env_path.is_file():
-        return out
-    try:
-        for raw_line in env_path.read_text(encoding="utf-8").splitlines():
-            line = raw_line.strip()
-            if not line or line.startswith("#"):
-                continue
-            if line.startswith("export "):
-                line = line[len("export ") :].strip()
-            if "=" not in line:
-                continue
-            key, val = line.split("=", 1)
-            key = key.strip()
-            val = val.strip()
-            if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
-                val = val[1:-1]
-            if key:
-                out[key] = val
-    except Exception:
-        return {}
-    return out
+    return dict(_iter_env_pairs(env_path))
 
 
 def _provider_entry_base_url(entry: dict[str, Any]) -> str:
