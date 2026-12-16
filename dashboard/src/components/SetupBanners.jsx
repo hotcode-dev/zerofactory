@@ -20,7 +20,6 @@ export function SetupBanners(props) {
   } = props;
 
   const [dismissedUpdateVersion, setDismissedUpdateVersion] = React.useState(null);
-  const [dismissedMissingAuthKey, setDismissedMissingAuthKey] = React.useState(null);
 
   const outdatedProfiles =
     setupStatus && setupStatus.profiles_ready && Array.isArray(setupStatus.outdated_profiles)
@@ -31,10 +30,7 @@ export function SetupBanners(props) {
     setupStatus && setupStatus.profiles_ready && Array.isArray(setupStatus.profiles_missing_llm_auth)
       ? setupStatus.profiles_missing_llm_auth
       : [];
-  const missingAuthKey = profilesMissingLlmAuth.join(",");
-  const showMissingLlmAuthBanner = Boolean(
-    profilesMissingLlmAuth.length > 0 && dismissedMissingAuthKey !== missingAuthKey
-  );
+  const showMissingLlmAuthBanner = profilesMissingLlmAuth.length > 0;
 
   const showPluginUpdateBanner = Boolean(
     setupStatus &&
@@ -258,7 +254,7 @@ export function SetupBanners(props) {
                           React.createElement(
                             "div",
                             { className: "text-slate-400 text-[11px]" },
-                            "Worker profiles resolve LLM credentials in their own scope (root secrets are never copied). Open each profile's Hermes LLM settings to configure its API key or provider login:"
+                            "Workers cannot run until LLM credentials are configured in each profile's own scope (root secrets are never copied). Open each profile's Hermes LLM settings to configure its API key or provider login:"
                           )
                         )
                       ),
@@ -285,16 +281,6 @@ export function SetupBanners(props) {
                             className: "inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition-colors cursor-pointer no-underline"
                           },
                           "👥 Profiles"
-                        ),
-                        React.createElement(
-                          "button",
-                          {
-                            type: "button",
-                            title: "Dismiss notice for this session",
-                            onClick: () => setDismissedMissingAuthKey(missingAuthKey),
-                            className: "px-2 py-1 rounded-md text-[11px] text-slate-400 hover:text-slate-100 hover:bg-slate-800/70 transition-colors cursor-pointer"
-                          },
-                          "✕"
                         )
                       )
                     ),
