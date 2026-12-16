@@ -807,7 +807,6 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                                 repo_path,
                                 board_slug,
                                 tenant,
-                                db_path,
                                 now,
                             ):
                                 prs_opened += 1
@@ -1358,11 +1357,9 @@ def _poll_pr_and_route_review(
                 _disp._handle_pr_conflict_from_github(
                     cursor,
                     task_id,
-                    title,
                     workspace_path,
                     repo_path,
                     tenant,
-                    db_path,
                     board_slug,
                     now,
                 )
@@ -1910,7 +1907,6 @@ def _package_and_open_pr(
     repo_path: Path,
     board_slug: str | None,
     tenant: str | None,
-    db_path: Path,
     now: int,
 ) -> bool:
     """Deterministic packaging: precommit -> commit -> merge -> push -> PR.

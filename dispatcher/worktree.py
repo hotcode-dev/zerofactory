@@ -927,11 +927,9 @@ def _remove_worktree(workspace_path: str | None, repo_path: Path) -> None:
 def _handle_pr_conflict_from_github(
     cursor: sqlite3.Cursor,
     task_id: str,
-    title: str,
     workspace_path: str | None,
     repo_path: Path,
     tenant: str | None,
-    db_path: Path,
     board_slug: str | None,
     now: int,
 ) -> None:
