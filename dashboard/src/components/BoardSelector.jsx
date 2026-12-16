@@ -47,7 +47,7 @@ export function BoardSelector(props) {
         type: "button",
         onClick: onOpenNewBoard,
         className:
-          "inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold text-amber-300 bg-amber-950/60 hover:bg-amber-900/60 border border-amber-800/60 hover:border-amber-700 transition-all cursor-pointer",
+          "inline-flex items-center gap-2 px-3 py-2 min-h-[44px] md:min-h-[36px] rounded-lg text-xs font-semibold text-amber-300 bg-amber-950/60 hover:bg-amber-900/60 border border-amber-800/60 hover:border-amber-700 transition-all cursor-pointer",
         title: "No boards configured. Click to create a board."
       },
       React.createElement("span", { className: "text-amber-400" }, "⚠"),
@@ -115,7 +115,7 @@ export function BoardSelector(props) {
         "aria-haspopup": "listbox",
         onClick: () => setIsOpen((prev) => !prev),
         className:
-          "group inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-900/90 hover:bg-slate-800/90 text-slate-200 border border-slate-700/80 hover:border-slate-600 transition-all shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
+          "group inline-flex items-center gap-2 px-3 py-2 min-h-[44px] md:min-h-[36px] rounded-lg text-xs font-medium bg-slate-900/90 hover:bg-slate-800/90 text-slate-200 border border-slate-700/80 hover:border-slate-600 transition-all shadow-sm cursor-pointer"
       },
       // Left Icon / Indicator
       isAll
@@ -235,7 +235,7 @@ export function BoardSelector(props) {
         "div",
         {
           className:
-            "absolute left-0 mt-1.5 w-76 sm:w-84 rounded-xl bg-slate-900/95 backdrop-blur-xl border border-slate-700/80 shadow-2xl shadow-black/90 z-50 overflow-hidden flex flex-col max-h-[460px]"
+            "absolute left-0 mt-2 w-[min(calc(100vw-2rem),21rem)] rounded-xl bg-slate-900/95 backdrop-blur-xl border border-slate-700/80 shadow-2xl shadow-black/90 z-50 overflow-hidden flex flex-col max-h-[70dvh] sm:max-h-[460px]"
         },
         // Search Input Header (shown if more than 2 boards)
         boards.length > 2 &&
@@ -276,7 +276,7 @@ export function BoardSelector(props) {
         // Scrollable List of Boards
         React.createElement(
           "div",
-          { className: "overflow-y-auto flex-1 p-1.5 space-y-1 zfk-scrollbar" },
+          { className: "overflow-y-auto flex-1 p-2 space-y-1 zfk-scrollbar zfk-scroll-contain" },
           // Option: "All Boards"
           (!search || "all boards".includes(search.toLowerCase())) &&
             React.createElement(
@@ -285,7 +285,7 @@ export function BoardSelector(props) {
                 type: "button",
                 onClick: () => handleSelect("all"),
                 className:
-                  "w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs text-left transition-colors cursor-pointer " +
+                  "w-full flex items-center justify-between px-3 py-2 min-h-[44px] sm:min-h-0 rounded-lg text-xs text-left transition-colors cursor-pointer " +
                   (isAll
                     ? "bg-indigo-600/15 border border-indigo-500/30 text-indigo-200 font-semibold"
                     : "hover:bg-slate-800/60 text-slate-300 border border-transparent")
@@ -509,7 +509,7 @@ export function BoardSelector(props) {
                 if (onOpenNewBoard) onOpenNewBoard();
               },
               className:
-                "w-full flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-semibold text-slate-300 hover:text-white bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700/60 transition-colors cursor-pointer"
+                "w-full flex items-center justify-center gap-2 py-2 px-3 min-h-[44px] sm:min-h-0 rounded-lg text-xs font-semibold text-slate-300 hover:text-white bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700/60 transition-colors cursor-pointer"
             },
             React.createElement("span", { className: "text-indigo-400 font-bold" }, "+"),
             "Create New Board"

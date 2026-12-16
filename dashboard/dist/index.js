@@ -375,7 +375,7 @@ var ZeroFactoryDashboard = (function(exports) {
 		if (boards.length === 0) return React.createElement("button", {
 			type: "button",
 			onClick: onOpenNewBoard,
-			className: "inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold text-amber-300 bg-amber-950/60 hover:bg-amber-900/60 border border-amber-800/60 hover:border-amber-700 transition-all cursor-pointer",
+			className: "inline-flex items-center gap-2 px-3 py-2 min-h-[44px] md:min-h-[36px] rounded-lg text-xs font-semibold text-amber-300 bg-amber-950/60 hover:bg-amber-900/60 border border-amber-800/60 hover:border-amber-700 transition-all cursor-pointer",
 			title: "No boards configured. Click to create a board."
 		}, React.createElement("span", { className: "text-amber-400" }, "⚠"), "No Boards (Click to + Create)");
 		const isAll = selectedBoard === "all" || !selectedBoard;
@@ -417,7 +417,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			"aria-expanded": isOpen,
 			"aria-haspopup": "listbox",
 			onClick: () => setIsOpen((prev) => !prev),
-			className: "group inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-900/90 hover:bg-slate-800/90 text-slate-200 border border-slate-700/80 hover:border-slate-600 transition-all shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
+			className: "group inline-flex items-center gap-2 px-3 py-2 min-h-[44px] md:min-h-[36px] rounded-lg text-xs font-medium bg-slate-900/90 hover:bg-slate-800/90 text-slate-200 border border-slate-700/80 hover:border-slate-600 transition-all shadow-sm cursor-pointer"
 		}, isAll ? React.createElement("span", { className: "w-5 h-5 rounded-md bg-indigo-950/80 border border-indigo-700/60 text-indigo-400 flex items-center justify-center text-[10px] font-bold" }, "🌐") : React.createElement("span", { className: "w-5 h-5 rounded-md bg-purple-950/80 border border-purple-700/60 text-purple-300 flex items-center justify-center text-[10px] font-bold" }, currentBoard?.slug?.slice(0, 2).toUpperCase() || "BD"), React.createElement("div", { className: "flex items-center gap-1.5 text-left" }, React.createElement("span", { className: "font-semibold text-slate-100 max-w-[140px] truncate" }, isAll ? "All Boards" : currentBoard?.slug || selectedBoard), React.createElement("span", { className: "text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700/70 text-slate-400" }, isAll ? totalTasksAllBoards : currentBoard?.task_count || 0)), currentRunningWorkers > 0 && React.createElement("span", {
 			className: "inline-flex items-center gap-1 text-[10px] font-medium text-amber-300 bg-amber-950/60 border border-amber-800/60 px-1.5 py-0.5 rounded-full",
 			title: `${currentRunningWorkers} active worker(s) running`
@@ -440,7 +440,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			strokeLinecap: "round",
 			strokeLinejoin: "round",
 			d: "M19 9l-7 7-7-7"
-		}))), isOpen && React.createElement("div", { className: "absolute left-0 mt-1.5 w-76 sm:w-84 rounded-xl bg-slate-900/95 backdrop-blur-xl border border-slate-700/80 shadow-2xl shadow-black/90 z-50 overflow-hidden flex flex-col max-h-[460px]" }, boards.length > 2 && React.createElement("div", { className: "p-2.5 border-b border-slate-800 bg-slate-950/60" }, React.createElement("div", { className: "relative flex items-center" }, React.createElement("span", { className: "absolute left-2.5 text-slate-500 text-xs" }, "🔍"), React.createElement("input", {
+		}))), isOpen && React.createElement("div", { className: "absolute left-0 mt-2 w-[min(calc(100vw-2rem),21rem)] rounded-xl bg-slate-900/95 backdrop-blur-xl border border-slate-700/80 shadow-2xl shadow-black/90 z-50 overflow-hidden flex flex-col max-h-[70dvh] sm:max-h-[460px]" }, boards.length > 2 && React.createElement("div", { className: "p-2.5 border-b border-slate-800 bg-slate-950/60" }, React.createElement("div", { className: "relative flex items-center" }, React.createElement("span", { className: "absolute left-2.5 text-slate-500 text-xs" }, "🔍"), React.createElement("input", {
 			ref: searchInputRef,
 			type: "text",
 			value: search,
@@ -451,10 +451,10 @@ var ZeroFactoryDashboard = (function(exports) {
 			type: "button",
 			onClick: () => setSearch(""),
 			className: "absolute right-2 text-slate-400 hover:text-slate-200 text-xs px-1 cursor-pointer"
-		}, "✕"))), React.createElement("div", { className: "overflow-y-auto flex-1 p-1.5 space-y-1 zfk-scrollbar" }, (!search || "all boards".includes(search.toLowerCase())) && React.createElement("button", {
+		}, "✕"))), React.createElement("div", { className: "overflow-y-auto flex-1 p-2 space-y-1 zfk-scrollbar zfk-scroll-contain" }, (!search || "all boards".includes(search.toLowerCase())) && React.createElement("button", {
 			type: "button",
 			onClick: () => handleSelect("all"),
-			className: "w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs text-left transition-colors cursor-pointer " + (isAll ? "bg-indigo-600/15 border border-indigo-500/30 text-indigo-200 font-semibold" : "hover:bg-slate-800/60 text-slate-300 border border-transparent")
+			className: "w-full flex items-center justify-between px-3 py-2 min-h-[44px] sm:min-h-0 rounded-lg text-xs text-left transition-colors cursor-pointer " + (isAll ? "bg-indigo-600/15 border border-indigo-500/30 text-indigo-200 font-semibold" : "hover:bg-slate-800/60 text-slate-300 border border-transparent")
 		}, React.createElement("div", { className: "flex items-center gap-2.5 min-w-0" }, React.createElement("span", { className: "w-6 h-6 rounded-lg bg-indigo-950/80 border border-indigo-700/60 text-indigo-400 flex items-center justify-center text-xs shrink-0" }, "🌐"), React.createElement("div", { className: "min-w-0" }, React.createElement("div", { className: "font-medium text-slate-200 truncate" }, "All Boards"), React.createElement("div", { className: "text-[10px] text-slate-400" }, `${enabledBoards.length} active project board${enabledBoards.length === 1 ? "" : "s"}`))), React.createElement("div", { className: "flex items-center gap-1.5 shrink-0 ml-2" }, totalRunningAllBoards > 0 && React.createElement("span", {
 			className: "w-2 h-2 rounded-full bg-amber-400 animate-pulse",
 			title: `${totalRunningAllBoards} worker(s) active across all boards`
@@ -498,14 +498,71 @@ var ZeroFactoryDashboard = (function(exports) {
 				setIsOpen(false);
 				if (onOpenNewBoard) onOpenNewBoard();
 			},
-			className: "w-full flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-semibold text-slate-300 hover:text-white bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700/60 transition-colors cursor-pointer"
+			className: "w-full flex items-center justify-center gap-2 py-2 px-3 min-h-[44px] sm:min-h-0 rounded-lg text-xs font-semibold text-slate-300 hover:text-white bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700/60 transition-colors cursor-pointer"
 		}, React.createElement("span", { className: "text-indigo-400 font-bold" }, "+"), "Create New Board"))));
 	}
 	//#endregion
 	//#region dashboard/src/components/Header.jsx
 	function Header(props) {
 		const { activeView, setActiveView, hasActiveAgents, sessionsList = [], agentsList = [], loadSessions, loadAgents, loadMemories, boards = [], selectedBoard, setSelectedBoard, handleOpenEditBoard, handleOpenEditBoardModal, handleOpenNewBoardModal, handleOpenCronModal, setShowCronModal, loadCronJobs, cronSchedulerEnabled = true, cronJobs = [], handleOpenSettingsModal, setShowSettingsModal, loadSettings, setShowNewTaskModal, setNewTaskForm, isDispatching, handleRunDispatcher, handleDispatch, setupStatus, isTogglingDispatcher, handleStartDispatcher, handleStopDispatcher, loadBoards, loadTasksAndStats } = props;
-		return React.createElement("header", { className: "space-y-4 pb-5 border-b border-slate-800/80" }, React.createElement("div", { className: "flex flex-col lg:flex-row lg:items-center justify-between gap-4" }, React.createElement("div", { className: "flex items-center gap-4 flex-wrap" }, React.createElement(BoardSelector, {
+		const isAgentsActive = activeView === "sessions" || activeView === "agents";
+		const agentsHaveActivity = hasActiveAgents || sessionsList.some((s) => s.status === "ongoing" || s.is_active) || agentsList.some((a) => a.is_active);
+		const handleOpenAgents = () => {
+			setActiveView("agents");
+			if (loadSessions) loadSessions();
+			if (loadAgents) loadAgents();
+			if (loadMemories) loadMemories(selectedBoard);
+		};
+		const handleNewTaskClick = () => {
+			if (boards.length === 0) {
+				if (handleOpenNewBoardModal) handleOpenNewBoardModal();
+			} else {
+				if (setNewTaskForm) setNewTaskForm((prev) => ({
+					...prev,
+					board_slug: selectedBoard && selectedBoard !== "all" ? selectedBoard : (boards.find((b) => b.enabled !== false) || boards[0])?.slug || ""
+				}));
+				if (setShowNewTaskModal) setShowNewTaskModal(true);
+			}
+		};
+		const navItems = [
+			{
+				id: "board",
+				label: "Board",
+				mobileLabel: "Board",
+				icon: "📋",
+				active: activeView === "board",
+				pulse: false,
+				onClick: () => setActiveView("board")
+			},
+			{
+				id: "activities",
+				label: "Activities",
+				mobileLabel: "Activity",
+				icon: "⚡",
+				active: activeView === "activities",
+				pulse: Boolean(hasActiveAgents),
+				onClick: () => setActiveView("activities")
+			},
+			{
+				id: "agents",
+				label: "Agents",
+				mobileLabel: "Agents",
+				icon: "🤖",
+				active: isAgentsActive,
+				pulse: Boolean(agentsHaveActivity),
+				onClick: handleOpenAgents
+			},
+			{
+				id: "instructions",
+				label: "Instructions",
+				mobileLabel: "Docs",
+				icon: "📖",
+				active: activeView === "instructions",
+				pulse: false,
+				onClick: () => setActiveView("instructions")
+			}
+		];
+		return React.createElement(React.Fragment, null, React.createElement("header", { className: "space-y-3 md:space-y-4 pb-4 md:pb-5 border-b border-slate-800/80" }, React.createElement("div", { className: "flex flex-col lg:flex-row lg:items-center justify-between gap-3 md:gap-4" }, React.createElement("div", { className: "flex items-center justify-between md:justify-start gap-2 md:gap-4 flex-wrap" }, React.createElement(BoardSelector, {
 			boards,
 			selectedBoard,
 			onSelectBoard: (val) => {
@@ -518,40 +575,29 @@ var ZeroFactoryDashboard = (function(exports) {
 			onOpenNewBoard: handleOpenNewBoardModal,
 			onOpenEditBoard: handleOpenEditBoard || handleOpenEditBoardModal,
 			liveSessions: sessionsList
-		}), React.createElement("nav", {
+		}), React.createElement("button", {
+			type: "button",
+			className: "md:hidden inline-flex items-center justify-center gap-2 px-4 py-2 min-h-[44px] rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0",
+			onClick: handleNewTaskClick,
+			disabled: boards.length === 0,
+			title: boards.length === 0 ? "Create a board first" : "Create New Task"
+		}, "+ New Task"), React.createElement("nav", {
 			"aria-label": "Primary navigation",
-			className: "flex items-center bg-slate-900/90 border border-slate-800 rounded-xl p-1 gap-1"
-		}, React.createElement("button", {
+			className: "hidden md:flex items-center bg-slate-900/90 border border-slate-800 rounded-xl p-1 gap-1"
+		}, navItems.map((item) => React.createElement("button", {
+			key: item.id,
 			type: "button",
-			"aria-current": activeView === "board" ? "page" : void 0,
-			className: "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-all cursor-pointer " + (activeView === "board" ? "bg-indigo-600 text-white shadow-xs shadow-indigo-600/30" : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/60"),
-			onClick: () => setActiveView("board")
-		}, "📋 Board"), React.createElement("button", {
+			"aria-current": item.active ? "page" : void 0,
+			className: "flex items-center gap-2 px-3 py-2 min-h-[36px] rounded-lg text-xs font-semibold transition-all cursor-pointer relative " + (item.active ? "bg-indigo-600 text-white shadow-xs" : "bg-transparent text-slate-300 hover:text-white hover:bg-slate-800/70"),
+			onClick: item.onClick
+		}, item.icon + " " + item.label, item.pulse && React.createElement("span", { className: "w-2 h-2 rounded-full bg-emerald-400 zfk-pulse-active shrink-0" }))))), React.createElement("div", { className: "flex items-center gap-2 overflow-x-auto zfk-no-scrollbar pb-1 -mx-1 px-1 md:mx-0 md:px-0 md:pb-0 md:flex-wrap md:justify-end lg:ml-auto" }, selectedBoard && selectedBoard !== "all" && React.createElement("button", {
 			type: "button",
-			"aria-current": activeView === "activities" ? "page" : void 0,
-			className: "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-all cursor-pointer relative " + (activeView === "activities" ? "bg-indigo-600 text-white shadow-xs shadow-indigo-600/30" : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/60"),
-			onClick: () => setActiveView("activities")
-		}, "⚡ Activities", hasActiveAgents && React.createElement("span", { className: "w-2 h-2 rounded-full bg-emerald-400 zfk-pulse-active shrink-0 ml-0.5" })), React.createElement("button", {
-			type: "button",
-			"aria-current": activeView === "sessions" || activeView === "agents" ? "page" : void 0,
-			className: "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-all cursor-pointer relative " + (activeView === "sessions" || activeView === "agents" ? "bg-indigo-600 text-white shadow-xs shadow-indigo-600/30" : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/60"),
-			onClick: () => {
-				setActiveView("agents");
-				loadSessions();
-				loadAgents();
-				loadMemories(selectedBoard);
-			}
-		}, "🤖 Agents", (hasActiveAgents || sessionsList.some((s) => s.status === "ongoing" || s.is_active) || agentsList.some((a) => a.is_active)) && React.createElement("span", { className: "w-2 h-2 rounded-full bg-emerald-400 zfk-pulse-active shrink-0 ml-0.5" })), React.createElement("button", {
-			type: "button",
-			"aria-current": activeView === "instructions" ? "page" : void 0,
-			className: "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-all cursor-pointer " + (activeView === "instructions" ? "bg-indigo-600 text-white shadow-xs shadow-indigo-600/30" : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/60"),
-			onClick: () => setActiveView("instructions")
-		}, "📖 Instructions"))), React.createElement("div", { className: "flex flex-wrap items-center justify-end gap-2.5 lg:ml-auto" }, selectedBoard && selectedBoard !== "all" && React.createElement("button", {
-			className: "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800/80 hover:bg-slate-700/90 text-slate-200 border border-slate-700/80 hover:border-slate-600 shadow-sm transition-all duration-150 cursor-pointer",
+			className: "inline-flex items-center gap-2 px-3 py-2 min-h-[44px] md:min-h-[36px] rounded-lg text-xs font-semibold bg-slate-800/80 hover:bg-slate-700/90 text-slate-200 border border-slate-700/80 hover:border-slate-600 shadow-sm transition-all duration-150 cursor-pointer shrink-0",
 			onClick: handleOpenEditBoard || handleOpenEditBoardModal,
 			title: "Edit board settings and manage board"
 		}, "⚙️ Edit Board"), React.createElement("button", {
-			className: "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800/80 hover:bg-slate-700/90 text-slate-200 border border-slate-700/80 hover:border-slate-600 shadow-sm transition-all duration-150 cursor-pointer",
+			type: "button",
+			className: "inline-flex items-center gap-2 px-3 py-2 min-h-[44px] md:min-h-[36px] rounded-lg text-xs font-semibold bg-slate-800/80 hover:bg-slate-700/90 text-slate-200 border border-slate-700/80 hover:border-slate-600 shadow-sm transition-all duration-150 cursor-pointer shrink-0",
 			onClick: () => {
 				if (handleOpenCronModal) handleOpenCronModal();
 				else {
@@ -560,8 +606,9 @@ var ZeroFactoryDashboard = (function(exports) {
 				}
 			},
 			title: "Configure built-in Cron schedules and periodic automation"
-		}, "⏰ Cron Config", React.createElement("span", { className: "px-1.5 py-0.5 rounded-full text-[10px] font-bold " + (!cronSchedulerEnabled ? "bg-rose-950/90 text-rose-300 border border-rose-800/80 shadow-xs" : cronJobs.some((j) => j.enabled) ? "bg-emerald-950/80 text-emerald-300 border border-emerald-800/60" : "bg-slate-800 text-slate-400") }, !cronSchedulerEnabled ? "PAUSED" : cronJobs.length > 0 ? cronJobs.filter((j) => j.enabled).length + "/" + cronJobs.length : "CRON")), React.createElement("button", {
-			className: "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800/80 hover:bg-slate-700/90 text-slate-200 border border-slate-700/80 hover:border-slate-600 shadow-sm transition-all duration-150 cursor-pointer",
+		}, "⏰ Cron", React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-bold " + (!cronSchedulerEnabled ? "bg-rose-950/90 text-rose-300 border border-rose-800/80" : cronJobs.some((j) => j.enabled) ? "bg-emerald-950/80 text-emerald-300 border border-emerald-800/60" : "bg-slate-900 text-slate-300 border border-slate-700/70") }, !cronSchedulerEnabled ? "PAUSED" : cronJobs.length > 0 ? cronJobs.filter((j) => j.enabled).length + "/" + cronJobs.length : "CRON")), React.createElement("button", {
+			type: "button",
+			className: "inline-flex items-center gap-2 px-3 py-2 min-h-[44px] md:min-h-[36px] rounded-lg text-xs font-semibold bg-slate-800/80 hover:bg-slate-700/90 text-slate-200 border border-slate-700/80 hover:border-slate-600 shadow-sm transition-all duration-150 cursor-pointer shrink-0",
 			onClick: () => {
 				if (handleOpenSettingsModal) handleOpenSettingsModal();
 				else {
@@ -571,7 +618,8 @@ var ZeroFactoryDashboard = (function(exports) {
 			},
 			title: "Global Zero Factory configuration (WIP limits, worker caps)"
 		}, "⚙️ Settings"), setupStatus && (handleStartDispatcher || handleStopDispatcher) && React.createElement("button", {
-			className: "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border shadow-sm transition-all duration-150 " + (setupStatus.dispatcher_running ? setupStatus.dispatcher_in_process ? "bg-emerald-950/70 hover:bg-rose-950/70 text-emerald-300 hover:text-rose-200 border-emerald-700/60 hover:border-rose-700/70 cursor-pointer" : "bg-emerald-950/50 text-emerald-300 border-emerald-800/60 cursor-default" : "bg-slate-800/80 hover:bg-emerald-700/80 text-slate-200 hover:text-white border-slate-700/80 hover:border-emerald-600/80 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"),
+			type: "button",
+			className: "inline-flex items-center gap-2 px-3 py-2 min-h-[44px] md:min-h-[36px] rounded-lg text-xs font-semibold border shadow-sm transition-all duration-150 shrink-0 " + (setupStatus.dispatcher_running ? setupStatus.dispatcher_in_process ? "bg-emerald-950/70 hover:bg-rose-950/70 text-emerald-200 hover:text-rose-200 border-emerald-700/60 hover:border-rose-700/70 cursor-pointer" : "bg-emerald-950/50 text-emerald-200 border-emerald-800/60 cursor-default" : "bg-slate-800/80 hover:bg-emerald-700/80 text-slate-200 hover:text-white border-slate-700/80 hover:border-emerald-600/80 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"),
 			onClick: () => {
 				if (setupStatus.dispatcher_running) {
 					if (setupStatus.dispatcher_in_process && handleStopDispatcher) handleStopDispatcher();
@@ -580,26 +628,30 @@ var ZeroFactoryDashboard = (function(exports) {
 			disabled: Boolean(isTogglingDispatcher) || !setupStatus.dispatcher_running && !setupStatus.profiles_ready || setupStatus.dispatcher_running && !setupStatus.dispatcher_in_process,
 			title: setupStatus.dispatcher_running ? setupStatus.dispatcher_in_process ? "Background dispatcher loop is running in this server. Click to stop." : "Background dispatcher is running externally via 'hermes zerofactory start'." : !setupStatus.profiles_ready ? "Run 'hermes zerofactory setup' first to initialize profiles" : "Start the continuous background dispatcher loop (30s interval)"
 		}, React.createElement("span", { className: "w-2 h-2 rounded-full " + (setupStatus.dispatcher_running ? "bg-emerald-400 animate-pulse" : "bg-slate-500") }), isTogglingDispatcher ? setupStatus.dispatcher_running ? "Stopping..." : "Starting..." : setupStatus.dispatcher_running ? setupStatus.dispatcher_in_process ? "Dispatcher: ON" : "Dispatcher: CLI" : "Start Dispatcher"), React.createElement("button", {
-			className: "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/25 transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed" + (isDispatching ? " opacity-70 cursor-wait" : ""),
+			type: "button",
+			className: "inline-flex items-center gap-2 px-4 py-2 min-h-[44px] md:min-h-[36px] rounded-lg text-xs font-semibold bg-emerald-700 hover:bg-emerald-600 text-white shadow-sm transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0" + (isDispatching ? " opacity-70 cursor-wait" : ""),
 			onClick: handleRunDispatcher || handleDispatch,
 			disabled: isDispatching || boards.length === 0,
 			title: boards.length === 0 ? "Create a board first" : "Trigger a single Zero Factory Dispatcher Cycle now"
-		}, isDispatching ? React.createElement("span", { className: "zfk-spinning" }, "⏳") : "⚡", isDispatching ? " Dispatching..." : " Dispatch"), React.createElement("button", {
-			className: "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-600/25 transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed",
-			onClick: () => {
-				if (boards.length === 0) {
-					if (handleOpenNewBoardModal) handleOpenNewBoardModal();
-				} else {
-					if (setNewTaskForm) setNewTaskForm((prev) => ({
-						...prev,
-						board_slug: selectedBoard && selectedBoard !== "all" ? selectedBoard : (boards.find((b) => b.enabled !== false) || boards[0])?.slug || ""
-					}));
-					if (setShowNewTaskModal) setShowNewTaskModal(true);
-				}
-			},
+		}, isDispatching ? React.createElement("span", { className: "zfk-spinning" }, "⏳") : "⚡", isDispatching ? "Dispatching..." : "Dispatch"), React.createElement("button", {
+			type: "button",
+			className: "hidden md:inline-flex items-center gap-2 px-4 py-2 min-h-[36px] rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0",
+			onClick: handleNewTaskClick,
 			disabled: boards.length === 0,
 			title: boards.length === 0 ? "Create a board first" : "Create New Task"
-		}, "+ New Task"))));
+		}, "+ New Task")))), React.createElement("nav", {
+			"aria-label": "Mobile navigation",
+			className: "md:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-950/95 backdrop-blur-lg border-t border-slate-800/90 px-2 pt-2 zfk-safe-bottom"
+		}, React.createElement("div", { className: "grid grid-cols-4 gap-1 max-w-md mx-auto" }, navItems.map((item) => React.createElement("button", {
+			key: "mobile-" + item.id,
+			type: "button",
+			"aria-current": item.active ? "page" : void 0,
+			className: "relative flex flex-col items-center justify-center gap-1 min-h-[48px] px-2 py-1 rounded-xl text-[11px] font-semibold transition-colors cursor-pointer " + (item.active ? "bg-indigo-600/20 text-indigo-200 border border-indigo-500/40" : "bg-transparent text-slate-300 hover:text-white"),
+			onClick: item.onClick
+		}, React.createElement("span", {
+			className: "text-base leading-none",
+			"aria-hidden": "true"
+		}, item.icon), React.createElement("span", { className: "leading-none truncate" }, item.mobileLabel), item.pulse && React.createElement("span", { className: "absolute top-2 right-3 w-2 h-2 rounded-full bg-emerald-400 zfk-pulse-active" }))))));
 	}
 	//#endregion
 	//#region dashboard/src/utils/icons.js
@@ -616,26 +668,43 @@ var ZeroFactoryDashboard = (function(exports) {
 	function StatsBar(props) {
 		const { stats, prFilter, setPrFilter } = props;
 		if (!stats) return null;
-		return React.createElement("div", { className: "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 pt-1" }, React.createElement("div", { className: "bg-slate-900/60 backdrop-blur-md border border-slate-800/80 hover:border-slate-700/80 rounded-xl p-3 flex items-center gap-3 shadow-sm transition-all duration-150" }, React.createElement("div", { className: "w-9 h-9 rounded-lg flex items-center justify-center text-base shrink-0 bg-indigo-500/15 text-indigo-400" }, "📊"), React.createElement("div", { className: "flex flex-col min-w-0" }, React.createElement("span", { className: "text-lg font-bold text-white tracking-tight leading-none" }, stats.total || 0), React.createElement("span", { className: "text-[11px] text-slate-400 font-medium truncate mt-1" }, "Total Tasks"))), React.createElement("div", { className: "bg-slate-900/60 backdrop-blur-md border border-slate-800/80 hover:border-slate-700/80 rounded-xl p-3 flex items-center gap-3 shadow-sm transition-all duration-150" }, React.createElement("div", { className: "w-9 h-9 rounded-lg flex items-center justify-center text-base shrink-0 bg-amber-500/15 text-amber-400" }, "⚡"), React.createElement("div", { className: "flex flex-col min-w-0" }, React.createElement("span", { className: "text-lg font-bold text-white tracking-tight leading-none" }, stats.columns && stats.columns.running || 0), React.createElement("span", { className: "text-[11px] text-slate-400 font-medium truncate mt-1" }, "Active In Progress"))), React.createElement("div", { className: "bg-slate-900/60 backdrop-blur-md border border-slate-800/80 hover:border-slate-700/80 rounded-xl p-3 flex items-center gap-3 shadow-sm transition-all duration-150" }, React.createElement("div", { className: "w-9 h-9 rounded-lg flex items-center justify-center text-base shrink-0 bg-rose-500/15 text-rose-400" }, "🛑"), React.createElement("div", { className: "flex flex-col min-w-0" }, React.createElement("span", { className: "text-lg font-bold text-white tracking-tight leading-none" }, stats.columns && stats.columns.blocked || 0), React.createElement("span", { className: "text-[11px] text-slate-400 font-medium truncate mt-1" }, "Blocked / Action"))), React.createElement("div", { className: "bg-slate-900/60 backdrop-blur-md border border-slate-800/80 hover:border-slate-700/80 rounded-xl p-3 flex items-center gap-3 shadow-sm transition-all duration-150" }, React.createElement("div", { className: "w-9 h-9 rounded-lg flex items-center justify-center text-base shrink-0 bg-purple-500/15 text-purple-400" }, "✅"), React.createElement("div", { className: "flex flex-col min-w-0" }, React.createElement("span", { className: "text-lg font-bold text-white tracking-tight leading-none" }, stats.columns && stats.columns.done || 0), React.createElement("span", { className: "text-[11px] text-slate-400 font-medium truncate mt-1" }, "Completed"))), React.createElement("button", {
+		const cardClass = "shrink-0 min-w-[136px] sm:min-w-0 snap-start bg-slate-900/60 backdrop-blur-md border border-slate-800/80 hover:border-slate-700/80 rounded-xl p-3 flex items-center gap-3 shadow-sm transition-all duration-150";
+		return React.createElement("div", { className: "flex overflow-x-auto snap-x snap-mandatory gap-2 pb-1 -mx-1 px-1 zfk-no-scrollbar sm:mx-0 sm:px-0 sm:pb-0 sm:grid sm:grid-cols-3 lg:grid-cols-5 sm:gap-3" }, React.createElement("div", { className: cardClass }, React.createElement("div", { className: "w-9 h-9 rounded-lg flex items-center justify-center text-base shrink-0 bg-indigo-500/15 text-indigo-400" }, "📊"), React.createElement("div", { className: "flex flex-col min-w-0" }, React.createElement("span", { className: "text-lg font-bold text-white tracking-tight leading-none tabular-nums" }, stats.total || 0), React.createElement("span", { className: "text-[11px] text-slate-400 font-medium truncate mt-1" }, "Total Tasks"))), React.createElement("div", { className: cardClass }, React.createElement("div", { className: "w-9 h-9 rounded-lg flex items-center justify-center text-base shrink-0 bg-amber-500/15 text-amber-400" }, "⚡"), React.createElement("div", { className: "flex flex-col min-w-0" }, React.createElement("span", { className: "text-lg font-bold text-white tracking-tight leading-none tabular-nums" }, stats.columns && stats.columns.running || 0), React.createElement("span", { className: "text-[11px] text-slate-400 font-medium truncate mt-1" }, "In Progress"))), React.createElement("div", { className: cardClass }, React.createElement("div", { className: "w-9 h-9 rounded-lg flex items-center justify-center text-base shrink-0 bg-rose-500/15 text-rose-400" }, "🛑"), React.createElement("div", { className: "flex flex-col min-w-0" }, React.createElement("span", { className: "text-lg font-bold text-white tracking-tight leading-none tabular-nums" }, stats.columns && stats.columns.blocked || 0), React.createElement("span", { className: "text-[11px] text-slate-400 font-medium truncate mt-1" }, "Blocked"))), React.createElement("div", { className: cardClass }, React.createElement("div", { className: "w-9 h-9 rounded-lg flex items-center justify-center text-base shrink-0 bg-purple-500/15 text-purple-400" }, "✅"), React.createElement("div", { className: "flex flex-col min-w-0" }, React.createElement("span", { className: "text-lg font-bold text-white tracking-tight leading-none tabular-nums" }, stats.columns && stats.columns.done || 0), React.createElement("span", { className: "text-[11px] text-slate-400 font-medium truncate mt-1" }, "Completed"))), React.createElement("button", {
 			type: "button",
 			"aria-pressed": prFilter === "has_pr",
-			className: "text-left bg-slate-900/60 backdrop-blur-md border border-slate-800/80 hover:border-slate-700/80 rounded-xl p-3 flex items-center gap-3 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 transition-all duration-150 cursor-pointer " + (prFilter === "has_pr" ? "ring-1 ring-purple-500/50 bg-purple-950/20" : ""),
+			className: cardClass + " text-left min-h-[44px] cursor-pointer " + (prFilter === "has_pr" ? "ring-1 ring-purple-500/50 bg-purple-950/20" : ""),
 			onClick: () => setPrFilter && setPrFilter(prFilter === "has_pr" ? "all" : "has_pr"),
 			title: "Filter by tasks with Pull Requests"
-		}, React.createElement("div", { className: "w-9 h-9 rounded-lg flex items-center justify-center text-base shrink-0 bg-purple-500/15 text-purple-400" }, renderPrIcon("w-4 h-4 text-purple-400")), React.createElement("div", { className: "flex flex-col min-w-0" }, React.createElement("span", { className: "text-lg font-bold text-white tracking-tight leading-none" }, stats.pr_count || 0), React.createElement("span", { className: "text-[11px] text-slate-400 font-medium truncate mt-1" }, "Pull Requests"))));
+		}, React.createElement("div", { className: "w-9 h-9 rounded-lg flex items-center justify-center text-base shrink-0 bg-purple-500/15 text-purple-400" }, renderPrIcon("w-4 h-4 text-purple-400")), React.createElement("div", { className: "flex flex-col min-w-0" }, React.createElement("span", { className: "text-lg font-bold text-white tracking-tight leading-none tabular-nums" }, stats.pr_count || 0), React.createElement("span", { className: "text-[11px] text-slate-400 font-medium truncate mt-1" }, "Pull Requests"))));
 	}
 	//#endregion
 	//#region dashboard/src/components/FilterBar.jsx
 	function FilterBar(props) {
 		const { searchQuery, setSearchQuery, assigneeFilter, setAssigneeFilter, priorityFilter, setPriorityFilter, prFilter, setPrFilter, stats, autoRefresh, setAutoRefresh, isSyncingIssues, onSyncIssues } = props;
-		return React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-3 bg-slate-900/40 backdrop-blur-sm border border-slate-800/70 p-3 rounded-xl" }, React.createElement("div", { className: "flex items-center gap-2 bg-slate-950/60 border border-slate-800 focus-within:border-indigo-500/80 focus-within:ring-1 focus-within:ring-indigo-500/40 rounded-lg px-3 py-1.5 min-w-[240px] md:w-80 transition-all" }, React.createElement("span", { className: "text-xs text-slate-500 shrink-0" }, "🔍"), React.createElement("input", {
-			type: "text",
+		const [mobileFiltersOpen, setMobileFiltersOpen] = React.useState(false);
+		const activeFilterCount = (assigneeFilter && assigneeFilter !== "all" ? 1 : 0) + (priorityFilter && priorityFilter !== "all" ? 1 : 0) + (prFilter && prFilter !== "all" ? 1 : 0);
+		return React.createElement("div", { className: "flex flex-col md:flex-row md:flex-wrap md:items-center justify-between gap-3 bg-slate-900/40 backdrop-blur-sm border border-slate-800/70 p-3 rounded-xl" }, React.createElement("div", { className: "flex items-center gap-2 w-full md:w-auto" }, React.createElement("div", { className: "flex items-center gap-2 bg-slate-950/60 border border-slate-800 focus-within:border-indigo-500/80 focus-within:ring-1 focus-within:ring-indigo-500/40 rounded-lg px-3 py-2 min-h-[44px] md:min-h-[36px] flex-1 md:flex-initial md:w-80 transition-all" }, React.createElement("span", {
+			className: "text-xs text-slate-400 shrink-0",
+			"aria-hidden": "true"
+		}, "🔍"), React.createElement("input", {
+			type: "search",
+			enterKeyHint: "search",
 			"aria-label": "Search tasks",
-			className: "bg-transparent text-xs text-slate-100 placeholder-slate-500 outline-none w-full",
-			placeholder: "Search tasks by title, description, ID or PR...",
+			className: "bg-transparent border-0 text-xs text-slate-100 placeholder-slate-400 outline-none w-full",
+			placeholder: "Search tasks, ID or PR...",
 			value: searchQuery,
 			onChange: (e) => setSearchQuery(e.target.value)
-		})), React.createElement("div", { className: "flex items-center gap-1.5 flex-wrap" }, React.createElement("span", { className: "text-xs text-slate-400 mr-1" }, "Role:"), [
+		}), searchQuery && React.createElement("button", {
+			type: "button",
+			"aria-label": "Clear search",
+			onClick: () => setSearchQuery(""),
+			className: "text-slate-400 hover:text-white px-2 py-1 text-xs cursor-pointer shrink-0"
+		}, "✕")), React.createElement("button", {
+			type: "button",
+			"aria-expanded": mobileFiltersOpen,
+			onClick: () => setMobileFiltersOpen((prev) => !prev),
+			className: "md:hidden inline-flex items-center justify-center gap-2 px-3 py-2 min-h-[44px] rounded-lg text-xs font-semibold border transition-colors cursor-pointer shrink-0 " + (mobileFiltersOpen || activeFilterCount > 0 ? "bg-indigo-600/20 text-indigo-200 border-indigo-500/50" : "bg-slate-800/80 text-slate-200 border-slate-700/80")
+		}, "Filters", activeFilterCount > 0 && React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-600 text-white" }, activeFilterCount))), React.createElement("div", { className: (mobileFiltersOpen ? "flex" : "hidden md:flex") + " flex-wrap items-center gap-3 w-full md:w-auto md:flex-1 md:justify-end" }, React.createElement("div", { className: "flex items-center gap-2 flex-wrap" }, React.createElement("span", { className: "text-xs text-slate-400 mr-1" }, "Role:"), [
 			{
 				id: "all",
 				label: "All"
@@ -667,9 +736,9 @@ var ZeroFactoryDashboard = (function(exports) {
 		].map((roleObj) => React.createElement("button", {
 			key: roleObj.id,
 			type: "button",
-			className: (assigneeFilter === roleObj.id ? "bg-indigo-600 text-white border-indigo-500 shadow-xs shadow-indigo-600/30" : "bg-slate-800/70 text-slate-400 border-slate-700/60 hover:text-slate-200 hover:bg-slate-800") + " px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer transition-colors border text-center",
+			className: (assigneeFilter === roleObj.id ? "bg-indigo-600 text-white border-indigo-500 shadow-xs" : "bg-slate-800/70 text-slate-300 border-slate-700/60 hover:text-white hover:bg-slate-800") + " px-3 py-2 md:py-1 min-h-[40px] md:min-h-0 rounded-md text-xs font-medium cursor-pointer transition-colors border text-center",
 			onClick: () => setAssigneeFilter(roleObj.id)
-		}, roleObj.label))), React.createElement("div", { className: "flex items-center gap-1.5 flex-wrap" }, React.createElement("span", { className: "text-xs text-slate-400 mr-1" }, "Prio:"), [
+		}, roleObj.label))), React.createElement("div", { className: "flex items-center gap-2 flex-wrap" }, React.createElement("span", { className: "text-xs text-slate-400 mr-1" }, "Prio:"), [
 			"all",
 			"P0",
 			"P1",
@@ -678,9 +747,9 @@ var ZeroFactoryDashboard = (function(exports) {
 		].map((prio) => React.createElement("button", {
 			key: prio,
 			type: "button",
-			className: (priorityFilter === prio ? "bg-indigo-600 text-white border-indigo-500 shadow-xs shadow-indigo-600/30" : "bg-slate-800/70 text-slate-400 border-slate-700/60 hover:text-slate-200 hover:bg-slate-800") + " px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer transition-colors border text-center",
+			className: (priorityFilter === prio ? "bg-indigo-600 text-white border-indigo-500 shadow-xs" : "bg-slate-800/70 text-slate-300 border-slate-700/60 hover:text-white hover:bg-slate-800") + " px-3 py-2 md:py-1 min-h-[40px] md:min-h-0 rounded-md text-xs font-medium cursor-pointer transition-colors border text-center",
 			onClick: () => setPriorityFilter(prio)
-		}, prio))), React.createElement("div", { className: "flex items-center gap-1.5 flex-wrap" }, React.createElement("span", { className: "text-xs text-slate-400 mr-1" }, "PR:"), [{
+		}, prio))), React.createElement("div", { className: "flex items-center gap-2 flex-wrap" }, React.createElement("span", { className: "text-xs text-slate-400 mr-1" }, "PR:"), [{
 			id: "all",
 			label: "All"
 		}, {
@@ -689,20 +758,20 @@ var ZeroFactoryDashboard = (function(exports) {
 		}].map((item) => React.createElement("button", {
 			key: item.id,
 			type: "button",
-			className: (prFilter === item.id ? "bg-purple-600 text-white border-purple-500 shadow-xs shadow-purple-600/30" : "bg-slate-800/70 text-slate-400 border-slate-700/60 hover:text-slate-200 hover:bg-slate-800") + " px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer transition-colors border text-center inline-flex items-center gap-1.5",
+			className: (prFilter === item.id ? "bg-purple-600 text-white border-purple-500 shadow-xs" : "bg-slate-800/70 text-slate-300 border-slate-700/60 hover:text-white hover:bg-slate-800") + " px-3 py-2 md:py-1 min-h-[40px] md:min-h-0 rounded-md text-xs font-medium cursor-pointer transition-colors border text-center inline-flex items-center gap-2",
 			onClick: () => setPrFilter(item.id)
-		}, item.id === "has_pr" && renderPrIcon("w-3 h-3 shrink-0"), item.label, item.id === "has_pr" && stats && stats.pr_count > 0 && React.createElement("span", { className: "px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-950/80 text-purple-300 border border-purple-800/60" }, stats.pr_count)))), React.createElement("div", { className: "flex items-center gap-3" }, onSyncIssues && React.createElement("button", {
+		}, item.id === "has_pr" && renderPrIcon("w-3 h-3 shrink-0"), item.label, item.id === "has_pr" && stats && stats.pr_count > 0 && React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-950/80 text-purple-200 border border-purple-800/60" }, stats.pr_count)))), React.createElement("div", { className: "flex items-center gap-3 flex-wrap" }, onSyncIssues && React.createElement("button", {
 			type: "button",
 			disabled: isSyncingIssues,
 			onClick: () => onSyncIssues(),
-			className: "px-2.5 py-1 rounded-md text-xs font-medium text-slate-300 hover:text-white bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/80 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0 shadow-xs",
+			className: "px-3 py-2 md:py-1 min-h-[40px] md:min-h-0 rounded-md text-xs font-medium text-slate-200 hover:text-white bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/80 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 shrink-0 shadow-xs",
 			title: "Sync open GitHub issues requested for AI investigation into Triage"
-		}, React.createElement("span", { className: isSyncingIssues ? "animate-spin inline-block text-xs" : "text-xs" }, isSyncingIssues ? "🔄" : "🐙"), isSyncingIssues ? "Syncing..." : "Sync GitHub Issues"), React.createElement("label", { className: "flex items-center gap-2 text-xs text-slate-400 hover:text-slate-200 cursor-pointer select-none" }, React.createElement("input", {
+		}, React.createElement("span", { className: isSyncingIssues ? "animate-spin inline-block text-xs" : "text-xs" }, isSyncingIssues ? "🔄" : "🐙"), isSyncingIssues ? "Syncing..." : "Sync GitHub Issues"), React.createElement("label", { className: "flex items-center gap-2 min-h-[40px] md:min-h-0 text-xs text-slate-300 hover:text-white cursor-pointer select-none" }, React.createElement("input", {
 			type: "checkbox",
-			className: "rounded border-slate-700 bg-slate-950 text-indigo-600 focus:ring-indigo-500 cursor-pointer",
+			className: "w-4 h-4 rounded border-slate-700 bg-slate-950 text-indigo-600 focus:ring-indigo-500 cursor-pointer",
 			checked: autoRefresh,
 			onChange: (e) => setAutoRefresh(e.target.checked)
-		}), "Live 10s Poll")));
+		}), "Live 10s Poll"))));
 	}
 	//#endregion
 	//#region dashboard/src/components/SetupBanners.jsx
@@ -823,19 +892,32 @@ var ZeroFactoryDashboard = (function(exports) {
 		const { tasksByColumn, doneArchiveDays = 7, dragOverCol, handleDragOver, handleDragLeave, handleDrop, handleDragStart, loadTaskDetails, selectedBoard, currentBoard, stoppingSessionId, handleStopTaskSession, handleAdvanceTask, handleTriageTask } = props;
 		const [openLaneInfo, setOpenLaneInfo] = React.useState({});
 		const [showArchivedDone, setShowArchivedDone] = React.useState(false);
+		const [activeMobileCol, setActiveMobileCol] = React.useState(COLUMNS[0] && COLUMNS[0].id || "human");
 		const toggleLaneInfo = (colId) => {
 			setOpenLaneInfo((prev) => ({
 				...prev,
 				[colId]: !prev[colId]
 			}));
 		};
-		return React.createElement("div", { className: "overflow-x-auto pb-4 -mx-1 px-1 zfk-scrollbar" }, React.createElement("div", {
-			className: "grid grid-cols-4 gap-3.5 items-start min-w-[960px] w-full",
-			style: {
-				display: "grid",
-				gridTemplateColumns: "repeat(4, minmax(220px, 1fr))"
-			}
+		return React.createElement("div", { className: "space-y-3 pb-4" }, React.createElement("div", {
+			role: "tablist",
+			"aria-label": "Kanban columns",
+			className: "lg:hidden sticky top-2 z-20 grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-900/95 backdrop-blur-md border border-slate-800 shadow-lg"
 		}, COLUMNS.map((col) => {
+			const count = (tasksByColumn[col.id] || []).length;
+			const isActive = activeMobileCol === col.id;
+			return React.createElement("button", {
+				key: "tab-" + col.id,
+				type: "button",
+				role: "tab",
+				"aria-selected": isActive,
+				onClick: () => setActiveMobileCol(col.id),
+				className: "flex items-center justify-center gap-1 min-h-[44px] px-1.5 py-2 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer min-w-0 " + (isActive ? "bg-indigo-600 text-white shadow-xs" : "bg-transparent text-slate-300 hover:text-white hover:bg-slate-800/70")
+			}, React.createElement("span", {
+				className: "w-1.5 h-1.5 rounded-full shrink-0",
+				style: { backgroundColor: col.dotColor }
+			}), React.createElement("span", { className: "whitespace-nowrap" }, col.title), React.createElement("span", { className: "text-[10px] font-mono tabular-nums px-1 py-0.5 rounded " + (isActive ? "bg-indigo-800/80 text-indigo-100" : "bg-slate-800 text-slate-300") }, count));
+		})), React.createElement("div", { className: "grid grid-cols-1 lg:grid-cols-4 gap-4 items-start w-full" }, COLUMNS.map((col) => {
 			const rawColTasks = tasksByColumn[col.id] || [];
 			const archiveDaysNum = Math.max(0, parseInt(doneArchiveDays, 10) || 0);
 			const archiveCutoff = archiveDaysNum > 0 ? Math.floor(Date.now() / 1e3) - archiveDaysNum * 86400 : 0;
@@ -856,11 +938,11 @@ var ZeroFactoryDashboard = (function(exports) {
 			const isInfoOpen = Boolean(openLaneInfo[col.id]);
 			return React.createElement("div", {
 				key: col.id,
-				className: "flex flex-col gap-2.5 bg-slate-900/50 backdrop-blur-md border rounded-xl p-2.5 min-h-[520px] transition-all duration-150 " + (isOver ? "border-indigo-500 bg-indigo-950/20 ring-2 ring-indigo-500/30" : "border-slate-800/80"),
+				className: (activeMobileCol === col.id ? "flex " : "hidden lg:flex ") + "flex-col gap-3 bg-slate-900/50 backdrop-blur-md border rounded-xl p-3 lg:min-h-[520px] transition-all duration-150 " + (isOver ? "border-indigo-500 bg-indigo-950/20 ring-2 ring-indigo-500/30" : "border-slate-800/80"),
 				onDragOver: (e) => handleDragOver(e, col.id),
 				onDragLeave: handleDragLeave,
 				onDrop: (e) => handleDrop(e, col.id)
-			}, React.createElement("div", { className: "flex items-center justify-between px-1.5 py-1 select-none" }, React.createElement("div", { className: "flex items-center gap-2 min-w-0" }, React.createElement("div", {
+			}, React.createElement("div", { className: "flex items-center justify-between px-1 py-1 select-none" }, React.createElement("div", { className: "flex items-center gap-2 min-w-0" }, React.createElement("div", {
 				className: "w-2.5 h-2.5 rounded-full shrink-0 shadow-xs",
 				style: {
 					backgroundColor: col.dotColor,
@@ -872,8 +954,8 @@ var ZeroFactoryDashboard = (function(exports) {
 				"aria-expanded": isInfoOpen,
 				title: isInfoOpen ? `Hide ${col.title} lane info` : `Show ${col.title} lane info`,
 				onClick: () => toggleLaneInfo(col.id),
-				className: "inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-serif italic font-bold leading-none border transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 " + (isInfoOpen ? "bg-indigo-500/25 text-indigo-200 border-indigo-400/60" : "bg-slate-800/80 text-slate-400 border-slate-700/70 hover:text-slate-200 hover:border-slate-500")
-			}, "i")), React.createElement("span", { className: "text-[0.6875rem] font-bold px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700/60 text-slate-400 font-mono" }, colTasks.length)), isInfoOpen && React.createElement("div", {
+				className: "inline-flex items-center justify-center w-8 h-8 lg:w-5 lg:h-5 rounded-full text-[11px] lg:text-[10px] font-serif italic font-bold leading-none border transition-colors cursor-pointer shrink-0 " + (isInfoOpen ? "bg-indigo-500/25 text-indigo-200 border-indigo-400/60" : "bg-slate-800/80 text-slate-300 border-slate-700/70 hover:text-white hover:border-slate-500")
+			}, "i")), React.createElement("span", { className: "text-[0.6875rem] font-bold px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700/60 text-slate-300 font-mono tabular-nums" }, colTasks.length)), isInfoOpen && React.createElement("div", {
 				role: "region",
 				"aria-label": `${col.title} lane information`,
 				className: "rounded-lg border border-slate-700/70 bg-slate-950/75 p-2.5 text-xs space-y-2 shadow-inner"
@@ -894,7 +976,7 @@ var ZeroFactoryDashboard = (function(exports) {
 					role: "button",
 					tabIndex: 0,
 					"aria-label": `Open task ${t.id}: ${t.title}`,
-					className: "group bg-slate-800/70 hover:bg-slate-800/95 border rounded-lg p-3 space-y-2.5 shadow-xs hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-all duration-150 cursor-grab active:cursor-grabbing hover:-translate-y-0.5 " + (isRunning ? "border-emerald-500/60 shadow-[0_0_12px_rgba(16,185,129,0.25)]" : "border-slate-700/60 hover:border-slate-600"),
+					className: "group bg-slate-800/70 hover:bg-slate-800/95 border rounded-lg p-3 space-y-2 shadow-xs hover:shadow-md transition-all duration-150 cursor-pointer lg:cursor-grab lg:active:cursor-grabbing " + (isRunning ? "border-emerald-500/60" : "border-slate-700/60 hover:border-slate-600"),
 					draggable: true,
 					onDragStart: (e) => handleDragStart(e, t),
 					onClick: () => loadTaskDetails(t.id),
@@ -1007,17 +1089,17 @@ var ZeroFactoryDashboard = (function(exports) {
 				})(), t.stage === "triage" && React.createElement("div", { className: "flex flex-col gap-1 pt-1 border-t border-slate-700/40" }, React.createElement("div", { className: "flex items-center gap-1" }, React.createElement("button", {
 					type: "button",
 					onClick: (e) => handleTriageTask && handleTriageTask(t.id, "grill", e),
-					className: "flex-1 py-1 px-1.5 rounded text-[10px] font-semibold text-indigo-300 hover:text-white bg-indigo-950/60 hover:bg-indigo-900 border border-indigo-500/30 transition-all flex items-center justify-center gap-1 cursor-pointer truncate shadow-2xs",
+					className: "flex-1 py-2 lg:py-1 px-2 min-h-[44px] lg:min-h-0 rounded text-xs lg:text-[10px] font-semibold text-indigo-200 hover:text-white bg-indigo-950/60 hover:bg-indigo-900 border border-indigo-500/30 transition-all flex items-center justify-center gap-1 cursor-pointer truncate shadow-2xs",
 					title: "Grill Me: fast 1-turn clarification & trade-offs interview"
 				}, React.createElement("span", null, "🧭"), React.createElement("span", null, "Grill")), React.createElement("button", {
 					type: "button",
 					onClick: (e) => handleTriageTask && handleTriageTask(t.id, "egm", e),
-					className: "flex-1 py-1 px-1.5 rounded text-[10px] font-semibold text-purple-300 hover:text-white bg-purple-950/60 hover:bg-purple-900 border border-purple-500/30 transition-all flex items-center justify-center gap-1 cursor-pointer truncate shadow-2xs",
+					className: "flex-1 py-2 lg:py-1 px-2 min-h-[44px] lg:min-h-0 rounded text-xs lg:text-[10px] font-semibold text-purple-200 hover:text-white bg-purple-950/60 hover:bg-purple-900 border border-purple-500/30 transition-all flex items-center justify-center gap-1 cursor-pointer truncate shadow-2xs",
 					title: "Run EGM Spec: 2-stage spec drafting and adversarial audit"
 				}, React.createElement("span", null, "🐘"), React.createElement("span", null, "EGM"))), React.createElement("button", {
 					type: "button",
 					onClick: (e) => handleTriageTask && handleTriageTask(t.id, "auto_egm", e),
-					className: "w-full py-1 px-1.5 rounded text-[10px] font-semibold text-amber-300 hover:text-white bg-amber-950/50 hover:bg-amber-900/70 border border-amber-500/30 transition-all flex items-center justify-center gap-1 cursor-pointer truncate shadow-2xs",
+					className: "w-full py-2 lg:py-1 px-2 min-h-[44px] lg:min-h-0 rounded text-xs lg:text-[10px] font-semibold text-amber-200 hover:text-white bg-amber-950/50 hover:bg-amber-900/70 border border-amber-500/30 transition-all flex items-center justify-center gap-1 cursor-pointer truncate shadow-2xs",
 					title: "Auto EGM: no interview; drafts & audits spec and parks for human approval"
 				}, React.createElement("span", null, "⚡"), React.createElement("span", null, "Auto EGM"))), React.createElement("div", { className: "flex items-center justify-between pt-1 border-t border-slate-700/40 text-[0.6875rem] text-slate-400" }, React.createElement("span", { className: "text-[0.6875rem] text-slate-500" }, timeAgo(t.updated_at || t.created_at)), React.createElement("div", { className: "flex items-center gap-1.5" }, t.comment_count > 0 && React.createElement("span", {
 					className: "inline-flex items-center px-1.5 py-0.5 rounded text-[0.6875rem] bg-slate-700/50 text-slate-300 hover:text-white cursor-pointer",
@@ -1025,7 +1107,7 @@ var ZeroFactoryDashboard = (function(exports) {
 				}, "💬 " + t.comment_count), t.status !== "done" && React.createElement("button", {
 					type: "button",
 					"aria-label": `Advance task ${t.id} to next column`,
-					className: "inline-flex items-center justify-center w-7 h-7 rounded-md bg-slate-700/60 hover:bg-indigo-600 text-slate-300 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-colors cursor-pointer text-xs leading-none font-bold",
+					className: "inline-flex items-center justify-center w-11 h-11 lg:w-8 lg:h-8 rounded-md bg-slate-700/60 hover:bg-indigo-600 text-slate-200 hover:text-white transition-colors cursor-pointer text-sm lg:text-xs leading-none font-bold",
 					onClick: (e) => handleAdvanceTask(t, e),
 					title: "Move to next column"
 				}, "→"))));
@@ -1056,8 +1138,11 @@ var ZeroFactoryDashboard = (function(exports) {
 		return React.createElement("div", {
 			role: toast.type === "error" ? "alert" : "status",
 			"aria-live": toast.type === "error" ? "assertive" : "polite",
-			style: { zIndex: 999999 },
-			className: "fixed top-16 left-4 right-4 lg:top-6 lg:left-auto lg:right-6 px-4 py-3 rounded-xl font-semibold text-sm shadow-2xl flex items-center gap-2.5 transition-all duration-200 border pointer-events-auto " + (toast.type === "error" ? "bg-rose-950/95 text-rose-200 border-rose-700 shadow-rose-950/80" : toast.type === "success" ? "bg-emerald-950/95 text-emerald-200 border-emerald-700 shadow-emerald-950/80" : "bg-indigo-950/95 text-indigo-200 border-indigo-700 shadow-indigo-950/80")
+			style: {
+				zIndex: 999999,
+				top: "max(1rem, env(safe-area-inset-top, 0px))"
+			},
+			className: "fixed left-4 right-4 lg:left-auto lg:right-6 px-4 py-3 rounded-xl font-semibold text-sm shadow-2xl flex items-center gap-2 transition-all duration-200 border pointer-events-auto " + (toast.type === "error" ? "bg-rose-950/95 text-rose-200 border-rose-700 shadow-rose-950/80" : toast.type === "success" ? "bg-emerald-950/95 text-emerald-200 border-emerald-700 shadow-emerald-950/80" : "bg-indigo-950/95 text-indigo-200 border-indigo-700 shadow-indigo-950/80")
 		}, toast.message);
 	}
 	//#endregion
@@ -1069,7 +1154,7 @@ var ZeroFactoryDashboard = (function(exports) {
 	* mobile menubar and sidebar stacking context.
 	*/
 	function Modal(props) {
-		const { isOpen = true, onClose, title, subtitle, icon, iconBg, header, headerExtra, subHeader, footer, maxWidth = "max-w-4xl", children, className = "", bodyClassName = "p-4 sm:p-6 space-y-4 overflow-y-auto zfk-scrollbar flex-1", footerClassName = "flex flex-wrap items-center justify-end gap-2 sm:gap-2.5 px-4 sm:px-6 py-3 sm:py-3.5 border-t border-slate-800 bg-slate-900/50 shrink-0", onSubmit } = props;
+		const { isOpen = true, onClose, title, subtitle, icon, iconBg, header, headerExtra, subHeader, footer, maxWidth = "max-w-4xl", children, className = "", bodyClassName = "p-4 sm:p-6 space-y-4 overflow-y-auto zfk-scrollbar zfk-scroll-contain flex-1", footerClassName = "flex flex-wrap items-center justify-end gap-2 sm:gap-3 px-4 sm:px-6 py-3 sm:py-4 border-t border-slate-800 bg-slate-900/50 shrink-0 zfk-safe-bottom-lg", onSubmit } = props;
 		const { Dialog, DialogContent, DialogTitle } = SDK.components || {};
 		const useHostDialog = Boolean(Dialog && DialogContent);
 		useEffect(() => {
@@ -1093,7 +1178,7 @@ var ZeroFactoryDashboard = (function(exports) {
 		const headerNode = header !== void 0 ? header : title || onClose ? React.createElement("div", { className: "flex items-center justify-between gap-2 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-800 shrink-0 bg-slate-900/60" }, React.createElement("div", { className: "flex items-center gap-3 min-w-0 pr-2" }, icon && React.createElement("div", { className: `w-9 h-9 rounded-xl ${iconBg || "bg-gradient-to-br from-indigo-500 to-indigo-700"} flex items-center justify-center font-bold text-white shadow-md text-base shrink-0` }, icon), React.createElement("div", { className: "min-w-0" }, typeof title === "string" ? React.createElement("h2", { className: "text-base font-bold text-white m-0 truncate" }, title) : title, subtitle && React.createElement("p", { className: "text-xs text-slate-400 font-medium m-0 truncate" }, subtitle))), React.createElement("div", { className: "flex items-center gap-2 shrink-0" }, headerExtra, onClose && React.createElement("button", {
 			type: "button",
 			"aria-label": "Close dialog",
-			className: "text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-colors text-lg leading-none cursor-pointer w-8 h-8 flex items-center justify-center",
+			className: "text-slate-300 hover:text-white p-2 rounded-lg hover:bg-slate-800 transition-colors text-lg leading-none cursor-pointer w-11 h-11 sm:w-8 sm:h-8 flex items-center justify-center",
 			onClick: onClose,
 			title: "Close"
 		}, "✕"))) : null;
@@ -1144,14 +1229,14 @@ var ZeroFactoryDashboard = (function(exports) {
 			onClick: (e) => e.stopPropagation()
 		}, innerContent)));
 		return React.createElement("div", {
-			className: "fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs pt-16 px-2.5 pb-2.5 sm:p-4 lg:pt-4 overflow-y-auto",
+			className: "fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-xs p-0 sm:p-4 overflow-y-auto",
 			onClick: () => onClose && onClose()
 		}, React.createElement(onSubmit ? "form" : "div", {
 			role: "dialog",
 			"aria-modal": "true",
 			"aria-label": typeof title === "string" ? title : "Dialog",
 			onSubmit,
-			className: `bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl w-full ${maxWidth} max-h-[85dvh] lg:max-h-[92dvh] flex flex-col overflow-hidden text-slate-100 ${className}`,
+			className: `bg-slate-900 border border-slate-800 rounded-t-2xl sm:rounded-2xl shadow-2xl w-full ${maxWidth} max-h-[90dvh] sm:max-h-[92dvh] flex flex-col overflow-hidden text-slate-100 ${className}`,
 			onClick: (e) => e.stopPropagation()
 		}, innerContent));
 	}
@@ -6860,7 +6945,7 @@ var ZeroFactoryDashboard = (function(exports) {
 				setIsTogglingDispatcher(false);
 			}
 		};
-		return React.createElement("div", { className: "zerofactory-root w-full" }, React.createElement("div", { className: "max-w-[1600px] mx-auto p-4 md:p-6 space-y-6 text-slate-100 font-sans antialiased min-h-screen" }, React.createElement(Header, {
+		return React.createElement("div", { className: "zerofactory-root w-full" }, React.createElement("div", { className: "max-w-[1600px] mx-auto px-3 pt-3 pb-24 md:p-6 space-y-4 md:space-y-6 text-slate-100 font-sans antialiased min-h-[100dvh]" }, React.createElement(Header, {
 			activeView,
 			setActiveView,
 			hasActiveAgents,

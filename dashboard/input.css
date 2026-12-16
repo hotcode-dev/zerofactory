@@ -29,6 +29,92 @@
   box-sizing: border-box;
 }
 
+/* Mobile-native platform baseline & zero-specificity scoped control resets
+ * (Preflight is omitted so it won't leak into host UI; :where() + @layer base
+ * guarantees Tailwind v4 @layer utilities always win over these defaults.) */
+@layer base {
+  :where(.zerofactory-root) {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    overscroll-behavior-y: contain;
+  }
+
+  :where(.zerofactory-root button) {
+    background-color: transparent;
+    border: 0;
+    color: inherit;
+    font: inherit;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  :where(.zerofactory-root a),
+  :where(.zerofactory-root [role="button"]) {
+    touch-action: manipulation;
+  }
+
+  :where(.zerofactory-root [role="button"]) {
+    -webkit-touch-callout: none;
+  }
+
+  :where(.zerofactory-root input:not([type="checkbox"]):not([type="radio"])),
+  :where(.zerofactory-root textarea),
+  :where(.zerofactory-root select) {
+    color: inherit;
+    font: inherit;
+    border: 0;
+  }
+}
+
+/* Prevent iOS Safari auto-zoom on focus without disabling user zoom */
+@media (pointer: coarse) {
+  :where(.zerofactory-root input:not([type="checkbox"]):not([type="radio"])),
+  :where(.zerofactory-root textarea),
+  :where(.zerofactory-root select) {
+    font-size: 16px;
+  }
+}
+
+/* Immediate press feedback on touch/pointer down */
+:where(.zerofactory-root button:not(:disabled)):active {
+  transform: scale(0.98);
+}
+
+/* Guaranteed visible keyboard focus indicator */
+:where(.zerofactory-root button):focus-visible,
+:where(.zerofactory-root a):focus-visible,
+:where(.zerofactory-root [role="button"]):focus-visible,
+:where(.zerofactory-root input):focus-visible,
+:where(.zerofactory-root select):focus-visible,
+:where(.zerofactory-root textarea):focus-visible {
+  outline: 2px solid #818cf8;
+  outline-offset: 2px;
+}
+
+/* Safe-area helpers for notched phones & home indicators */
+.zfk-safe-bottom {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+}
+
+.zfk-safe-bottom-lg {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+}
+
+.zfk-scroll-contain {
+  overscroll-behavior: contain;
+}
+
+/* Hide scrollbars cleanly on horizontal mobile strips */
+.zfk-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.zfk-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Custom Zero Factory keyframes and animations */
 @keyframes zfk-pulse {
   0%, 100% {

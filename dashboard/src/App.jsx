@@ -1965,7 +1965,7 @@ export function ZeroFactoryKanbanApp() {
     { className: "zerofactory-root w-full" },
     React.createElement(
       "div",
-      { className: "max-w-[1600px] mx-auto p-4 md:p-6 space-y-6 text-slate-100 font-sans antialiased min-h-screen" },
+      { className: "max-w-[1600px] mx-auto px-3 pt-3 pb-24 md:p-6 space-y-4 md:space-y-6 text-slate-100 font-sans antialiased min-h-[100dvh]" },
       React.createElement(Header, {
         activeView,
         setActiveView,

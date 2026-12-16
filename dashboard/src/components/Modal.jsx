@@ -22,8 +22,8 @@ export function Modal(props) {
     maxWidth = "max-w-4xl",
     children,
     className = "",
-    bodyClassName = "p-4 sm:p-6 space-y-4 overflow-y-auto zfk-scrollbar flex-1",
-    footerClassName = "flex flex-wrap items-center justify-end gap-2 sm:gap-2.5 px-4 sm:px-6 py-3 sm:py-3.5 border-t border-slate-800 bg-slate-900/50 shrink-0",
+    bodyClassName = "p-4 sm:p-6 space-y-4 overflow-y-auto zfk-scrollbar zfk-scroll-contain flex-1",
+    footerClassName = "flex flex-wrap items-center justify-end gap-2 sm:gap-3 px-4 sm:px-6 py-3 sm:py-4 border-t border-slate-800 bg-slate-900/50 shrink-0 zfk-safe-bottom-lg",
     onSubmit
   } = props;
 
@@ -83,7 +83,7 @@ export function Modal(props) {
                   {
                     type: "button",
                     "aria-label": "Close dialog",
-                    className: "text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-colors text-lg leading-none cursor-pointer w-8 h-8 flex items-center justify-center",
+                    className: "text-slate-300 hover:text-white p-2 rounded-lg hover:bg-slate-800 transition-colors text-lg leading-none cursor-pointer w-11 h-11 sm:w-8 sm:h-8 flex items-center justify-center",
                     onClick: onClose,
                     title: "Close"
                   },
@@ -178,7 +178,7 @@ export function Modal(props) {
   return React.createElement(
     "div",
     {
-      className: "fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs pt-16 px-2.5 pb-2.5 sm:p-4 lg:pt-4 overflow-y-auto",
+      className: "fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-xs p-0 sm:p-4 overflow-y-auto",
       onClick: () => onClose && onClose()
     },
     React.createElement(
@@ -188,7 +188,7 @@ export function Modal(props) {
         "aria-modal": "true",
         "aria-label": typeof title === "string" ? title : "Dialog",
         onSubmit: onSubmit,
-        className: `bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl w-full ${maxWidth} max-h-[85dvh] lg:max-h-[92dvh] flex flex-col overflow-hidden text-slate-100 ${className}`,
+        className: `bg-slate-900 border border-slate-800 rounded-t-2xl sm:rounded-2xl shadow-2xl w-full ${maxWidth} max-h-[90dvh] sm:max-h-[92dvh] flex flex-col overflow-hidden text-slate-100 ${className}`,
         onClick: (e) => e.stopPropagation()
       },
       innerContent
