@@ -17,7 +17,7 @@ from dashboard.routes.boards import (
     sync_board_gh_issues_endpoint,
 )
 from dispatcher import worktree as dispatcher_worktree
-from dispatcher.scheduler import _package_and_open_pr
+from dispatcher.scheduler import _package_and_open_pr, _poll_pr_and_route_review
 
 
 def _params(fn) -> list[str]:
@@ -147,5 +147,30 @@ def test_handle_pr_conflict_from_github_has_no_title_or_db_path_params():
         "repo_path",
         "tenant",
         "board_slug",
+        "now",
+    ]
+
+
+# --- 8. scheduler._poll_pr_and_route_review: cascade-orphaned `db_path` -----
+
+
+def test_poll_pr_and_route_review_has_no_db_path_param():
+    # Orphaned by PR #141 + #143: the param's only body reads were the
+    # db_path arguments of the setup_worktree and
+    # _handle_pr_conflict_from_github calls inside this function. The prod
+    # caller passes positionally, so pin the full ordered list to also guard
+    # against positional shifts (a dropped/added arg would land `now` in the
+    # wrong slot).
+    params = _params(_poll_pr_and_route_review)
+    assert "db_path" not in params
+    assert params == [
+        "conn",
+        "cursor",
+        "row",
+        "meta",
+        "workspace_path",
+        "repo_path",
+        "board_slug",
+        "tenant",
         "now",
     ]
