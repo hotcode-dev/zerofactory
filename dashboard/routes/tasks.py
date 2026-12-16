@@ -1845,6 +1845,7 @@ def split_task(task_id: str, req: TaskSplitRequest | None = None):
                 "auto_egm",
                 "triage_phase",
                 "goldfish_audit",
+                "goldfish_revision_count",
             ):
                 child_meta.pop(k, None)
             child_meta["decomposed_from"] = task_id
@@ -2554,6 +2555,7 @@ def reject_task(task_id: str, req: TaskRejectRequest):
 
         meta.pop("awaiting_approval", None)
         meta.pop("goldfish_audit", None)
+        meta.pop("goldfish_revision_count", None)
         revision_count = int(meta.get("revision_count", 0)) + 1
         meta["revision_count"] = revision_count
 

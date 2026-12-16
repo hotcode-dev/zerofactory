@@ -1149,14 +1149,20 @@ def test_harvest_goldfish_audit_parses_verdicts_ignores_tool_calls_and_is_idempo
         "SELECT status, assignee, metadata FROM tasks WHERE id = 't-gf-1'"
     ).fetchone()
     assert row["status"] == "triage"
-    assert row["assignee"] == "human"
+    assert row["assignee"] == "zf-orchestrator"
     saved = json.loads(row["metadata"])
-    assert saved["triage_phase"] == "human_approval"
-    assert saved["awaiting_approval"] is True
+    assert saved["triage_phase"] == "elephant_drafting"
+    assert not saved.get("awaiting_approval")
+    assert saved["goldfish_revision_count"] == 1
     assert saved["goldfish_audit"]["verdict"] == "revision_requested"
     assert saved["goldfish_audit"]["has_blockers"] is True
     assert saved["goldfish_audit"]["blocker_count"] == 1
     assert saved["goldfish_audit"]["session_id"] == "sess-gf-1"
+    auto_rev_acts = conn.execute(
+        "SELECT details FROM task_activity WHERE task_id = 't-gf-1' AND action = 'spec_auto_revision'"
+    ).fetchall()
+    assert len(auto_rev_acts) == 1
+    assert "auto-round 1/2" in auto_rev_acts[0]["details"]
 
     comments = conn.execute(
         "SELECT author, body FROM task_comments WHERE task_id = 't-gf-1'"
@@ -1186,6 +1192,166 @@ def test_harvest_goldfish_audit_parses_verdicts_ignores_tool_calls_and_is_idempo
         "SELECT action FROM task_activity WHERE task_id = 't-gf-1' AND action = 'spec_audit_unparseable'"
     ).fetchall()
     assert len(acts) == 1
+    conn.close()
+
+
+def test_harvest_goldfish_audit_falls_back_to_user_message_and_cwd_when_title_null(
+    tmp_path: Path,
+):
+    """When session_id is missing and sessions.title is NULL/auto-titled, harvest via user prompt or cwd."""
+    import dispatcher
+    from dispatcher.reaper import _harvest_goldfish_audit
+
+    now = 9200
+    state_db = tmp_path / "goldfish_null_title.db"
+    s_conn = sqlite3.connect(str(state_db))
+    s_conn.execute(
+        "CREATE TABLE sessions (id TEXT PRIMARY KEY, title TEXT, cwd TEXT, started_at REAL)"
+    )
+    s_conn.execute(
+        "CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, role TEXT, content TEXT, tool_calls TEXT, timestamp REAL)"
+    )
+    s_conn.executemany(
+        "INSERT INTO sessions (id, title, cwd, started_at) VALUES (?, ?, ?, ?)",
+        [
+            ("sess-msg-fallback", None, "/tmp/other", now - 10),
+            (
+                "sess-cwd-fallback",
+                "Auto-generated title without ID",
+                "/worktrees/t-gf-cwd/repo",
+                now - 10,
+            ),
+        ],
+    )
+    s_conn.executemany(
+        "INSERT INTO messages (session_id, role, content, tool_calls, timestamp) VALUES (?, ?, ?, ?, ?)",
+        [
+            (
+                "sess-msg-fallback",
+                "user",
+                "Task ID: t-gf-msg\nTitle: Render markdown\n",
+                None,
+                now - 10,
+            ),
+            (
+                "sess-msg-fallback",
+                "assistant",
+                "All claims verified.\n\n### SPEC AUDIT: APPROVED",
+                None,
+                now - 5,
+            ),
+            (
+                "sess-cwd-fallback",
+                "assistant",
+                "Looks good.\n\n### SPEC AUDIT: APPROVED",
+                None,
+                now - 5,
+            ),
+        ],
+    )
+    s_conn.commit()
+    s_conn.close()
+
+    conn = _make_full_reaper_conn()
+    with patch.object(dispatcher, "resolve_profile_state_db", return_value=state_db):
+        audit_msg = _harvest_goldfish_audit(conn, "t-gf-msg", None, now - 15, {}, now)
+        audit_cwd = _harvest_goldfish_audit(conn, "t-gf-cwd", None, now - 15, {}, now)
+
+    assert audit_msg["verdict"] == "approved"
+    assert audit_msg["has_blockers"] is False
+    assert audit_msg["session_id"] == "sess-msg-fallback"
+
+    assert audit_cwd["verdict"] == "approved"
+    assert audit_cwd["has_blockers"] is False
+    assert audit_cwd["session_id"] == "sess-cwd-fallback"
+    conn.close()
+
+
+def test_goldfish_auto_revision_parks_at_human_approval_on_approved_unparseable_or_cap(
+    tmp_path: Path,
+):
+    """Goldfish parks in human_approval when verdict is approved, unparseable, or auto-revision cap (2) is reached."""
+    import dispatcher
+    from dispatcher.config import _active_workers
+    from dispatcher.reaper import MAX_GOLDFISH_AUTO_REVISIONS
+
+    now = 9300
+    state_db = _make_goldfish_state_db(
+        tmp_path / "goldfish_cap.db",
+        sessions=[
+            ("sess-ok", "Task ID: t-ok", now - 20),
+            ("sess-cap", "Task ID: t-cap", now - 20),
+        ],
+        messages=[
+            (
+                "sess-ok",
+                "assistant",
+                "Clean.\n\n### SPEC AUDIT: APPROVED",
+                None,
+                now - 5,
+            ),
+            (
+                "sess-cap",
+                "assistant",
+                "- 🔴 **Blocker**: Still broken\n\n### SPEC AUDIT: REVISION REQUESTED",
+                None,
+                now - 5,
+            ),
+        ],
+    )
+
+    conn = _make_full_reaper_conn()
+    cases = [
+        ("t-ok", "sess-ok", 7201, 0),
+        ("t-cap", "sess-cap", 7202, MAX_GOLDFISH_AUTO_REVISIONS),
+        ("t-unp", "sess-missing", 7203, 0),
+    ]
+    for tid, sid, pid, gf_rev in cases:
+        meta = {
+            "egm": True,
+            "auto_egm": True,
+            "triage_phase": "goldfish_auditing",
+            "worker_pid": pid,
+            "session_id": sid,
+            "started_at": now - 25,
+            "goldfish_revision_count": gf_rev,
+        }
+        conn.execute(
+            "INSERT INTO tasks (id, title, status, assignee, worker_pid, started_at, metadata, created_at, updated_at) "
+            "VALUES (?, ?, 'running', 'zf-goldfish', ?, ?, ?, ?, ?)",
+            (tid, tid, pid, now - 25, json.dumps(meta), now - 50, now - 25),
+        )
+        proc = MagicMock()
+        proc.pid = pid
+        proc.poll.return_value = 0
+        _active_workers[tid] = proc
+    conn.commit()
+
+    try:
+        with patch.object(
+            dispatcher, "resolve_profile_state_db", return_value=state_db
+        ):
+            reaped = reap_active_workers(conn.cursor(), now=now)
+            conn.commit()
+    finally:
+        for tid, _, _, _ in cases:
+            _active_workers.pop(tid, None)
+
+    assert reaped == 3
+    for tid, expected_verdict in (
+        ("t-ok", "approved"),
+        ("t-cap", "revision_requested"),
+        ("t-unp", "unparseable"),
+    ):
+        row = conn.execute(
+            "SELECT status, assignee, metadata FROM tasks WHERE id = ?", (tid,)
+        ).fetchone()
+        assert row["status"] == "triage"
+        assert row["assignee"] == "human"
+        saved = json.loads(row["metadata"])
+        assert saved["triage_phase"] == "human_approval"
+        assert saved["awaiting_approval"] is True
+        assert saved["goldfish_audit"]["verdict"] == expected_verdict
     conn.close()
 
 

@@ -139,6 +139,7 @@ def _compute_stuck_state(
 _EGM_TRIAGE_PHASES = frozenset(
     {"elephant_drafting", "goldfish_auditing", "human_approval"}
 )
+MAX_GOLDFISH_AUTO_REVISIONS = 2
 
 _SPEC_AUDIT_VERDICT_RE = re.compile(
     r"^SPEC\s+AUDIT:\s*(APPROVED|REVISION[_ ]REQUESTED)$",
@@ -255,6 +256,39 @@ def _harvest_goldfish_audit(
                         """,
                         (min_started, f"%Task ID: {task_id}%"),
                     ).fetchone()
+                    if not s_row:
+                        s_row = s_cur.execute(
+                            """
+                            SELECT s.id FROM sessions s
+                            JOIN messages m ON m.session_id = s.id
+                            WHERE s.started_at >= ?
+                              AND m.role = 'user'
+                              AND m.content IS NOT NULL
+                              AND m.content LIKE ?
+                            ORDER BY s.started_at DESC, m.id ASC
+                            LIMIT 1
+                            """,
+                            (min_started, f"%Task ID: {task_id}%"),
+                        ).fetchone()
+                    if not s_row:
+                        cols = {
+                            r[1]
+                            for r in s_cur.execute(
+                                "PRAGMA table_info(sessions)"
+                            ).fetchall()
+                        }
+                        if "cwd" in cols:
+                            s_row = s_cur.execute(
+                                """
+                                SELECT id FROM sessions
+                                WHERE started_at >= ?
+                                  AND cwd IS NOT NULL
+                                  AND cwd LIKE ?
+                                ORDER BY started_at DESC
+                                LIMIT 1
+                                """,
+                                (min_started, f"%{task_id}%"),
+                            ).fetchone()
                     if s_row:
                         resolved_session_id = str(s_row[0])
 
@@ -550,7 +584,7 @@ def reap_active_workers(cursor: sqlite3.Cursor, now: int) -> int:
                     meta["blocked_reason"] = None
                     meta["awaiting_interview"] = True
                 elif curr_asgn == "zf-goldfish":
-                    meta["goldfish_audit"] = _harvest_goldfish_audit(
+                    audit_result = _harvest_goldfish_audit(
                         conn,
                         task_id,
                         finished_session_id,
@@ -558,10 +592,32 @@ def reap_active_workers(cursor: sqlite3.Cursor, now: int) -> int:
                         meta,
                         now,
                     )
-                    target_status = "triage"
-                    target_asgn = "human"
-                    meta["triage_phase"] = "human_approval"
-                    meta["awaiting_approval"] = True
+                    meta["goldfish_audit"] = audit_result
+                    goldfish_revisions = int(meta.get("goldfish_revision_count") or 0)
+                    if (
+                        audit_result.get("verdict") == "revision_requested"
+                        and goldfish_revisions < MAX_GOLDFISH_AUTO_REVISIONS
+                    ):
+                        goldfish_revisions += 1
+                        meta["goldfish_revision_count"] = goldfish_revisions
+                        meta.pop("awaiting_approval", None)
+                        meta["triage_phase"] = "elephant_drafting"
+                        target_status = "triage"
+                        target_asgn = "zf-orchestrator"
+                        conn.execute(
+                            "INSERT INTO task_activity (task_id, actor, action, details, created_at) "
+                            "VALUES (?, 'dispatcher', 'spec_auto_revision', ?, ?)",
+                            (
+                                task_id,
+                                f"Goldfish requested revision (auto-round {goldfish_revisions}/{MAX_GOLDFISH_AUTO_REVISIONS}); returned to zf-orchestrator",
+                                now,
+                            ),
+                        )
+                    else:
+                        target_status = "triage"
+                        target_asgn = "human"
+                        meta["triage_phase"] = "human_approval"
+                        meta["awaiting_approval"] = True
                 elif curr_asgn == "zf-orchestrator" and (
                     meta.get("triage_phase") == "elephant_drafting"
                     or meta.get("egm")

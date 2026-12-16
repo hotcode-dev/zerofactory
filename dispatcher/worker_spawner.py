@@ -398,11 +398,13 @@ def spawn_agent_worker(
             or task_meta.get("category") == "epic"
         )
         revision_count = int(task_meta.get("revision_count") or 0)
+        goldfish_revision_count = int(task_meta.get("goldfish_revision_count") or 0)
+        total_revision_round = revision_count + goldfish_revision_count
         existing_spec = str(task_meta.get("specification") or "").strip()
         prior_spec_block = (
-            f"### 📄 Previous Specification Draft (Revision Round {revision_count}):\n"
+            f"### 📄 Previous Specification Draft (Revision Round {total_revision_round}):\n"
             f"```markdown\n{existing_spec}\n```\n\n"
-            if (revision_count > 0 and existing_spec)
+            if (total_revision_round > 0 and existing_spec)
             else ""
         )
 
@@ -557,7 +559,9 @@ def spawn_agent_worker(
             or description
             or "No specification recorded."
         )
-        revision_count = int(task_meta.get("revision_count", 0))
+        revision_count = int(task_meta.get("revision_count", 0)) + int(
+            task_meta.get("goldfish_revision_count", 0)
+        )
 
         goal_instructions = (
             f"Your role as Spec Auditor (zf-goldfish):\n"

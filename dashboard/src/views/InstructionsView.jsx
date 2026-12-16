@@ -275,7 +275,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
                   title: "Sequential EGM / Auto EGM",
                   badge: "Todo ➔ Running",
                   bcolor: "text-purple-100 bg-purple-900/90 border-purple-500/70",
-                  desc: "zf-orchestrator drafts the technical spec (pausing in Human: interview for interactive EGM, or committing to reversible defaults in Auto EGM), then read-only zf-goldfish runs a zero-context audit (spec_audit) whose verdict is harvested deterministically into Human: spec_approval."
+                  desc: "zf-orchestrator drafts the technical spec (pausing in Human: interview for interactive EGM, or committing to reversible defaults in Auto EGM), then read-only zf-goldfish runs a zero-context audit (spec_audit). REVISION REQUESTED verdicts auto-route back to zf-orchestrator (up to 2 rounds) before parking in Human: spec_approval."
                 },
                 {
                   num: "3",

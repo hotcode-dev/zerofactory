@@ -111,7 +111,7 @@ Zero Factory organizes work into **Project Boards** that contain one or more equ
 | `awaiting_interview`, `last_interview_reply` | orchestrator grill flow | Human interview state |
 | `source` | `create_task`, `issues/importer.py`, `setup_common.py` | Task provenance (`operator`, `idle_scanner`, `github_issue`, `jira_issue`, `setup`) |
 | `auto_egm`, `specification_updated_at` | `create_task`, `triage_task`, `update_task` | Standalone non-interactive Auto EGM flag and Unix timestamp of last non-empty specification save (verified `>= started_at` by `reaper.py`) |
-| `goldfish_audit` | `reaper.py` (`_harvest_goldfish_audit`) | Deterministic audit summary harvested from `zf-goldfish` `state.db`: `{verdict: approved\|revision_requested\|unparseable, has_blockers, blocker_count, summary, audited_at, session_id}` |
+| `goldfish_audit`, `goldfish_revision_count` | `reaper.py` (`_harvest_goldfish_audit`) | Deterministic audit summary harvested from `zf-goldfish` `state.db` (`{verdict: approved\|revision_requested\|unparseable, has_blockers, blocker_count, summary, audited_at, session_id}`) plus bounded Goldfish→Elephant auto-revision counter (`0..2`; reset on human `reject`) |
 | `target_repos` | task creator, orchestrator, split flow | List of target repo aliases for multi-repo triage tasks |
 | `decomposed_into` | `split_task` API/CLI | IDs of child tasks generated during triage decomposition |
 

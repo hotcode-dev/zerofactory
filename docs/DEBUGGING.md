@@ -76,7 +76,7 @@ Reading the `metadata` blob is the fastest "why" check:
 | `last_worker_failure` | worker crash/timeout detail (retcode, reason, time) |
 | `precommit_retries` / `worker_failure_retries` / `conflict_retries` | which budget is exhausted, and how much is left |
 | `sessions[]` | every LLM handoff: agent, PID, start/end, `quality_mode`, `reasoning_override`, `max_turns_override`, outcome (`finished`/`aborted`/`timed_out`/`failed`) |
-| `auto_egm` / `specification_updated_at` / `goldfish_audit` | standalone Auto EGM flag, timestamp of last spec save, and deterministic `zf-goldfish` verdict (`approved` / `revision_requested` / `unparseable`) harvested from `zf-goldfish` `state.db` |
+| `auto_egm` / `specification_updated_at` / `goldfish_audit` / `goldfish_revision_count` | standalone Auto EGM flag, timestamp of last spec save, deterministic `zf-goldfish` verdict (`approved` / `revision_requested` / `unparseable`) harvested from `zf-goldfish` `state.db`, and Goldfish→Elephant auto-revision count (max 2 before parking in `spec_approval`) |
 | `awaiting_pr` / `close_pr` / `packaged_by` | pending system intent (see FLOWS.md §2.2) |
 | `spawning_at` | claim-time spawn-in-flight marker (Unix epoch). The reaper refuses to orphan-recover a `running` task within `ZEROFACTORY_SPAWN_GRACE_SECONDS` (default 180s) of this stamp — the window where `worker_pid`/`sessions[]` are not yet written. |
 
