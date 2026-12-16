@@ -28,6 +28,7 @@ from .config import (
     _last_idle_scan_times,
     _log,
     get_board_quality_mode,
+    is_board_enabled,
     is_worker_or_child_process,
     load_settings,
     StepTracker,
@@ -103,7 +104,7 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
 
                 # 1. Unblock tasks whose parent dependencies are all done
                 cursor.execute("""
-                    SELECT id, title FROM tasks
+                    SELECT id, title, board_slug FROM tasks
                     WHERE status = 'blocked'
                     AND id IN (SELECT child_id FROM task_links WHERE link_type = 'blocks' OR link_type IS NULL)
                     AND NOT EXISTS (
@@ -115,6 +116,8 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                     )
                 """)
                 for row in cursor.fetchall():
+                    if not is_board_enabled(cursor, row["board_slug"]):
+                        continue
                     transition_task(conn, row["id"], "todo", actor="dispatcher")
                     cursor.execute(
                         "INSERT INTO task_activity (task_id, actor, action, details, created_at) VALUES (?, 'dispatcher', 'unblock', 'All parent dependencies satisfied; moved to todo', ?)",
@@ -230,6 +233,8 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                             or llm_workers >= max_llm_workers
                         ):
                             break
+                        if not is_board_enabled(cursor, row["board_slug"]):
+                            continue
                         task_id = str(row["id"])
                         proc = _active_workers.get(task_id)
                         if proc is not None and proc.poll() is None:
@@ -424,15 +429,29 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                         elif assignee == "zf-goldfish":
                             meta["triage_phase"] = "goldfish_auditing"
 
-                        cursor.execute(
-                            "UPDATE tasks SET status = ?, updated_at = ?, metadata = ? WHERE id = ? AND (status = 'todo' OR (status = 'triage' AND assignee = 'zf-orchestrator'))",
-                            (
-                                target_dispatch_status,
-                                now,
-                                json.dumps({**meta, "spawning_at": now}),
-                                task_id,
-                            ),
-                        )
+                        try:
+                            cursor.execute(
+                                "UPDATE tasks SET status = ?, updated_at = ?, metadata = ? "
+                                "WHERE id = ? AND (status = 'todo' OR (status = 'triage' AND assignee = 'zf-orchestrator')) "
+                                "AND NOT EXISTS (SELECT 1 FROM boards b WHERE b.slug = tasks.board_slug AND COALESCE(b.enabled, 1) = 0)",
+                                (
+                                    target_dispatch_status,
+                                    now,
+                                    json.dumps({**meta, "spawning_at": now}),
+                                    task_id,
+                                ),
+                            )
+                        except sqlite3.OperationalError:
+                            cursor.execute(
+                                "UPDATE tasks SET status = ?, updated_at = ?, metadata = ? "
+                                "WHERE id = ? AND (status = 'todo' OR (status = 'triage' AND assignee = 'zf-orchestrator'))",
+                                (
+                                    target_dispatch_status,
+                                    now,
+                                    json.dumps({**meta, "spawning_at": now}),
+                                    task_id,
+                                ),
+                            )
                         if cursor.rowcount == 0:
                             continue
                         conn.commit()
@@ -484,6 +503,27 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                             conn.commit()
                             continue
 
+                        if not is_board_enabled(cursor, row["board_slug"]):
+                            _log.info(
+                                "Board '%s' was disabled mid-spawn for %s; terminating worker PID %s",
+                                row["board_slug"],
+                                task_id,
+                                pid,
+                            )
+                            try:
+                                _disp.stop_task_worker(task_id, cursor=cursor, pid=pid)
+                            except Exception:
+                                pass
+                            revert_status = (
+                                "triage" if task_orig_status == "triage" else "todo"
+                            )
+                            cursor.execute(
+                                "UPDATE tasks SET status = ?, updated_at = ? WHERE id = ? AND status = 'running'",
+                                (revert_status, now, task_id),
+                            )
+                            conn.commit()
+                            continue
+
                         sessions_list = meta.get("sessions")
                         if not isinstance(sessions_list, list):
                             sessions_list = []
@@ -515,12 +555,12 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
 
                         try:
                             cursor.execute(
-                                "UPDATE tasks SET worker_pid = ?, started_at = ?, metadata = ?, updated_at = ? WHERE id = ?",
+                                "UPDATE tasks SET worker_pid = ?, started_at = ?, metadata = ?, updated_at = ? WHERE id = ? AND status = 'running'",
                                 (pid, now, json.dumps(meta), now, task_id),
                             )
                         except sqlite3.OperationalError:
                             cursor.execute(
-                                "UPDATE tasks SET metadata = ?, updated_at = ? WHERE id = ?",
+                                "UPDATE tasks SET metadata = ?, updated_at = ? WHERE id = ? AND status = 'running'",
                                 (json.dumps(meta), now, task_id),
                             )
                         cursor.execute(
@@ -575,6 +615,8 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                                OR (status = 'done' AND (workspace_path IS NOT NULL OR metadata LIKE '%"close_pr": true%'))
                         """)
                     for row in cursor.fetchall():
+                        if not is_board_enabled(cursor, row["board_slug"]):
+                            continue
                         task_id = str(row["id"])
                         title = row["title"]
                         assignee = row["assignee"]
@@ -853,7 +895,7 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                         if llm_workers >= max_llm_workers:
                             break
                         board_slug = str(b_row["slug"] or "")
-                        if not board_slug:
+                        if not board_slug or not is_board_enabled(cursor, board_slug):
                             continue
 
                         cron_cfg = _disp.get_scanner_cron_config(board_slug)

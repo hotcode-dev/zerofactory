@@ -195,6 +195,10 @@ class BoardUpdate(BaseModel):
         default=None,
         description="Enable creation-time standalone Auto EGM routing for new non-external triage tasks",
     )
+    enabled: bool | None = Field(
+        default=None,
+        description="Enable or pause autonomous execution for this board",
+    )
     additional_reviewer_usernames: list[str] | None = Field(
         default=None,
         description="Additional GitHub usernames whose PR feedback is trusted",

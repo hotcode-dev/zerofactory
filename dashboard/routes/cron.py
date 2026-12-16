@@ -166,7 +166,12 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
 
     # 3. Per-board improvement scanners and openwiki sync
     try:
-        cursor.execute("SELECT slug, description FROM boards ORDER BY slug ASC")
+        try:
+            cursor.execute(
+                "SELECT slug, description, COALESCE(enabled, 1) AS enabled FROM boards ORDER BY slug ASC"
+            )
+        except Exception:
+            cursor.execute("SELECT slug, description FROM boards ORDER BY slug ASC")
         boards = cursor.fetchall()
     except Exception:
         boards = []
@@ -186,6 +191,7 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
         slug = b_dict.get("slug")
         if not slug:
             continue
+        board_enabled = bool(b_dict.get("enabled", 1))
 
         if get_scanner_cron_config:
             try:
@@ -208,8 +214,10 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
             }
 
         is_running = slug in active_pids or slug in _active_scanners
-        is_enabled = scanner_cfg.get("enabled", False) and scanner_cfg.get(
-            "scan_on_idle", False
+        is_enabled = (
+            board_enabled
+            and scanner_cfg.get("enabled", False)
+            and scanner_cfg.get("scan_on_idle", False)
         )
         last_run = scanner_cfg.get("last_run_timestamp") or None
         cooldown = scanner_cfg.get(
@@ -262,7 +270,7 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
                 "last_error": "",
             }
         po_running = slug in active_po_pids or slug in _active_po_ideations
-        po_enabled = bool(po_cfg.get("enabled", False))
+        po_enabled = board_enabled and bool(po_cfg.get("enabled", False))
         po_interval = int(
             po_cfg.get("interval_hours", PO_IDEATION_DEFAULT_INTERVAL_HOURS)
         )
@@ -314,7 +322,9 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
         )
 
         openwiki_job_id = f"zero-factory-openwiki-update-{slug}"
-        openwiki_enabled = _is_job_enabled(openwiki_job_id, default=True)
+        openwiki_enabled = board_enabled and _is_job_enabled(
+            openwiki_job_id, default=True
+        )
         jobs.append(
             {
                 "id": openwiki_job_id,
@@ -362,8 +372,28 @@ def trigger_builtin_job(job_id: str) -> Dict[str, Any]:
                 return {"ok": False, "error": f"Dispatch cycle error: {e}"}
         return {"ok": True, "message": "Queue watchdog triggered"}
 
+    def _check_board_enabled_for_job(board_slug: str) -> Dict[str, Any] | None:
+        try:
+            with get_db_conn() as conn:
+                row = conn.execute(
+                    "SELECT COALESCE(enabled, 1) FROM boards WHERE slug = ?",
+                    (board_slug,),
+                ).fetchone()
+                if row is not None and not bool(row[0]):
+                    return {
+                        "ok": False,
+                        "status_code": 409,
+                        "error": f"Board '{board_slug}' is disabled; re-enable it first.",
+                    }
+        except Exception:
+            pass
+        return None
+
     if job_id.startswith("zero-factory-improvement-scanner-"):
         slug = job_id.replace("zero-factory-improvement-scanner-", "")
+        disabled_err = _check_board_enabled_for_job(slug)
+        if disabled_err is not None:
+            return disabled_err
         if spawn_board_scanner:
             try:
                 with get_db_conn() as conn:
@@ -389,6 +419,9 @@ def trigger_builtin_job(job_id: str) -> Dict[str, Any]:
 
     if job_id.startswith("zero-factory-po-ideation-"):
         slug = job_id.replace("zero-factory-po-ideation-", "")
+        disabled_err = _check_board_enabled_for_job(slug)
+        if disabled_err is not None:
+            return disabled_err
         if evaluate_po_wake_gate and spawn_board_po_ideation:
             try:
                 now_ts = int(time.time())
@@ -424,6 +457,9 @@ def trigger_builtin_job(job_id: str) -> Dict[str, Any]:
 
     if job_id.startswith("zero-factory-openwiki-update-"):
         slug = job_id.replace("zero-factory-openwiki-update-", "")
+        disabled_err = _check_board_enabled_for_job(slug)
+        if disabled_err is not None:
+            return disabled_err
         return {"ok": True, "message": f"OpenWiki sync triggered for board '{slug}'"}
 
     return {"ok": False, "error": f"Unknown job '{job_id}'"}
@@ -620,7 +656,8 @@ def run_builtin_cron_job(job_id: str):
     res = trigger_builtin_job(job_id)
     if not res.get("ok"):
         raise HTTPException(
-            status_code=400, detail=res.get("error", "Failed to run job")
+            status_code=int(res.get("status_code") or 400),
+            detail=res.get("error", "Failed to run job"),
         )
     return res
 

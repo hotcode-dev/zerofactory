@@ -913,6 +913,17 @@ def register(ctx: Any):
             help="Enable or disable creation-time Auto EGM routing for new non-external triage tasks",
         )
 
+        p_bdisable = board_subs.add_parser(
+            "disable",
+            help="Pause/disable a board (stops active workers & background automation)",
+        )
+        p_bdisable.add_argument("slug", help="Board slug to disable")
+
+        p_benable = board_subs.add_parser(
+            "enable", help="Re-enable a paused/disabled board"
+        )
+        p_benable.add_argument("slug", help="Board slug to enable")
+
         p_bdelete = board_subs.add_parser(
             "delete", help="Delete a board and clear its cron scanner job"
         )
@@ -1800,12 +1811,13 @@ def register(ctx: Any):
                 boards = res.get("boards", [])
                 print(f"\nZero Factory Boards ({len(boards)}):")
                 print(
-                    f"{'SLUG':<32} {'TASKS':<8} {'RUNNING':<8} {'MAX RUN':<8} {'QUALITY':<10} {'GIT URL'}"
+                    f"{'SLUG':<32} {'STATUS':<8} {'TASKS':<8} {'RUNNING':<8} {'MAX RUN':<8} {'QUALITY':<10} {'GIT URL'}"
                 )
-                print("-" * 106)
+                print("-" * 115)
                 for b in boards:
+                    b_status = "active" if b.get("enabled", True) else "paused"
                     print(
-                        f"{b['slug']:<32} {b.get('task_count', 0):<8} {b.get('running_count', 0):<8} {b.get('max_concurrent_running', 1):<8} {b.get('quality_mode', 'default'):<10} {b.get('git_url', '')}"
+                        f"{b['slug']:<32} {b_status:<8} {b.get('task_count', 0):<8} {b.get('running_count', 0):<8} {b.get('max_concurrent_running', 1):<8} {b.get('quality_mode', 'default'):<10} {b.get('git_url', '')}"
                     )
                 print()
             elif b_act == "create":
@@ -1844,6 +1856,18 @@ def register(ctx: Any):
                     up_kwargs["auto_egm_enabled"] = args.auto_egm == "on"
                 res = _update_board(args.slug, _BoardUpdate(**up_kwargs))
                 print(f"✓ Updated board '{args.slug}'.")
+            elif b_act == "disable":
+                res = _update_board(args.slug, _BoardUpdate(enabled=False))
+                stopped = res.get("stopped_tasks") or []
+                if stopped:
+                    print(
+                        f"✓ Disabled board '{args.slug}' (stopped {len(stopped)} running task(s): {', '.join(stopped)})."
+                    )
+                else:
+                    print(f"✓ Disabled board '{args.slug}'.")
+            elif b_act == "enable":
+                _update_board(args.slug, _BoardUpdate(enabled=True))
+                print(f"✓ Enabled board '{args.slug}'.")
             elif b_act == "delete":
                 res = _delete_board(args.slug)
                 print(

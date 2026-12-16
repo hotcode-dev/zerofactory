@@ -99,6 +99,7 @@ def _serialize_board_row(
     b["automerge"] = bool(b.get("automerge", 0))
     b["quality_mode"] = normalize_quality_mode(b.get("quality_mode"))
     b["auto_egm_enabled"] = bool(b.get("auto_egm_enabled", 0))
+    b["enabled"] = bool(b.get("enabled", 1))
 
     cursor.execute(
         "SELECT id, board_slug, repo_alias, git_url, target_branch, additional_reviewer_usernames, created_at, updated_at "
@@ -500,11 +501,15 @@ def update_board(slug: str, req: BoardUpdate):
     """Update board metadata and repositories."""
     init_db()
     now = int(time.time())
+    was_enabled = True
+    running_to_stop: list[tuple[str, str]] = []
     with get_db_conn() as conn:
         cursor = conn.cursor()
-        cursor.execute("SELECT slug FROM boards WHERE slug = ?", (slug,))
-        if not cursor.fetchone():
+        cursor.execute("SELECT * FROM boards WHERE slug = ?", (slug,))
+        existing_row = cursor.fetchone()
+        if not existing_row:
             raise HTTPException(status_code=404, detail=f"Board '{slug}' not found")
+        was_enabled = bool(dict(existing_row).get("enabled", 1))
 
         updates = []
         params = []
@@ -530,6 +535,9 @@ def update_board(slug: str, req: BoardUpdate):
         if req.auto_egm_enabled is not None:
             updates.append("auto_egm_enabled = ?")
             params.append(1 if req.auto_egm_enabled else 0)
+        if req.enabled is not None:
+            updates.append("enabled = ?")
+            params.append(1 if req.enabled else 0)
         if req.architecture is not None:
             updates.append("architecture = ?")
             params.append(req.architecture.strip())
@@ -606,11 +614,81 @@ def update_board(slug: str, req: BoardUpdate):
 
         conn.commit()
 
+        if req.enabled is False:
+            cursor.execute(
+                "SELECT id, assignee, metadata FROM tasks WHERE board_slug = ? AND status = 'running'",
+                (slug,),
+            )
+            for _rt in cursor.fetchall():
+                _asgn = (_rt["assignee"] or "").strip()
+                try:
+                    _rmeta = json.loads(_rt["metadata"] or "{}")
+                    if not isinstance(_rmeta, dict):
+                        _rmeta = {}
+                except Exception:
+                    _rmeta = {}
+                _target_st = (
+                    "triage"
+                    if _asgn == "zf-orchestrator"
+                    and _rmeta.get("triage_phase") != "recovery"
+                    else "todo"
+                )
+                running_to_stop.append((_rt["id"], _target_st))
+
         cursor.execute("SELECT * FROM boards WHERE slug = ?", (slug,))
         row = cursor.fetchone()
         board_data = _serialize_board_row(
             cursor, dict(row) if row else {"slug": slug}, include_counts=False
         )
+
+    stopped_tasks: list[str] = []
+    if req.enabled is False:
+        try:
+            try:
+                from ...dispatcher import kill_board_background_jobs
+            except (ImportError, ValueError):
+                from dispatcher import kill_board_background_jobs  # type: ignore
+            kill_board_background_jobs(slug)
+        except Exception as e:
+            _log.warning(
+                "Failed terminating background jobs when disabling board %s: %s",
+                slug,
+                e,
+            )
+
+        if running_to_stop:
+            try:
+                from .tasks import stop_task_session
+            except (ImportError, ValueError):
+                from routes.tasks import stop_task_session  # type: ignore
+            for _tid, _target_st in running_to_stop:
+                try:
+                    stop_task_session(
+                        _tid,
+                        to_status=_target_st,
+                        trigger_dispatch=False,
+                        comment="⏸ Board paused; worker stopped.",
+                    )
+                    stopped_tasks.append(_tid)
+                except Exception as e:
+                    _log.warning(
+                        "Failed stopping running task %s when disabling board %s: %s",
+                        _tid,
+                        slug,
+                        e,
+                    )
+    elif req.enabled is True and not was_enabled:
+        if not os.environ.get("ZEROFACTORY_SKIP_DISPATCHER") and not os.environ.get(
+            "ZEROFACTORY_DISABLE_DISPATCHER"
+        ):
+            try:
+                from .tasks import _trigger_async_dispatch
+            except (ImportError, ValueError):
+                from routes.tasks import _trigger_async_dispatch  # type: ignore
+            try:
+                _trigger_async_dispatch("board_enabled")
+            except Exception as e:
+                _log.debug("Failed triggering dispatch on board enable %s: %s", slug, e)
 
     try:
         try:
@@ -631,7 +709,10 @@ def update_board(slug: str, req: BoardUpdate):
                     "Failed to sync cron jobs after updating board %s: %s", slug, e
                 )
 
-    return {"ok": True, "slug": slug, "board": board_data}
+    resp: dict[str, Any] = {"ok": True, "slug": slug, "board": board_data}
+    if req.enabled is False:
+        resp["stopped_tasks"] = stopped_tasks
+    return resp
 
 
 @router.get("/boards/{slug}/repositories")

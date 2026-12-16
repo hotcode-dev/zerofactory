@@ -177,6 +177,26 @@ def get_board_auto_egm_enabled(conn_or_cursor: Any, board_slug: str | None) -> b
     return False
 
 
+def is_board_enabled(conn_or_cursor: Any, board_slug: str | None) -> bool:
+    """Safely look up ``boards.enabled`` with minimal-DB fallback to ``True``."""
+    if not board_slug or conn_or_cursor is None:
+        return True
+    try:
+        row = conn_or_cursor.execute(
+            "SELECT COALESCE(enabled, 1) FROM boards WHERE slug = ?",
+            (board_slug,),
+        ).fetchone()
+        if row is not None:
+            try:
+                val = row["enabled"]
+            except Exception:
+                val = row[0]
+            return bool(val)
+    except Exception:
+        pass
+    return True
+
+
 def resolve_max_review_rounds(quality_mode: Any) -> int:
     """Resolve PR review round cap (valid positive env override beats board quality_mode)."""
     raw_env = os.environ.get("ZEROFACTORY_MAX_REVIEW_ROUNDS")

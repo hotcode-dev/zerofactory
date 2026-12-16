@@ -147,6 +147,7 @@ export function ZeroFactoryKanbanApp() {
       automerge: false,
       quality_mode: "default",
       auto_egm_enabled: false,
+      enabled: true,
       additional_reviewer_usernames: "",
       auto_setup_precommit: true
     });
@@ -163,6 +164,7 @@ export function ZeroFactoryKanbanApp() {
       automerge: false,
       quality_mode: "default",
       auto_egm_enabled: false,
+      enabled: true,
       additional_reviewer_usernames: ""
     });
 
@@ -1483,7 +1485,7 @@ export function ZeroFactoryKanbanApp() {
           ? newTaskForm.board_slug
           : (selectedBoard && selectedBoard !== "all"
             ? selectedBoard
-            : (boards[0] ? boards[0].slug : ""));
+            : ((boards.find((b) => b.enabled !== false) || boards[0])?.slug || ""));
         const chosenBoardObj = (boards || []).find((b) => b.slug === chosenBoard);
         const chosenRepos = (chosenBoardObj && chosenBoardObj.repositories) || [];
         const defaultRepo = chosenRepos[0];
@@ -1700,6 +1702,7 @@ export function ZeroFactoryKanbanApp() {
           automerge: Boolean(curr.automerge),
           quality_mode: curr.quality_mode === "thorough" ? "thorough" : "default",
           auto_egm_enabled: Boolean(curr.auto_egm_enabled),
+          enabled: curr.enabled !== false,
           additional_reviewer_usernames: Array.isArray(curr.additional_reviewer_usernames) ? curr.additional_reviewer_usernames.join(", ") : ""
         });
         (curr.repositories || []).forEach((r) => {
@@ -1740,12 +1743,15 @@ export function ZeroFactoryKanbanApp() {
             automerge: Boolean(editBoardForm.automerge),
             quality_mode: editBoardForm.quality_mode === "thorough" ? "thorough" : "default",
             auto_egm_enabled: Boolean(editBoardForm.auto_egm_enabled),
+            enabled: Boolean(editBoardForm.enabled !== false),
             repositories: formattedRepos
           })
         });
         showToast("Board '" + editBoardForm.slug + "' updated!", "success");
         setShowEditBoardModal(false);
         await loadBoards();
+        await loadTasksAndStats(selectedBoard);
+        await loadCronJobs();
       } catch (err) {
         showToast("Failed to update board: " + err.message, "error");
       }

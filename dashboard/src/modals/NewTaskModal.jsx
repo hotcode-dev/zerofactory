@@ -276,7 +276,7 @@ export function NewTaskModal(props) {
               })
             )
           ),
-          Boolean(activeBoardObj && activeBoardObj.auto_egm_enabled && newTaskForm.status === "triage") &&
+          Boolean(activeBoardObj && activeBoardObj.enabled !== false && activeBoardObj.auto_egm_enabled && newTaskForm.status === "triage") &&
           React.createElement(
             "div",
             { className: "p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200 text-[11px] leading-relaxed flex items-start gap-2" },

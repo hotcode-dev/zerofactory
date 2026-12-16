@@ -50,6 +50,15 @@ def get_stats(board: str | None = None):
         if board and board != "all":
             base_filter += " AND board_slug = ?"
             params.append(board)
+        else:
+            try:
+                cursor.execute("SELECT enabled FROM boards LIMIT 1")
+                base_filter += (
+                    " AND (board_slug IS NULL OR board_slug NOT IN ("
+                    "SELECT slug FROM boards WHERE COALESCE(enabled, 1) = 0))"
+                )
+            except Exception:
+                pass
 
         # Status breakdown
         cursor.execute(

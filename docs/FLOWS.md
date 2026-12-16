@@ -75,6 +75,7 @@ Zero Factory organizes work into **Project Boards** that contain one or more equ
   - `max_concurrent_running`: Caps concurrent active tasks for this project (default 1).
   - `auto_record_memory`: Automatic convention & gotcha extraction toggle.
   - `auto_egm_enabled`: Opt-in flag (`0`/`1`, default `0`) enabling creation-time Auto EGM routing for new non-external `triage` tasks while board EGM WIP `< 2`.
+  - `enabled`: Active/paused flag (`1`/`0`, default `1`). Setting `enabled=0` (via Dashboard or `hermes zerofactory board disable <slug>`) immediately stops running task workers and background scans, skips the board across all dispatcher/cron/OpenWiki cycles, and hides its tasks from the **All Boards** view without deleting tasks, memories, or configuration.
   - `jira_url`: Linked Jira Cloud project / filter URL.
 - **Equal Peer Repositories (`board_repositories`)**:
   - Each repository is an equal first-class peer (`board_slug`, `repo_alias`, `git_url`, `target_branch`, `additional_reviewer_usernames`).
@@ -584,6 +585,6 @@ On `thorough` boards, workers also receive `--reasoning high` as a floor (omitte
 | `ZEROFACTORY_SKIP_GH_API` | unset | skip GitHub API calls |
 
 - **Storage & Migrations**: Backed by embedded SQLite (`kanban.db` / `zerofactory.db`) in WAL mode. Schema is managed via ordered migrations (`migrations/0001_initial_schema.sql` through `migrations/0003_po_ideation_and_auto_egm.sql`).
-- **Board Settings (`boards`)**: `slug`, `description` (product goals for PO Ideation), `architecture`, `max_concurrent_running`, `auto_record_memory`, `automerge`, `quality_mode`, `auto_egm_enabled`, `jira_url`.
+- **Board Settings (`boards`)**: `slug`, `description` (product goals for PO Ideation), `architecture`, `max_concurrent_running`, `auto_record_memory`, `automerge`, `quality_mode`, `auto_egm_enabled`, `enabled`, `jira_url`.
 - **Repository Settings (`board_repositories`)**: `repo_alias`, `git_url`, `target_branch`, `additional_reviewer_usernames`.
 - **Global Settings (dashboard)**: `max_active_tasks`, `max_concurrent_llm_workers`, Langfuse tracing, auto-record toggle.

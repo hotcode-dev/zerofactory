@@ -41,6 +41,7 @@ try:
     from ...dispatcher import (
         AUTO_EGM_BOARD_WIP_CAP,
         get_board_auto_egm_enabled,
+        is_board_enabled,
         transition_task,
     )
 except (ImportError, ValueError):
@@ -48,11 +49,13 @@ except (ImportError, ValueError):
         from dispatcher import (  # type: ignore
             AUTO_EGM_BOARD_WIP_CAP,
             get_board_auto_egm_enabled,
+            is_board_enabled,
             transition_task,
         )
     except (ImportError, ValueError):
         AUTO_EGM_BOARD_WIP_CAP = 2
         get_board_auto_egm_enabled = lambda _c, _b: False  # type: ignore
+        is_board_enabled = lambda _c, _b: True  # type: ignore
         transition_task = None
 
 try:
@@ -205,9 +208,12 @@ def list_tasks(
     query = "SELECT * FROM tasks WHERE 1=1"
     params: list[Any] = []
 
+    exclude_disabled = False
     if board and board != "all":
         query += " AND board_slug = ?"
         params.append(board)
+    else:
+        exclude_disabled = True
     if repo:
         query += " AND repo_alias = ?"
         params.append(repo)
@@ -225,11 +231,21 @@ def list_tasks(
         s = f"%{search}%"
         params.extend([s, s, s])
 
-    query += " ORDER BY CASE priority WHEN 'P0' THEN 0 WHEN 'P1' THEN 1 WHEN 'P2' THEN 2 WHEN 'P3' THEN 3 ELSE 4 END, created_at DESC"
+    order_clause = " ORDER BY CASE priority WHEN 'P0' THEN 0 WHEN 'P1' THEN 1 WHEN 'P2' THEN 2 WHEN 'P3' THEN 3 ELSE 4 END, created_at DESC"
+    disabled_clause = (
+        " AND (board_slug IS NULL OR board_slug NOT IN ("
+        "SELECT slug FROM boards WHERE COALESCE(enabled, 1) = 0))"
+    )
 
     with get_db_conn() as conn:
         cursor = conn.cursor()
-        cursor.execute(query, params)
+        if exclude_disabled:
+            try:
+                cursor.execute(query + disabled_clause + order_clause, params)
+            except Exception:
+                cursor.execute(query + order_clause, params)
+        else:
+            cursor.execute(query + order_clause, params)
         rows = cursor.fetchall()
         tasks = [row_to_dict(r) for r in rows]
 
@@ -364,7 +380,14 @@ def create_task(req: TaskCreate):
         else:
             board_slug = None
         if not board_slug:
-            cursor.execute("SELECT slug FROM boards ORDER BY created_at ASC LIMIT 1")
+            try:
+                cursor.execute(
+                    "SELECT slug FROM boards ORDER BY COALESCE(enabled, 1) DESC, created_at ASC LIMIT 1"
+                )
+            except Exception:
+                cursor.execute(
+                    "SELECT slug FROM boards ORDER BY created_at ASC LIMIT 1"
+                )
             row = cursor.fetchone()
             board_slug = row[0] if row else ""
 
@@ -502,6 +525,7 @@ def create_task(req: TaskCreate):
             and status_val == "triage"
             and assignee_val == "human"
             and not is_external_task
+            and is_board_enabled(cursor, board_slug)
             and get_board_auto_egm_enabled(cursor, board_slug)
         ):
             cursor.execute(
@@ -682,7 +706,13 @@ def get_task_session(task_id: str):
 
 
 @router.post("/tasks/{task_id}/stop")
-def stop_task_session(task_id: str, to_status: str | None = "blocked"):
+def stop_task_session(
+    task_id: str,
+    to_status: str | None = "blocked",
+    *,
+    trigger_dispatch: bool = True,
+    comment: str | None = None,
+):
     """Safely terminate any running AI session / worker for the task and update status."""
     init_db()
     now = int(time.time())
@@ -744,15 +774,19 @@ def stop_task_session(task_id: str, to_status: str | None = "blocked"):
         meta.pop("session_id", None)
         meta.pop("started_at", None)
 
-        target_status = to_status if to_status in ["blocked", "todo"] else "blocked"
-        if target_status == "todo":
+        target_status = (
+            to_status if to_status in ("blocked", "todo", "triage") else "blocked"
+        )
+        if target_status in ("todo", "triage"):
             meta.pop("blocked_reason", None)
             meta.pop("blocked_reason_type", None)
 
         assignee = resolve_status_assignee(
             target_status,
             current_assignee=task.get("assignee"),
+            metadata=meta,
         )
+        stop_comment = comment or "⏹ AI session manually stopped by user."
         if transition_task:
             transition_task(
                 conn,
@@ -764,7 +798,7 @@ def stop_task_session(task_id: str, to_status: str | None = "blocked"):
                 else None,
                 metadata_patch=meta,
                 actor="user",
-                comment="⏹ AI session manually stopped by user.",
+                comment=stop_comment,
             )
         else:
             cursor.execute(
@@ -776,8 +810,8 @@ def stop_task_session(task_id: str, to_status: str | None = "blocked"):
                 (task_id, now),
             )
             cursor.execute(
-                "INSERT INTO task_comments (task_id, author, body, created_at) VALUES (?, 'user', '⏹ AI session manually stopped by user.', ?)",
-                (task_id, now),
+                "INSERT INTO task_comments (task_id, author, body, created_at) VALUES (?, 'user', ?, ?)",
+                (task_id, stop_comment, now),
             )
 
         # Mark ended_at in profile state.db if session_id is active
@@ -809,7 +843,8 @@ def stop_task_session(task_id: str, to_status: str | None = "blocked"):
         conn.commit()
 
         if (
-            target_status == "todo"
+            trigger_dispatch
+            and target_status == "todo"
             and not os.environ.get("ZEROFACTORY_SKIP_DISPATCHER")
             and not os.environ.get("ZEROFACTORY_DISABLE_DISPATCHER")
         ):

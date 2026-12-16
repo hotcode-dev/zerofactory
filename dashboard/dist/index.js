@@ -380,7 +380,8 @@ var ZeroFactoryDashboard = (function(exports) {
 		}, React.createElement("span", { className: "text-amber-400" }, "⚠"), "No Boards (Click to + Create)");
 		const isAll = selectedBoard === "all" || !selectedBoard;
 		const currentBoard = boards.find((b) => b.slug === selectedBoard);
-		const totalTasksAllBoards = boards.reduce((acc, b) => acc + (b.task_count || 0), 0);
+		const enabledBoards = boards.filter((b) => b.enabled !== false);
+		const totalTasksAllBoards = enabledBoards.reduce((acc, b) => acc + (b.task_count || 0), 0);
 		const activeWorkersByBoard = {};
 		if (Array.isArray(liveSessions)) liveSessions.forEach((s) => {
 			if (s.is_alive || s.status === "ongoing" || s.status === "running" || s.is_active) {
@@ -392,7 +393,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			const fromSessions = activeWorkersByBoard[b.slug] || 0;
 			return Math.max(b.running_count || 0, fromSessions);
 		};
-		const totalRunningAllBoards = boards.reduce((acc, b) => acc + getRunningCount(b), 0);
+		const totalRunningAllBoards = enabledBoards.reduce((acc, b) => acc + getRunningCount(b), 0);
 		const currentRunningWorkers = isAll ? totalRunningAllBoards : currentBoard ? getRunningCount(currentBoard) : activeWorkersByBoard[selectedBoard] || 0;
 		const filteredBoards = boards.filter((b) => {
 			if (!search.trim()) return true;
@@ -420,7 +421,10 @@ var ZeroFactoryDashboard = (function(exports) {
 		}, isAll ? React.createElement("span", { className: "w-5 h-5 rounded-md bg-indigo-950/80 border border-indigo-700/60 text-indigo-400 flex items-center justify-center text-[10px] font-bold" }, "🌐") : React.createElement("span", { className: "w-5 h-5 rounded-md bg-purple-950/80 border border-purple-700/60 text-purple-300 flex items-center justify-center text-[10px] font-bold" }, currentBoard?.slug?.slice(0, 2).toUpperCase() || "BD"), React.createElement("div", { className: "flex items-center gap-1.5 text-left" }, React.createElement("span", { className: "font-semibold text-slate-100 max-w-[140px] truncate" }, isAll ? "All Boards" : currentBoard?.slug || selectedBoard), React.createElement("span", { className: "text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700/70 text-slate-400" }, isAll ? totalTasksAllBoards : currentBoard?.task_count || 0)), currentRunningWorkers > 0 && React.createElement("span", {
 			className: "inline-flex items-center gap-1 text-[10px] font-medium text-amber-300 bg-amber-950/60 border border-amber-800/60 px-1.5 py-0.5 rounded-full",
 			title: `${currentRunningWorkers} active worker(s) running`
-		}, React.createElement("span", { className: "w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" }), currentRunningWorkers), !isAll && currentBoard?.quality_mode === "thorough" && React.createElement("span", {
+		}, React.createElement("span", { className: "w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" }), currentRunningWorkers), !isAll && currentBoard?.enabled === false && React.createElement("span", {
+			className: "text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600/80 text-slate-400",
+			title: "Board is paused (automation disabled)"
+		}, "PAUSED"), !isAll && currentBoard?.quality_mode === "thorough" && React.createElement("span", {
 			className: "text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-950/80 border border-indigo-700/70 text-indigo-300",
 			title: "Thorough quality mode active (high reasoning floor, elevated turns, 3 review rounds)"
 		}, "THOROUGH"), !isAll && currentBoard?.automerge && React.createElement("span", {
@@ -451,7 +455,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			type: "button",
 			onClick: () => handleSelect("all"),
 			className: "w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs text-left transition-colors cursor-pointer " + (isAll ? "bg-indigo-600/15 border border-indigo-500/30 text-indigo-200 font-semibold" : "hover:bg-slate-800/60 text-slate-300 border border-transparent")
-		}, React.createElement("div", { className: "flex items-center gap-2.5 min-w-0" }, React.createElement("span", { className: "w-6 h-6 rounded-lg bg-indigo-950/80 border border-indigo-700/60 text-indigo-400 flex items-center justify-center text-xs shrink-0" }, "🌐"), React.createElement("div", { className: "min-w-0" }, React.createElement("div", { className: "font-medium text-slate-200 truncate" }, "All Boards"), React.createElement("div", { className: "text-[10px] text-slate-400" }, `${boards.length} active project board${boards.length === 1 ? "" : "s"}`))), React.createElement("div", { className: "flex items-center gap-1.5 shrink-0 ml-2" }, totalRunningAllBoards > 0 && React.createElement("span", {
+		}, React.createElement("div", { className: "flex items-center gap-2.5 min-w-0" }, React.createElement("span", { className: "w-6 h-6 rounded-lg bg-indigo-950/80 border border-indigo-700/60 text-indigo-400 flex items-center justify-center text-xs shrink-0" }, "🌐"), React.createElement("div", { className: "min-w-0" }, React.createElement("div", { className: "font-medium text-slate-200 truncate" }, "All Boards"), React.createElement("div", { className: "text-[10px] text-slate-400" }, `${enabledBoards.length} active project board${enabledBoards.length === 1 ? "" : "s"}`))), React.createElement("div", { className: "flex items-center gap-1.5 shrink-0 ml-2" }, totalRunningAllBoards > 0 && React.createElement("span", {
 			className: "w-2 h-2 rounded-full bg-amber-400 animate-pulse",
 			title: `${totalRunningAllBoards} worker(s) active across all boards`
 		}), React.createElement("span", { className: "text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-300" }, totalTasksAllBoards))), boards.length > 0 && React.createElement("div", { className: "my-1 border-t border-slate-800/80" }), filteredBoards.length === 0 ? React.createElement("div", { className: "py-6 text-center text-xs text-slate-400" }, "No boards match your search") : filteredBoards.map((b) => {
@@ -465,7 +469,10 @@ var ZeroFactoryDashboard = (function(exports) {
 				type: "button",
 				onClick: () => handleSelect(b.slug),
 				className: "flex items-center gap-2.5 flex-1 min-w-0 text-left cursor-pointer"
-			}, React.createElement("span", { className: "w-6 h-6 rounded-lg bg-slate-800 border border-slate-700/80 text-slate-300 flex items-center justify-center text-[10px] font-bold font-mono shrink-0 " + (isSelected ? "border-indigo-500/50 text-indigo-300 bg-indigo-950/40" : "") }, b.slug.slice(0, 2).toUpperCase()), React.createElement("div", { className: "min-w-0 flex-1" }, React.createElement("div", { className: "flex items-center gap-1.5" }, React.createElement("span", { className: "font-semibold truncate " + (isSelected ? "text-indigo-200" : "text-slate-200 group-hover/item:text-white") }, b.slug), b.quality_mode === "thorough" && React.createElement("span", {
+			}, React.createElement("span", { className: "w-6 h-6 rounded-lg bg-slate-800 border border-slate-700/80 text-slate-300 flex items-center justify-center text-[10px] font-bold font-mono shrink-0 " + (isSelected ? "border-indigo-500/50 text-indigo-300 bg-indigo-950/40" : "") }, b.slug.slice(0, 2).toUpperCase()), React.createElement("div", { className: "min-w-0 flex-1" }, React.createElement("div", { className: "flex items-center gap-1.5" }, React.createElement("span", { className: "font-semibold truncate " + (isSelected ? "text-indigo-200" : "text-slate-200 group-hover/item:text-white") }, b.slug), b.enabled === false && React.createElement("span", {
+				className: "text-[9px] px-1 py-0.5 rounded font-bold bg-slate-800 text-slate-400 border border-slate-700/80",
+				title: "Board is paused (automation disabled)"
+			}, "PAUSED"), b.quality_mode === "thorough" && React.createElement("span", {
 				className: "text-[9px] px-1 py-0.5 rounded font-bold bg-indigo-950/80 text-indigo-300 border border-indigo-700/60",
 				title: "Thorough quality mode enabled"
 			}, "THOROUGH"), b.automerge && React.createElement("span", {
@@ -585,7 +592,7 @@ var ZeroFactoryDashboard = (function(exports) {
 				} else {
 					if (setNewTaskForm) setNewTaskForm((prev) => ({
 						...prev,
-						board_slug: selectedBoard && selectedBoard !== "all" ? selectedBoard : boards[0] ? boards[0].slug : ""
+						board_slug: selectedBoard && selectedBoard !== "all" ? selectedBoard : (boards.find((b) => b.enabled !== false) || boards[0])?.slug || ""
 					}));
 					if (setShowNewTaskModal) setShowNewTaskModal(true);
 				}
@@ -2676,6 +2683,14 @@ var ZeroFactoryDashboard = (function(exports) {
 							desc: "Update board quality mode or creation-time Auto EGM routing"
 						},
 						{
+							cmd: "hermes zerofactory board disable <slug>",
+							desc: "Pause a board: stop active workers/scans and skip all automation without deleting data"
+						},
+						{
+							cmd: "hermes zerofactory board enable <slug>",
+							desc: "Re-enable a paused board and resume autonomous dispatch"
+						},
+						{
 							cmd: "hermes zerofactory board delete <slug>",
 							desc: "Delete a board and clear its scheduled scanner job"
 						},
@@ -3886,7 +3901,7 @@ var ZeroFactoryDashboard = (function(exports) {
 				...newTaskForm,
 				tenant: e.target.value
 			})
-		}))), Boolean(activeBoardObj && activeBoardObj.auto_egm_enabled && newTaskForm.status === "triage") && React.createElement("div", { className: "p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200 text-[11px] leading-relaxed flex items-start gap-2" }, React.createElement("span", { className: "shrink-0" }, "⚡"), React.createElement("span", null, "Auto EGM is enabled on ", React.createElement("span", { className: "font-mono font-semibold" }, activeBoardObj.slug), ": new Triage tasks automatically start spec drafting and Goldfish audit (up to 2 concurrent EGM tasks) before parking in Human: spec_approval.")), React.createElement("div", { className: "space-y-1.5" }, React.createElement("label", { className: "block text-xs font-semibold text-slate-400 tracking-wide" }, "Pull Request URL (Optional)"), React.createElement("input", {
+		}))), Boolean(activeBoardObj && activeBoardObj.enabled !== false && activeBoardObj.auto_egm_enabled && newTaskForm.status === "triage") && React.createElement("div", { className: "p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200 text-[11px] leading-relaxed flex items-start gap-2" }, React.createElement("span", { className: "shrink-0" }, "⚡"), React.createElement("span", null, "Auto EGM is enabled on ", React.createElement("span", { className: "font-mono font-semibold" }, activeBoardObj.slug), ": new Triage tasks automatically start spec drafting and Goldfish audit (up to 2 concurrent EGM tasks) before parking in Human: spec_approval.")), React.createElement("div", { className: "space-y-1.5" }, React.createElement("label", { className: "block text-xs font-semibold text-slate-400 tracking-wide" }, "Pull Request URL (Optional)"), React.createElement("input", {
 			className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors font-mono",
 			placeholder: "e.g. https://github.com/owner/repo/pull/123",
 			value: newTaskForm.pr_url || "",
@@ -4311,7 +4326,15 @@ var ZeroFactoryDashboard = (function(exports) {
 				...editBoardForm,
 				quality_mode: e.target.value
 			})
-		}, React.createElement("option", { value: "default" }, "Default (profile reasoning, 120/90/60/30 turns, 2 review rounds)"), React.createElement("option", { value: "thorough" }, "Thorough (reasoning floor high, 150/120/80/45 turns, 3 review rounds)")), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Thorough bumps below-high reasoning to high (respecting none and preserving high/xhigh/max/ultra), increases turn floors, and allows 3 PR review rounds.")), React.createElement("div", { className: "pt-1 flex items-center justify-between" }, React.createElement("div", null, React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "🧠 Auto-Record Memory"), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Capture gotchas & conventions automatically from reviewer feedback.")), React.createElement("input", {
+		}, React.createElement("option", { value: "default" }, "Default (profile reasoning, 120/90/60/30 turns, 2 review rounds)"), React.createElement("option", { value: "thorough" }, "Thorough (reasoning floor high, 150/120/80/45 turns, 3 review rounds)")), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Thorough bumps below-high reasoning to high (respecting none and preserving high/xhigh/max/ultra), increases turn floors, and allows 3 PR review rounds.")), React.createElement("div", { className: "pt-2 border-t border-slate-800/60 flex flex-col gap-1.5" }, React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-1" }, React.createElement("div", null, React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "▶️ Board Enabled"), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Uncheck to pause all autonomous dispatch, scanners, PO ideation, and OpenWiki sync for this board.")), React.createElement("input", {
+			type: "checkbox",
+			className: "h-4 w-4 rounded border-slate-700 bg-slate-950 text-indigo-600 focus:ring-indigo-500 cursor-pointer",
+			checked: Boolean(editBoardForm.enabled !== false),
+			onChange: (e) => setEditBoardForm({
+				...editBoardForm,
+				enabled: e.target.checked
+			})
+		})), editBoardForm.enabled === false && React.createElement("div", { className: "p-2 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] leading-relaxed" }, "⏸ Pausing this board immediately stops any running workers and background scans, and hides its tasks from the All Boards view. Tasks, memories, and settings remain preserved.")), React.createElement("div", { className: "pt-1 flex items-center justify-between" }, React.createElement("div", null, React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "🧠 Auto-Record Memory"), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Capture gotchas & conventions automatically from reviewer feedback.")), React.createElement("input", {
 			type: "checkbox",
 			className: "h-4 w-4 rounded border-slate-700 bg-slate-950 text-indigo-600 focus:ring-indigo-500 cursor-pointer",
 			checked: Boolean(editBoardForm.auto_record_memory !== false),
@@ -5156,6 +5179,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			automerge: false,
 			quality_mode: "default",
 			auto_egm_enabled: false,
+			enabled: true,
 			additional_reviewer_usernames: "",
 			auto_setup_precommit: true
 		});
@@ -5171,6 +5195,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			automerge: false,
 			quality_mode: "default",
 			auto_egm_enabled: false,
+			enabled: true,
 			additional_reviewer_usernames: ""
 		});
 		const [precommitStatus, setPrecommitStatus] = useState(null);
@@ -6409,7 +6434,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			if (!newTaskForm.title.trim()) return;
 			try {
 				setIsSubmittingTask(true);
-				const chosenBoard = newTaskForm.board_slug && newTaskForm.board_slug !== "all" ? newTaskForm.board_slug : selectedBoard && selectedBoard !== "all" ? selectedBoard : boards[0] ? boards[0].slug : "";
+				const chosenBoard = newTaskForm.board_slug && newTaskForm.board_slug !== "all" ? newTaskForm.board_slug : selectedBoard && selectedBoard !== "all" ? selectedBoard : (boards.find((b) => b.enabled !== false) || boards[0])?.slug || "";
 				const chosenBoardObj = (boards || []).find((b) => b.slug === chosenBoard);
 				const defaultRepo = (chosenBoardObj && chosenBoardObj.repositories || [])[0];
 				const targetRepoAlias = (newTaskForm.repo_alias || (defaultRepo ? defaultRepo.repo_alias : "")).trim() || void 0;
@@ -6610,6 +6635,7 @@ var ZeroFactoryDashboard = (function(exports) {
 					automerge: Boolean(curr.automerge),
 					quality_mode: curr.quality_mode === "thorough" ? "thorough" : "default",
 					auto_egm_enabled: Boolean(curr.auto_egm_enabled),
+					enabled: curr.enabled !== false,
 					additional_reviewer_usernames: Array.isArray(curr.additional_reviewer_usernames) ? curr.additional_reviewer_usernames.join(", ") : ""
 				});
 				(curr.repositories || []).forEach((r) => {
@@ -6644,12 +6670,15 @@ var ZeroFactoryDashboard = (function(exports) {
 						automerge: Boolean(editBoardForm.automerge),
 						quality_mode: editBoardForm.quality_mode === "thorough" ? "thorough" : "default",
 						auto_egm_enabled: Boolean(editBoardForm.auto_egm_enabled),
+						enabled: Boolean(editBoardForm.enabled !== false),
 						repositories: formattedRepos
 					})
 				});
 				showToast("Board '" + editBoardForm.slug + "' updated!", "success");
 				setShowEditBoardModal(false);
 				await loadBoards();
+				await loadTasksAndStats(selectedBoard);
+				await loadCronJobs();
 			} catch (err) {
 				showToast("Failed to update board: " + err.message, "error");
 			}

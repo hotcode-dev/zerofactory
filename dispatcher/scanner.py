@@ -28,6 +28,7 @@ from .config import (
     _last_idle_scan_times,
     _log,
     get_db_path,
+    is_board_enabled,
     load_settings,
 )
 from .context_builder import build_po_ideation_digest
@@ -105,12 +106,9 @@ def _kill_background_job(
             pid = int(pid_file.read_text().strip())
             if is_pid_alive(pid):
                 try:
-                    os.killpg(os.getpgid(pid), signal.SIGTERM)
+                    terminate_process_group(None, pid)
                 except Exception:
-                    try:
-                        os.kill(pid, signal.SIGTERM)
-                    except Exception:
-                        pass
+                    pass
         except Exception:
             pass
         pid_file.unlink(missing_ok=True)
@@ -514,6 +512,9 @@ def evaluate_po_wake_gate(
     manual: bool = False,
 ) -> tuple[bool, str]:
     """Shared zero-token 6-gate wake check for Step 4, POST /cron/.../run, and GET /cron."""
+    if not is_board_enabled(cursor, board_slug):
+        return False, "board_disabled"
+
     try:
         settings = load_settings(cursor)
     except Exception:
@@ -588,14 +589,27 @@ def evaluate_po_wake_gate(
             ).fetchone()[0]
             if (running_triage + len(active_pos)) > 0:
                 return False, "triage_slot_busy"
-            queued_high_triage = cursor.execute(
-                """
-                SELECT COUNT(*) FROM tasks
-                WHERE priority IN ('P0', 'P1', 'P2')
-                  AND assignee IN ('zf-orchestrator', 'zf-goldfish')
-                  AND status IN ('triage', 'todo')
-                """
-            ).fetchone()[0]
+            try:
+                queued_high_triage = cursor.execute(
+                    """
+                    SELECT COUNT(*) FROM tasks
+                    WHERE priority IN ('P0', 'P1', 'P2')
+                      AND assignee IN ('zf-orchestrator', 'zf-goldfish')
+                      AND status IN ('triage', 'todo')
+                      AND (board_slug IS NULL OR board_slug NOT IN (
+                          SELECT slug FROM boards WHERE COALESCE(enabled, 1) = 0
+                      ))
+                    """
+                ).fetchone()[0]
+            except sqlite3.OperationalError:
+                queued_high_triage = cursor.execute(
+                    """
+                    SELECT COUNT(*) FROM tasks
+                    WHERE priority IN ('P0', 'P1', 'P2')
+                      AND assignee IN ('zf-orchestrator', 'zf-goldfish')
+                      AND status IN ('triage', 'todo')
+                    """
+                ).fetchone()[0]
             if queued_high_triage > 0:
                 return False, "triage_slot_busy"
         except Exception:

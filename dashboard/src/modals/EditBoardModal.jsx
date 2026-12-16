@@ -498,6 +498,33 @@ export function EditBoardModal(props) {
           React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Thorough bumps below-high reasoning to high (respecting none and preserving high/xhigh/max/ultra), increases turn floors, and allows 3 PR review rounds.")
         ),
 
+        // Board Enabled / Paused toggle
+        React.createElement(
+          "div",
+          { className: "pt-2 border-t border-slate-800/60 flex flex-col gap-1.5" },
+          React.createElement(
+            "div",
+            { className: "flex flex-wrap items-center justify-between gap-1" },
+            React.createElement(
+              "div",
+              null,
+              React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "▶️ Board Enabled"),
+              React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Uncheck to pause all autonomous dispatch, scanners, PO ideation, and OpenWiki sync for this board.")
+            ),
+            React.createElement("input", {
+              type: "checkbox",
+              className: "h-4 w-4 rounded border-slate-700 bg-slate-950 text-indigo-600 focus:ring-indigo-500 cursor-pointer",
+              checked: Boolean(editBoardForm.enabled !== false),
+              onChange: (e) => setEditBoardForm({ ...editBoardForm, enabled: e.target.checked })
+            })
+          ),
+          editBoardForm.enabled === false && React.createElement(
+            "div",
+            { className: "p-2 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] leading-relaxed" },
+            "⏸ Pausing this board immediately stops any running workers and background scans, and hides its tasks from the All Boards view. Tasks, memories, and settings remain preserved."
+          )
+        ),
+
         // Auto-Record Memory
         React.createElement(
           "div",

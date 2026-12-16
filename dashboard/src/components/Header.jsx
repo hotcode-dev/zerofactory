@@ -261,7 +261,9 @@ export function Header(props) {
                       if (setNewTaskForm) {
                         setNewTaskForm(prev => ({
                           ...prev,
-                          board_slug: (selectedBoard && selectedBoard !== "all") ? selectedBoard : (boards[0] ? boards[0].slug : "")
+                          board_slug: (selectedBoard && selectedBoard !== "all")
+                            ? selectedBoard
+                            : ((boards.find((b) => b.enabled !== false) || boards[0])?.slug || "")
                         }));
                       }
                       if (setShowNewTaskModal) setShowNewTaskModal(true);

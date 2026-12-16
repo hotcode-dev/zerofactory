@@ -118,6 +118,8 @@ hermes zerofactory start                            # Start foreground dispatche
 hermes zerofactory board list
 hermes zerofactory board create <git_url> [--slug <slug>] [--target-branch <branch>] [--quality-mode default|thorough] [--auto-egm on|off]
 hermes zerofactory board update <slug> [--quality-mode default|thorough] [--auto-egm on|off]
+hermes zerofactory board disable <slug>             # Pause automation & stop running workers
+hermes zerofactory board enable <slug>              # Resume a paused board
 hermes zerofactory setup-repo --board <slug>        # Generate .zerofactory/precommit.sh
 hermes zerofactory setup-openwiki --board <slug>    # Generate openwiki/ agent docs
 

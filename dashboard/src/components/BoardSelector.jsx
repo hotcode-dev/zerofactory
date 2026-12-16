@@ -57,7 +57,8 @@ export function BoardSelector(props) {
 
   const isAll = selectedBoard === "all" || !selectedBoard;
   const currentBoard = boards.find((b) => b.slug === selectedBoard);
-  const totalTasksAllBoards = boards.reduce((acc, b) => acc + (b.task_count || 0), 0);
+  const enabledBoards = boards.filter((b) => b.enabled !== false);
+  const totalTasksAllBoards = enabledBoards.reduce((acc, b) => acc + (b.task_count || 0), 0);
 
   // Count active live workers per board from liveSessions & board metadata
   const activeWorkersByBoard = {};
@@ -75,7 +76,7 @@ export function BoardSelector(props) {
     return Math.max(b.running_count || 0, fromSessions);
   };
 
-  const totalRunningAllBoards = boards.reduce((acc, b) => acc + getRunningCount(b), 0);
+  const totalRunningAllBoards = enabledBoards.reduce((acc, b) => acc + getRunningCount(b), 0);
   const currentRunningWorkers = isAll
     ? totalRunningAllBoards
     : currentBoard
@@ -167,6 +168,19 @@ export function BoardSelector(props) {
             className: "w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"
           }),
           currentRunningWorkers
+        ),
+
+      // Paused Badge on trigger if board is disabled
+      !isAll &&
+        currentBoard?.enabled === false &&
+        React.createElement(
+          "span",
+          {
+            className:
+              "text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600/80 text-slate-400",
+            title: "Board is paused (automation disabled)"
+          },
+          "PAUSED"
         ),
 
       // Thorough Quality Mode Badge on trigger if enabled for this board
@@ -298,7 +312,7 @@ export function BoardSelector(props) {
                   React.createElement(
                     "div",
                     { className: "text-[10px] text-slate-400" },
-                    `${boards.length} active project board${boards.length === 1 ? "" : "s"}`
+                    `${enabledBoards.length} active project board${enabledBoards.length === 1 ? "" : "s"}`
                   )
                 )
               ),
@@ -385,6 +399,16 @@ export function BoardSelector(props) {
                           },
                           b.slug
                         ),
+                        b.enabled === false &&
+                          React.createElement(
+                            "span",
+                            {
+                              className:
+                                "text-[9px] px-1 py-0.5 rounded font-bold bg-slate-800 text-slate-400 border border-slate-700/80",
+                              title: "Board is paused (automation disabled)"
+                            },
+                            "PAUSED"
+                          ),
                         b.quality_mode === "thorough" &&
                           React.createElement(
                             "span",

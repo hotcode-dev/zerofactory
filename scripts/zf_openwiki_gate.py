@@ -467,6 +467,19 @@ def check_openwiki_gate(
     """
     slug = board_slug or resolve_board_slug(repo_dir)
 
+    db_path = get_zerofactory_db_path()
+    if db_path.exists():
+        try:
+            with sqlite3.connect(str(db_path), timeout=5.0) as conn:
+                row = conn.execute(
+                    "SELECT COALESCE(enabled, 1) FROM boards WHERE slug = ?",
+                    (slug,),
+                ).fetchone()
+                if row is not None and not bool(row[0]):
+                    return False, f"Board '{slug}' is disabled; skipping OpenWiki sync."
+        except Exception:
+            pass
+
     force_update = "--force" in sys.argv or os.environ.get(
         "ZEROFACTORY_FORCE_OPENWIKI_UPDATE", ""
     ).lower() in ("1", "true", "yes")
@@ -479,7 +492,6 @@ def check_openwiki_gate(
     except Exception:
         pass
 
-    db_path = get_zerofactory_db_path()
     board_repos: list[dict[str, Any]] = []
     if db_path.exists():
         try:
