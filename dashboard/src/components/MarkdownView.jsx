@@ -139,6 +139,21 @@ export function MarkdownView({ content = "", className = "" }) {
       continue;
     }
 
+    // Fenced code block: ``` ... ``` (optional info string on opener)
+    if (trimmed.startsWith("```")) {
+      flushList();
+      const codeLines = [];
+      i += 1;
+      while (i < rawLines.length && !rawLines[i].trim().startsWith("```")) {
+        codeLines.push(rawLines[i]);
+        i += 1;
+      }
+      elements.push(
+        React.createElement("pre", { key: `code-${i}`, className: "mt-1.5 mb-1 p-2.5 bg-black/40 border border-slate-800 rounded-lg text-[0.6875rem] font-mono text-emerald-300/90 whitespace-pre-wrap overflow-x-auto zfk-scrollbar leading-relaxed" }, React.createElement("code", null, codeLines.join("\n")))
+      );
+      continue;
+    }
+
     // Headers: ### Header
     if (trimmed.startsWith("### ")) {
       flushList();
