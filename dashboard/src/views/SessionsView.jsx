@@ -438,11 +438,11 @@ export function SessionsView(props) {
               // Right Controls: Status & Search
               React.createElement(
                 "div",
-                { className: "flex items-center gap-2" },
+                { className: "flex flex-col sm:flex-row sm:items-center gap-2 w-full md:w-auto min-w-0" },
                 React.createElement(
                   "select",
                   {
-                    className: "bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-300 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer",
+                    className: "bg-slate-800 border border-slate-700 rounded-lg px-2.5 h-9 text-xs text-slate-300 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer w-full sm:w-auto min-w-0",
                     value: sessionsStatusFilter,
                     onChange: (e) => setSessionsStatusFilter(e.target.value)
                   },
@@ -453,9 +453,10 @@ export function SessionsView(props) {
                 React.createElement(
                   "input",
                   {
-                    type: "text",
+                    type: "search",
+                    enterKeyHint: "search",
                     placeholder: "Search sessions, models, tasks...",
-                    className: "bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 w-48 md:w-56",
+                    className: "bg-slate-800 border border-slate-700 rounded-lg px-3 h-9 text-xs text-slate-200 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 w-full sm:w-56 min-w-0",
                     value: sessionsSearchQuery,
                     onChange: (e) => setSessionsSearchQuery(e.target.value)
                   }
@@ -764,9 +765,10 @@ export function SessionsView(props) {
                   React.createElement(
                     "input",
                     {
-                      type: "text",
+                      type: "search",
+                      enterKeyHint: "search",
                       placeholder: "Search memories, tags, author...",
-                      className: "bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 w-44 md:w-56",
+                      className: "bg-slate-800 border border-slate-700 rounded-lg px-3 h-9 text-xs text-slate-200 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 w-full sm:w-56 min-w-0 flex-1",
                       value: memorySearchQuery,
                       onChange: (e) => setMemorySearchQuery(e.target.value)
                     }

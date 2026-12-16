@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { fetchJSON } from "./sdk.js";
 import { API_BASE, COLUMNS, NEXT_STATUS_MAP, STAGE_META } from "./constants.js";
-import { Header } from "./components/Header.jsx";
+import { Header, MobileBottomNav } from "./components/Header.jsx";
 import { StatsBar } from "./components/StatsBar.jsx";
 import { FilterBar } from "./components/FilterBar.jsx";
 import { SetupBanners } from "./components/SetupBanners.jsx";
@@ -1962,10 +1962,13 @@ export function ZeroFactoryKanbanApp() {
 
   return React.createElement(
     "div",
-    { className: "zerofactory-root w-full" },
+    { className: "zerofactory-root flex flex-col w-full h-full min-h-0 flex-1 overflow-hidden" },
     React.createElement(
       "div",
-      { className: "max-w-[1600px] mx-auto px-3 pt-3 pb-24 md:p-6 space-y-4 md:space-y-6 text-slate-100 font-sans antialiased min-h-[100dvh]" },
+      { className: "flex-1 min-h-0 overflow-y-auto overflow-x-hidden zfk-scrollbar zfk-scroll-contain" },
+      React.createElement(
+        "div",
+        { className: "max-w-[1600px] mx-auto px-3 pt-2 pb-4 md:p-6 space-y-3 md:space-y-6 text-slate-100 font-sans antialiased" },
       React.createElement(Header, {
         activeView,
         setActiveView,
@@ -2283,6 +2286,18 @@ export function ZeroFactoryKanbanApp() {
         onResolve: handleResolveDialog
       }),
       React.createElement(Toast, { toast })
-    )
+      )
+    ),
+    React.createElement(MobileBottomNav, {
+      activeView,
+      setActiveView,
+      hasActiveAgents,
+      sessionsList,
+      agentsList,
+      loadSessions,
+      loadAgents,
+      loadMemories,
+      selectedBoard
+    })
   );
 }

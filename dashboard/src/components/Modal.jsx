@@ -69,7 +69,7 @@ export function Modal(props) {
                   "div",
                   { className: "min-w-0" },
                   typeof title === "string"
-                    ? React.createElement("h2", { className: "text-base font-bold text-white m-0 truncate" }, title)
+                    ? React.createElement("h2", { className: "text-sm sm:text-base font-bold text-white leading-snug line-clamp-2 m-0" }, title)
                     : title,
                   subtitle && React.createElement("p", { className: "text-xs text-slate-400 font-medium m-0 truncate" }, subtitle)
                 )
@@ -83,7 +83,7 @@ export function Modal(props) {
                   {
                     type: "button",
                     "aria-label": "Close dialog",
-                    className: "text-slate-300 hover:text-white p-2 rounded-lg hover:bg-slate-800 transition-colors text-lg leading-none cursor-pointer w-11 h-11 sm:w-8 sm:h-8 flex items-center justify-center",
+                    className: "text-slate-300 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition-colors text-base leading-none cursor-pointer w-9 h-9 sm:w-8 sm:h-8 flex items-center justify-center",
                     onClick: onClose,
                     title: "Close"
                   },

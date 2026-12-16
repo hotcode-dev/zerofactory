@@ -41,7 +41,7 @@ export function KanbanBoard(props) {
                           role: "tablist",
                           "aria-label": "Kanban columns",
                           className:
-                            "lg:hidden sticky top-2 z-20 grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-900/95 backdrop-blur-md border border-slate-800 shadow-lg"
+                            "lg:hidden sticky top-0 z-20 grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-900/95 backdrop-blur-md border border-slate-800 shadow-lg"
                         },
                         COLUMNS.map((col) => {
                           const count = (tasksByColumn[col.id] || []).length;
@@ -55,7 +55,7 @@ export function KanbanBoard(props) {
                               "aria-selected": isActive,
                               onClick: () => setActiveMobileCol(col.id),
                               className:
-                                "flex items-center justify-center gap-1 min-h-[44px] px-1.5 py-2 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer min-w-0 " +
+                                "flex items-center justify-center gap-1 h-9 px-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer min-w-0 " +
                                 (isActive
                                   ? "bg-indigo-600 text-white shadow-xs"
                                   : "bg-transparent text-slate-300 hover:text-white hover:bg-slate-800/70")
@@ -134,7 +134,7 @@ export function KanbanBoard(props) {
                                     title: isInfoOpen ? `Hide ${col.title} lane info` : `Show ${col.title} lane info`,
                                     onClick: () => toggleLaneInfo(col.id),
                                     className:
-                                      "inline-flex items-center justify-center w-8 h-8 lg:w-5 lg:h-5 rounded-full text-[11px] lg:text-[10px] font-serif italic font-bold leading-none border transition-colors cursor-pointer shrink-0 " +
+                                      "inline-flex items-center justify-center w-5 h-5 rounded-full text-[10px] font-serif italic font-bold leading-none border transition-colors cursor-pointer shrink-0 " +
                                       (isInfoOpen
                                         ? "bg-indigo-500/25 text-indigo-200 border-indigo-400/60"
                                         : "bg-slate-800/80 text-slate-300 border-slate-700/70 hover:text-white hover:border-slate-500")
@@ -246,7 +246,7 @@ export function KanbanBoard(props) {
                                         )
                                       )
                                     ),
-                                    React.createElement("h4", { className: "text-xs font-semibold text-slate-200 leading-snug line-clamp-2 m-0 group-hover:text-white" }, t.title),
+                                    React.createElement("h4", { className: "text-[13px] lg:text-xs font-semibold text-slate-100 leading-snug line-clamp-2 m-0 group-hover:text-white" }, t.title),
                                     React.createElement(
                                       "div",
                                       { className: "flex items-center gap-2 text-[0.6875rem] text-slate-400 flex-wrap" },
@@ -452,7 +452,7 @@ export function KanbanBoard(props) {
                                           {
                                             type: "button",
                                             onClick: (e) => handleTriageTask && handleTriageTask(t.id, "grill", e),
-                                            className: "flex-1 py-2 lg:py-1 px-2 min-h-[44px] lg:min-h-0 rounded text-xs lg:text-[10px] font-semibold text-indigo-200 hover:text-white bg-indigo-950/60 hover:bg-indigo-900 border border-indigo-500/30 transition-all flex items-center justify-center gap-1 cursor-pointer truncate shadow-2xs",
+                                            className: "flex-1 h-8 lg:h-7 px-2 rounded text-[11px] lg:text-[10px] font-semibold text-indigo-200 hover:text-white bg-indigo-950/60 hover:bg-indigo-900 border border-indigo-500/30 transition-all flex items-center justify-center gap-1 cursor-pointer truncate shadow-2xs",
                                             title: "Grill Me: fast 1-turn clarification & trade-offs interview"
                                           },
                                           React.createElement("span", null, "🧭"),
@@ -463,7 +463,7 @@ export function KanbanBoard(props) {
                                           {
                                             type: "button",
                                             onClick: (e) => handleTriageTask && handleTriageTask(t.id, "egm", e),
-                                            className: "flex-1 py-2 lg:py-1 px-2 min-h-[44px] lg:min-h-0 rounded text-xs lg:text-[10px] font-semibold text-purple-200 hover:text-white bg-purple-950/60 hover:bg-purple-900 border border-purple-500/30 transition-all flex items-center justify-center gap-1 cursor-pointer truncate shadow-2xs",
+                                            className: "flex-1 h-8 lg:h-7 px-2 rounded text-[11px] lg:text-[10px] font-semibold text-purple-200 hover:text-white bg-purple-950/60 hover:bg-purple-900 border border-purple-500/30 transition-all flex items-center justify-center gap-1 cursor-pointer truncate shadow-2xs",
                                             title: "Run EGM Spec: 2-stage spec drafting and adversarial audit"
                                           },
                                           React.createElement("span", null, "🐘"),
@@ -475,7 +475,7 @@ export function KanbanBoard(props) {
                                         {
                                           type: "button",
                                           onClick: (e) => handleTriageTask && handleTriageTask(t.id, "auto_egm", e),
-                                          className: "w-full py-2 lg:py-1 px-2 min-h-[44px] lg:min-h-0 rounded text-xs lg:text-[10px] font-semibold text-amber-200 hover:text-white bg-amber-950/50 hover:bg-amber-900/70 border border-amber-500/30 transition-all flex items-center justify-center gap-1 cursor-pointer truncate shadow-2xs",
+                                          className: "w-full h-8 lg:h-7 px-2 rounded text-[11px] lg:text-[10px] font-semibold text-amber-200 hover:text-white bg-amber-950/50 hover:bg-amber-900/70 border border-amber-500/30 transition-all flex items-center justify-center gap-1 cursor-pointer truncate shadow-2xs",
                                           title: "Auto EGM: no interview; drafts & audits spec and parks for human approval"
                                         },
                                         React.createElement("span", null, "⚡"),
@@ -505,7 +505,7 @@ export function KanbanBoard(props) {
                                           {
                                             type: "button",
                                             "aria-label": `Advance task ${t.id} to next column`,
-                                            className: "inline-flex items-center justify-center w-11 h-11 lg:w-8 lg:h-8 rounded-md bg-slate-700/60 hover:bg-indigo-600 text-slate-200 hover:text-white transition-colors cursor-pointer text-sm lg:text-xs leading-none font-bold",
+                                            className: "inline-flex items-center justify-center w-8 h-8 rounded-md bg-slate-700/60 hover:bg-indigo-600 text-slate-200 hover:text-white transition-colors cursor-pointer text-xs leading-none font-bold",
                                             onClick: (e) => handleAdvanceTask(t, e),
                                             title: "Move to next column"
                                           },

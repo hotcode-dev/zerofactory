@@ -47,7 +47,7 @@ export function BoardSelector(props) {
         type: "button",
         onClick: onOpenNewBoard,
         className:
-          "inline-flex items-center gap-2 px-3 py-2 min-h-[44px] md:min-h-[36px] rounded-lg text-xs font-semibold text-amber-300 bg-amber-950/60 hover:bg-amber-900/60 border border-amber-800/60 hover:border-amber-700 transition-all cursor-pointer",
+          "inline-flex items-center gap-2 px-3 h-9 rounded-lg text-xs font-semibold text-amber-300 bg-amber-950/60 hover:bg-amber-900/60 border border-amber-800/60 hover:border-amber-700 transition-all cursor-pointer",
         title: "No boards configured. Click to create a board."
       },
       React.createElement("span", { className: "text-amber-400" }, "⚠"),
@@ -115,7 +115,7 @@ export function BoardSelector(props) {
         "aria-haspopup": "listbox",
         onClick: () => setIsOpen((prev) => !prev),
         className:
-          "group inline-flex items-center gap-2 px-3 py-2 min-h-[44px] md:min-h-[36px] rounded-lg text-xs font-medium bg-slate-900/90 hover:bg-slate-800/90 text-slate-200 border border-slate-700/80 hover:border-slate-600 transition-all shadow-sm cursor-pointer"
+          "group inline-flex items-center gap-2 px-3 h-9 rounded-lg text-xs font-medium bg-slate-900/90 hover:bg-slate-800/90 text-slate-200 border border-slate-700/80 hover:border-slate-600 transition-all shadow-sm cursor-pointer max-w-full"
       },
       // Left Icon / Indicator
       isAll

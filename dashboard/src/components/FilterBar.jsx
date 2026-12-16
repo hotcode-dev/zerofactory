@@ -35,7 +35,7 @@ export function FilterBar(props) {
         { className: "flex items-center gap-2 w-full md:w-auto" },
         React.createElement(
           "div",
-          { className: "flex items-center gap-2 bg-slate-950/60 border border-slate-800 focus-within:border-indigo-500/80 focus-within:ring-1 focus-within:ring-indigo-500/40 rounded-lg px-3 py-2 min-h-[44px] md:min-h-[36px] flex-1 md:flex-initial md:w-80 transition-all" },
+          { className: "flex items-center gap-2 bg-slate-950/60 border border-slate-800 focus-within:border-indigo-500/80 focus-within:ring-1 focus-within:ring-indigo-500/40 rounded-lg px-3 h-9 flex-1 md:flex-initial md:w-80 min-w-0 transition-all" },
           React.createElement("span", { className: "text-xs text-slate-400 shrink-0", "aria-hidden": "true" }, "🔍"),
           React.createElement("input", {
             type: "search",
@@ -65,7 +65,7 @@ export function FilterBar(props) {
             "aria-expanded": mobileFiltersOpen,
             onClick: () => setMobileFiltersOpen((prev) => !prev),
             className:
-              "md:hidden inline-flex items-center justify-center gap-2 px-3 py-2 min-h-[44px] rounded-lg text-xs font-semibold border transition-colors cursor-pointer shrink-0 " +
+              "md:hidden inline-flex items-center justify-center gap-1.5 px-3 h-9 rounded-lg text-xs font-semibold border transition-colors cursor-pointer shrink-0 " +
               (mobileFiltersOpen || activeFilterCount > 0
                 ? "bg-indigo-600/20 text-indigo-200 border-indigo-500/50"
                 : "bg-slate-800/80 text-slate-200 border-slate-700/80")

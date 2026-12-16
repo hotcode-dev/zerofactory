@@ -444,7 +444,7 @@ export function ActivitiesView(props) {
               // Search Input
               React.createElement(
                 "div",
-                { className: "relative min-w-[240px] flex-1 sm:flex-initial" },
+                { className: "relative min-w-0 w-full sm:w-64 flex-1 sm:flex-initial" },
                 React.createElement("input", {
                   type: "text",
                   className: "w-full bg-slate-950 border border-slate-700/80 rounded-lg pl-8 pr-7 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500",
@@ -580,7 +580,7 @@ export function ActivitiesView(props) {
                       `#${agent.current_task.id} ↗`
                     )
                   ),
-                  React.createElement("p", { className: "text-xs font-medium text-white truncate m-0" }, agent.current_task.title),
+                  React.createElement("p", { className: "text-xs font-medium text-white leading-snug line-clamp-2 m-0" }, agent.current_task.title),
                   agent.session_progress &&
                   React.createElement(
                     "div",
@@ -635,7 +635,7 @@ export function ActivitiesView(props) {
                             React.createElement("span", { className: "text-[11px] text-slate-400" }, timeAgo(item.created_at))
                           ),
                           item.task_title &&
-                          React.createElement("p", { className: "text-xs font-medium text-slate-200 truncate m-0" }, item.task_title),
+                          React.createElement("p", { className: "text-xs font-medium text-slate-200 leading-snug line-clamp-2 m-0" }, item.task_title),
                           item.details &&
                           React.createElement("p", { className: "text-[11px] font-mono text-slate-400 truncate m-0 bg-slate-900/60 px-2 py-1 rounded" }, item.details)
                         );
@@ -733,7 +733,7 @@ export function ActivitiesView(props) {
                             },
                             React.createElement("span", { className: "font-mono font-bold text-indigo-400" }, `#${item.task_id}`),
                             item.task_title &&
-                            React.createElement("span", { className: "truncate max-w-[200px] sm:max-w-[320px]" }, item.task_title),
+                            React.createElement("span", { className: "line-clamp-2 leading-snug max-w-full sm:max-w-[320px]" }, item.task_title),
                             React.createElement("span", { className: "text-slate-500 group-hover/task:text-slate-300" }, "↗")
                           ),
                           // Task Priority Pill

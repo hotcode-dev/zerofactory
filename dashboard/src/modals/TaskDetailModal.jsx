@@ -103,49 +103,53 @@ export function TaskDetailModal(props) {
       onClose: () => setSelectedTask(null),
       title: React.createElement(
         "div",
-        { className: "flex items-center gap-2 sm:gap-3 min-w-0" },
-        React.createElement("span", { className: "font-mono text-xs font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700/60 shrink-0" }, selectedTask.id),
-        taskMeta && taskMeta.source === "po_ideation" &&
-          React.createElement(
-            "span",
-            {
-              className: "font-mono text-xs font-semibold px-2 py-0.5 rounded bg-fuchsia-950/80 text-fuchsia-300 border border-fuchsia-800/60 shadow-xs shrink-0",
-              title: "Scheduled PO Ideation Proposal"
-            },
-            "💡 PO Proposal"
-          ),
-        (() => {
-          const tags = Array.isArray(selectedTask.tags) ? selectedTask.tags : (typeof selectedTask.tags === "string" ? selectedTask.tags.split(",") : []);
-          const cleanTags = tags.map(x => String(x).trim().toLowerCase());
-          if (cleanTags.some(x => x === "hitl" || x === "manual-review" || x === "tag:hitl" || x === "tag:manual-review")) return null;
-          if (cleanTags.some(x => x === "automerge" || x === "yolo" || x === "tag:automerge" || x === "tag:yolo")) {
-            return React.createElement(
+        { className: "flex flex-col gap-1.5 min-w-0" },
+        React.createElement(
+          "div",
+          { className: "flex items-center gap-2 flex-wrap min-w-0" },
+          React.createElement("span", { className: "font-mono text-xs font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700/60 shrink-0" }, selectedTask.id),
+          taskMeta && taskMeta.source === "po_ideation" &&
+            React.createElement(
               "span",
-              { className: "font-mono text-xs font-semibold px-2 py-0.5 rounded bg-amber-950/80 text-amber-300 border border-amber-800/60 shadow-xs", title: "Auto-Merge Active" },
-              "⚡ Auto-merge"
-            );
-          }
-          const meta = typeof selectedTask.metadata === "string" ? (() => { try { return JSON.parse(selectedTask.metadata); } catch(e) { return {}; } })() : (selectedTask.metadata || {});
-          const issueLabels = (((meta && meta.external_issue && meta.external_issue.labels) || [])).map(x => String(x).trim().toLowerCase());
-          if (issueLabels.some(x => x === "hitl" || x === "manual-review")) return null;
-          if (issueLabels.some(x => x === "automerge" || x === "yolo")) {
-            return React.createElement(
-              "span",
-              { className: "font-mono text-xs font-semibold px-2 py-0.5 rounded bg-amber-950/80 text-amber-300 border border-amber-800/60 shadow-xs", title: "Auto-Merge Active" },
-              "⚡ Auto-merge"
-            );
-          }
-          const b = (boards || []).find(x => x.slug === selectedTask.board_slug);
-          if (b && b.automerge) {
-            return React.createElement(
-              "span",
-              { className: "font-mono text-xs font-semibold px-2 py-0.5 rounded bg-amber-950/80 text-amber-300 border border-amber-800/60 shadow-xs", title: "Auto-Merge Active" },
-              "⚡ Auto-merge"
-            );
-          }
-          return null;
-        })(),
-        React.createElement("h2", { className: "text-base font-semibold text-white truncate m-0" }, selectedTask.title)
+              {
+                className: "font-mono text-xs font-semibold px-2 py-0.5 rounded bg-fuchsia-950/80 text-fuchsia-300 border border-fuchsia-800/60 shadow-xs shrink-0",
+                title: "Scheduled PO Ideation Proposal"
+              },
+              "💡 PO Proposal"
+            ),
+          (() => {
+            const tags = Array.isArray(selectedTask.tags) ? selectedTask.tags : (typeof selectedTask.tags === "string" ? selectedTask.tags.split(",") : []);
+            const cleanTags = tags.map(x => String(x).trim().toLowerCase());
+            if (cleanTags.some(x => x === "hitl" || x === "manual-review" || x === "tag:hitl" || x === "tag:manual-review")) return null;
+            if (cleanTags.some(x => x === "automerge" || x === "yolo" || x === "tag:automerge" || x === "tag:yolo")) {
+              return React.createElement(
+                "span",
+                { className: "font-mono text-xs font-semibold px-2 py-0.5 rounded bg-amber-950/80 text-amber-300 border border-amber-800/60 shadow-xs shrink-0", title: "Auto-Merge Active" },
+                "⚡ Auto-merge"
+              );
+            }
+            const meta = typeof selectedTask.metadata === "string" ? (() => { try { return JSON.parse(selectedTask.metadata); } catch(e) { return {}; } })() : (selectedTask.metadata || {});
+            const issueLabels = (((meta && meta.external_issue && meta.external_issue.labels) || [])).map(x => String(x).trim().toLowerCase());
+            if (issueLabels.some(x => x === "hitl" || x === "manual-review")) return null;
+            if (issueLabels.some(x => x === "automerge" || x === "yolo")) {
+              return React.createElement(
+                "span",
+                { className: "font-mono text-xs font-semibold px-2 py-0.5 rounded bg-amber-950/80 text-amber-300 border border-amber-800/60 shadow-xs shrink-0", title: "Auto-Merge Active" },
+                "⚡ Auto-merge"
+              );
+            }
+            const b = (boards || []).find(x => x.slug === selectedTask.board_slug);
+            if (b && b.automerge) {
+              return React.createElement(
+                "span",
+                { className: "font-mono text-xs font-semibold px-2 py-0.5 rounded bg-amber-950/80 text-amber-300 border border-amber-800/60 shadow-xs shrink-0", title: "Auto-Merge Active" },
+                "⚡ Auto-merge"
+              );
+            }
+            return null;
+          })()
+        ),
+        React.createElement("h2", { className: "text-sm sm:text-base font-semibold text-white leading-snug line-clamp-2 m-0" }, selectedTask.title)
       ),
       bodyClassName: "p-4 sm:p-6 space-y-5 overflow-y-auto zfk-scrollbar flex-1",
       footerClassName: "flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-3 sm:py-3.5 border-t border-slate-800 bg-slate-900/50 shrink-0",
