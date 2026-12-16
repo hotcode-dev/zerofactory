@@ -178,7 +178,9 @@ def test_doctor_warns_on_profile_llm_drift_without_leaking_secrets(
 
     # Introduce drift + unused default.temperature on zf-builder
     b_cfg = hermes_home / "profiles" / "zf-builder" / "config.yaml"
-    data = yaml.safe_load(b_cfg.read_text(encoding="utf-8"))
+    raw_b_cfg = b_cfg.read_text(encoding="utf-8")
+    assert secret_val not in raw_b_cfg
+    data = yaml.safe_load(raw_b_cfg)
     data["model"] = {"default": "old-model"}
     data["default"] = {"temperature": 0.1}
     b_cfg.write_text(yaml.dump(data, sort_keys=False), encoding="utf-8")
@@ -211,6 +213,9 @@ def test_doctor_warns_on_profile_llm_drift_without_leaking_secrets(
         report2 = pm.run_doctor()
         by_id2 = {c["id"]: c for c in report2["checks"]}
         assert by_id2["profile_llm_config"]["status"] == "ok"
+        # Workers have no profile-scoped credentials yet -> profile_llm_auth warns with UI link hint
+        assert by_id2["profile_llm_auth"]["status"] == "warn"
+        assert "/models?profile=" in by_id2["profile_llm_auth"]["hint"]
 
 
 def test_doctor_warns_when_po_ideation_enabled_but_cron_scheduler_disabled(

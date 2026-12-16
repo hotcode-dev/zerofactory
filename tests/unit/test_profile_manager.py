@@ -410,6 +410,207 @@ class TestProfileManagerUnit(unittest.TestCase):
                 res_again = PM.ensure_zf_profiles(force=False, update_prompts=False)
                 self.assertEqual(res_again["updated"], [])
 
+    def test_root_provider_sync_excludes_secrets_and_preserves_worker_credentials(self):
+        """Root sync copies only non-secret model/provider settings, strips URL creds, and preserves worker-scoped credentials."""
+        import os
+
+        from dashboard.memory_service import get_hermes_model_defaults
+
+        with tempfile.TemporaryDirectory() as td:
+            fake_home = Path(td) / "hermes"
+            fake_home.mkdir()
+            root_cfg = fake_home / "config.yaml"
+            root_cfg.write_text(
+                yaml.dump(
+                    {
+                        "model": {
+                            "default": "Qwen4-35B-A3B-NVFP4",
+                            "provider": "spark",
+                            "base_url": "https://rootuser:rootpass@spark.example.com/v1",
+                            "api_key": "sk-root-model-secret",
+                            "extra_headers": {"Authorization": "Bearer root-model-hdr"},
+                        },
+                        "providers": {
+                            "spark": {
+                                "api": "https://rootuser:rootpass@spark.example.com/v1",
+                                "default_model": "Qwen4-35B-A3B-NVFP4",
+                                "api_key": "sk-root-provider-secret",
+                                "apiKey": "sk-root-camel-secret",
+                                "key_cmd": "op read op://vault/spark/key",
+                                "key_env": "SPARK_API_KEY",
+                                "extra_headers": {
+                                    "Authorization": "Bearer root-provider-hdr"
+                                },
+                                "headers": {"X-Api-Key": "root-legacy-hdr"},
+                                "extra_body": {
+                                    "preserve_thinking": True,
+                                    "temperature": 1.0,
+                                },
+                            }
+                        },
+                    },
+                    sort_keys=False,
+                ),
+                encoding="utf-8",
+            )
+
+            with (
+                patch("profile_manager.get_hermes_home", return_value=fake_home),
+                patch(
+                    "profile_manager.sync_langfuse_profiles",
+                    return_value={"synced": []},
+                ),
+            ):
+                PM.ensure_zf_profiles(force=False, update_prompts=False)
+
+                builder_dir = fake_home / "profiles" / "zf-builder"
+                builder_cfg_path = builder_dir / "config.yaml"
+                raw_builder_text = builder_cfg_path.read_text(encoding="utf-8")
+                builder_cfg = yaml.safe_load(raw_builder_text)
+
+                # Non-secret settings synced (with URL userinfo stripped)
+                self.assertEqual(builder_cfg["model"]["default"], "Qwen4-35B-A3B-NVFP4")
+                self.assertEqual(builder_cfg["model"]["provider"], "spark")
+                self.assertEqual(
+                    builder_cfg["model"]["base_url"], "https://spark.example.com/v1"
+                )
+                spark = builder_cfg["providers"]["spark"]
+                self.assertEqual(spark["api"], "https://spark.example.com/v1")
+                self.assertEqual(spark["default_model"], "Qwen4-35B-A3B-NVFP4")
+                self.assertEqual(spark["key_env"], "SPARK_API_KEY")
+                self.assertEqual(
+                    spark["extra_body"], {"preserve_thinking": True, "temperature": 1.0}
+                )
+
+                # Secret / credential / header / command keys NEVER copied to worker
+                for forbidden in (
+                    "sk-root-model-secret",
+                    "sk-root-provider-secret",
+                    "sk-root-camel-secret",
+                    "root-model-hdr",
+                    "root-provider-hdr",
+                    "root-legacy-hdr",
+                    "op read",
+                    "rootuser",
+                    "rootpass",
+                ):
+                    self.assertNotIn(forbidden, raw_builder_text)
+                for secret_key in (
+                    "api_key",
+                    "apiKey",
+                    "key_cmd",
+                    "extra_headers",
+                    "headers",
+                ):
+                    self.assertNotIn(secret_key, spark)
+                    self.assertNotIn(secret_key, builder_cfg["model"])
+
+                # Worker without credentials resolves empty api_key even when ambient env has keys
+                with patch.dict(
+                    os.environ,
+                    {
+                        "HERMES_HOME": str(builder_dir),
+                        "OPENAI_API_KEY": "sk-ambient-openai",
+                        "SPARK_API_KEY": "sk-ambient-spark",
+                    },
+                    clear=False,
+                ):
+                    os.environ.pop("ZEROFACTORY_REFLECT_API_KEY", None)
+                    model, base_url, api_key = get_hermes_model_defaults()
+                    self.assertEqual(model, "Qwen4-35B-A3B-NVFP4")
+                    self.assertEqual(base_url, "https://spark.example.com/v1")
+                    self.assertEqual(api_key, "")
+
+                # Worker-scoped inline credentials in worker's own config.yaml are preserved across syncs
+                builder_cfg["providers"]["spark"]["api_key"] = "sk-worker-own-key"
+                builder_cfg_path.write_text(
+                    yaml.dump(builder_cfg, sort_keys=False), encoding="utf-8"
+                )
+
+                # Drift check does not flag worker-scoped credentials as drift
+                drift_ok, _ = PM._check_profile_llm_config_drift(fake_home)
+                self.assertTrue(drift_ok)
+
+                # Update non-secret root setting and re-sync
+                root_data = yaml.safe_load(root_cfg.read_text(encoding="utf-8"))
+                root_data["providers"]["spark"]["extra_body"]["temperature"] = 0.7
+                root_cfg.write_text(
+                    yaml.dump(root_data, sort_keys=False), encoding="utf-8"
+                )
+                res = PM.ensure_zf_profiles(force=False, update_prompts=False)
+                self.assertIn("zf-builder", res["updated"])
+
+                synced_builder = yaml.safe_load(
+                    builder_cfg_path.read_text(encoding="utf-8")
+                )
+                self.assertEqual(
+                    synced_builder["providers"]["spark"]["extra_body"]["temperature"],
+                    0.7,
+                )
+                self.assertEqual(
+                    synced_builder["providers"]["spark"]["api_key"],
+                    "sk-worker-own-key",
+                )
+
+                # Sibling worker without credentials still has no api_key
+                reviewer_cfg = yaml.safe_load(
+                    (fake_home / "profiles" / "zf-reviewer" / "config.yaml").read_text(
+                        encoding="utf-8"
+                    )
+                )
+                self.assertNotIn("api_key", reviewer_cfg["providers"]["spark"])
+
+    def test_check_setup_status_reports_profiles_missing_llm_auth(self):
+        """check_setup_status lists zf-* profiles missing profile-scoped LLM credentials and clears them once configured."""
+        with tempfile.TemporaryDirectory() as td:
+            fake_home = Path(td) / "hermes"
+            fake_home.mkdir()
+            with (
+                patch("profile_manager.get_hermes_home", return_value=fake_home),
+                patch("profile_manager.check_gh_auth_status", return_value=True),
+                patch("profile_manager.check_plugin_update", return_value={}),
+                patch(
+                    "profile_manager.sync_langfuse_profiles",
+                    return_value={"synced": []},
+                ),
+            ):
+                PM.ensure_zf_profiles()
+
+                # Fresh profiles with empty .env -> all 4 reported missing LLM auth
+                st0 = PM.check_setup_status(use_cache=False)
+                self.assertEqual(
+                    set(st0["profiles_missing_llm_auth"]), set(PM.ZF_PROFILES)
+                )
+
+                # 1. zf-orchestrator gets .env API key
+                (fake_home / "profiles" / "zf-orchestrator" / ".env").write_text(
+                    "OPENROUTER_API_KEY=sk-orch\n", encoding="utf-8"
+                )
+                # 2. zf-builder gets OAuth auth.json
+                (fake_home / "profiles" / "zf-builder" / "auth.json").write_text(
+                    '{"provider": "nous", "access_token": "tok"}\n', encoding="utf-8"
+                )
+                # 3. zf-reviewer gets inline api_key in its own config.yaml
+                rev_cfg_path = fake_home / "profiles" / "zf-reviewer" / "config.yaml"
+                rev_cfg = yaml.safe_load(rev_cfg_path.read_text(encoding="utf-8"))
+                rev_cfg["model"] = {"default": "custom", "api_key": "sk-rev"}
+                rev_cfg_path.write_text(
+                    yaml.dump(rev_cfg, sort_keys=False), encoding="utf-8"
+                )
+                # 4. zf-goldfish targets local loopback endpoint (no API key required)
+                gf_cfg_path = fake_home / "profiles" / "zf-goldfish" / "config.yaml"
+                gf_cfg = yaml.safe_load(gf_cfg_path.read_text(encoding="utf-8"))
+                gf_cfg["model"] = {
+                    "default": "ollama-qwen",
+                    "base_url": "http://127.0.0.1:11434/v1",
+                }
+                gf_cfg_path.write_text(
+                    yaml.dump(gf_cfg, sort_keys=False), encoding="utf-8"
+                )
+
+                st1 = PM.check_setup_status(use_cache=False)
+                self.assertEqual(st1["profiles_missing_llm_auth"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

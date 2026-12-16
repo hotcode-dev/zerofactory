@@ -229,6 +229,7 @@ def test_setup_status_endpoint_is_read_only(tmp_path, monkeypatch):
     assert data["ok"] is True
     assert data["profiles_ready"] is False
     assert set(data["missing_profiles"]) == set(profile_manager.ZF_PROFILES)
+    assert data["profiles_missing_llm_auth"] == []
     assert data["gh_authenticated"] is False
     assert data["dispatcher_running"] is False
     # Read-only: must not have created profiles

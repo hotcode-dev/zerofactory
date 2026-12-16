@@ -20,11 +20,21 @@ export function SetupBanners(props) {
   } = props;
 
   const [dismissedUpdateVersion, setDismissedUpdateVersion] = React.useState(null);
+  const [dismissedMissingAuthKey, setDismissedMissingAuthKey] = React.useState(null);
 
   const outdatedProfiles =
     setupStatus && setupStatus.profiles_ready && Array.isArray(setupStatus.outdated_profiles)
       ? setupStatus.outdated_profiles
       : [];
+
+  const profilesMissingLlmAuth =
+    setupStatus && setupStatus.profiles_ready && Array.isArray(setupStatus.profiles_missing_llm_auth)
+      ? setupStatus.profiles_missing_llm_auth
+      : [];
+  const missingAuthKey = profilesMissingLlmAuth.join(",");
+  const showMissingLlmAuthBanner = Boolean(
+    profilesMissingLlmAuth.length > 0 && dismissedMissingAuthKey !== missingAuthKey
+  );
 
   const showPluginUpdateBanner = Boolean(
     setupStatus &&
@@ -197,7 +207,7 @@ export function SetupBanners(props) {
                           React.createElement(
                             "div",
                             { className: "text-slate-400 text-[11px]" },
-                            "Installed SOUL.md prompts in ~/.hermes/profiles/ differ from the latest plugin templates. Sync refreshes SOUL.md and syncs root model/providers/reasoning settings (preserves profile plugins, MCP servers, toolsets, and .env)."
+                            "Installed SOUL.md prompts in ~/.hermes/profiles/ differ from the latest plugin templates. Sync refreshes SOUL.md and syncs non-secret root model/providers/reasoning settings (preserves profile plugins, MCP servers, toolsets, and .env)."
                           )
                         )
                       ),
@@ -219,6 +229,72 @@ export function SetupBanners(props) {
                             className: "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold text-xs bg-amber-600 hover:bg-amber-500 text-white shadow-sm transition-all duration-150 cursor-pointer disabled:opacity-50"
                           },
                           isSyncingProfiles ? "⏳ Syncing..." : "🔄 Sync Profiles"
+                        )
+                      )
+                    ),
+                    showMissingLlmAuthBanner &&
+                    React.createElement(
+                      "div",
+                      {
+                        className: "mb-3.5 px-4 py-2.5 rounded-xl border border-amber-500/35 bg-amber-950/25 backdrop-blur-md flex flex-wrap items-center justify-between gap-3 text-xs"
+                      },
+                      React.createElement(
+                        "div",
+                        { className: "flex items-center gap-2.5 text-amber-200" },
+                        React.createElement("span", { className: "text-base" }, "🔑"),
+                        React.createElement(
+                          "div",
+                          null,
+                          React.createElement(
+                            "div",
+                            { className: "font-semibold text-slate-100 flex flex-wrap items-center gap-1.5" },
+                            "Worker Profile LLM Credentials Needed",
+                            React.createElement(
+                              "span",
+                              { className: "px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-amber-950/80 text-amber-300 border border-amber-700/60" },
+                              profilesMissingLlmAuth.length + " profile" + (profilesMissingLlmAuth.length === 1 ? "" : "s")
+                            )
+                          ),
+                          React.createElement(
+                            "div",
+                            { className: "text-slate-400 text-[11px]" },
+                            "Worker profiles resolve LLM credentials in their own scope (root secrets are never copied). Open each profile's Hermes LLM settings to configure its API key or provider login:"
+                          )
+                        )
+                      ),
+                      React.createElement(
+                        "div",
+                        { className: "flex flex-wrap items-center gap-1.5" },
+                        profilesMissingLlmAuth.map((role) =>
+                          React.createElement(
+                            "a",
+                            {
+                              key: role,
+                              href: "/models?profile=" + encodeURIComponent(role),
+                              title: "Open Hermes Models & API Key settings for " + role,
+                              className: "inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-mono text-[11px] font-semibold bg-amber-600/90 hover:bg-amber-500 text-white shadow-sm transition-colors cursor-pointer no-underline"
+                            },
+                            "⚙️ " + role
+                          )
+                        ),
+                        React.createElement(
+                          "a",
+                          {
+                            href: "/profiles",
+                            title: "Open Hermes Profiles page",
+                            className: "inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition-colors cursor-pointer no-underline"
+                          },
+                          "👥 Profiles"
+                        ),
+                        React.createElement(
+                          "button",
+                          {
+                            type: "button",
+                            title: "Dismiss notice for this session",
+                            onClick: () => setDismissedMissingAuthKey(missingAuthKey),
+                            className: "px-2 py-1 rounded-md text-[11px] text-slate-400 hover:text-slate-100 hover:bg-slate-800/70 transition-colors cursor-pointer"
+                          },
+                          "✕"
                         )
                       )
                     ),

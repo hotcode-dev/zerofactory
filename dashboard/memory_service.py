@@ -23,7 +23,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 _PLUGIN_ROOT = str(Path(__file__).resolve().parent.parent)
 if _PLUGIN_ROOT not in sys.path:
@@ -980,49 +980,243 @@ def _is_openai_official_url(base_url: str) -> bool:
     if not cleaned:
         return True
     parsed = urlparse(cleaned)
-    return parsed.scheme == "https" and parsed.hostname == "api.openai.com"
+    return (
+        parsed.scheme.lower() == "https"
+        and (parsed.hostname or "").lower() == "api.openai.com"
+        and parsed.port in (None, 443)
+    )
+
+
+def _url_origin(url: str) -> tuple[str, str, int]:
+    parsed = urlparse(url)
+    scheme = (parsed.scheme or "").lower()
+    host = (parsed.hostname or "").lower()
+    port = parsed.port
+    if port is None:
+        port = 443 if scheme == "https" else (80 if scheme == "http" else -1)
+    return (scheme, host, port)
+
+
+class _SameOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Block cross-origin redirects so credentials are never forwarded to another origin."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target_url = urljoin(req.full_url, newurl)
+        if _url_origin(req.full_url) != _url_origin(target_url):
+            raise urllib.error.HTTPError(
+                target_url,
+                code,
+                f"Blocked cross-origin redirect from {req.full_url} to {target_url}",
+                headers,
+                fp,
+            )
+        return super().redirect_request(req, fp, code, msg, headers, target_url)
+
+
+def _read_profile_dotenv(env_path: Path) -> dict[str, str]:
+    """Parse KEY=VALUE pairs from a profile's ``.env`` file without mutating ``os.environ``."""
+    out: dict[str, str] = {}
+    if not env_path.is_file():
+        return out
+    try:
+        for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#"):
+                continue
+            if line.startswith("export "):
+                line = line[len("export ") :].strip()
+            if "=" not in line:
+                continue
+            key, val = line.split("=", 1)
+            key = key.strip()
+            val = val.strip()
+            if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+                val = val[1:-1]
+            if key:
+                out[key] = val
+    except Exception:
+        return {}
+    return out
+
+
+def _provider_entry_base_url(entry: dict[str, Any]) -> str:
+    for key in ("base_url", "api", "url", "baseUrl"):
+        val = entry.get(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return ""
+
+
+def _match_provider_entry(
+    data: dict[str, Any], provider_name: str, base_url: str
+) -> dict[str, Any] | None:
+    """Find the matching provider config entry in the active profile's ``config.yaml``."""
+    want_provider = provider_name.strip().lower()
+    want_url = base_url.strip().rstrip("/").lower()
+
+    providers = data.get("providers")
+    if isinstance(providers, dict):
+        if want_provider:
+            for k, v in providers.items():
+                if isinstance(v, dict) and str(k).strip().lower() == want_provider:
+                    return v
+        if want_url:
+            for v in providers.values():
+                if not isinstance(v, dict):
+                    continue
+                entry_url = _provider_entry_base_url(v).rstrip("/").lower()
+                if entry_url and entry_url == want_url:
+                    return v
+
+    custom_providers = data.get("custom_providers")
+    if isinstance(custom_providers, list):
+        if want_provider:
+            for v in custom_providers:
+                if (
+                    isinstance(v, dict)
+                    and str(v.get("name") or "").strip().lower() == want_provider
+                ):
+                    return v
+        if want_url:
+            for v in custom_providers:
+                if not isinstance(v, dict):
+                    continue
+                entry_url = _provider_entry_base_url(v).rstrip("/").lower()
+                if entry_url and entry_url == want_url:
+                    return v
+
+    return None
+
+
+def _resolve_scoped_env(
+    var_name: str, profile_env: dict[str, str], *, is_isolated_profile: bool
+) -> str:
+    """Resolve an env var from the active profile's ``.env`` (falling back to ``os.environ`` only outside isolated profiles)."""
+    name = var_name.strip()
+    if not name:
+        return ""
+    val = profile_env.get(name, "").strip()
+    if val:
+        return val
+    if is_isolated_profile:
+        return ""
+    return os.environ.get(name, "").strip()
 
 
 def get_hermes_model_defaults() -> tuple[str, str, str]:
-    """Retrieve default (model, base_url, api_key) inherited from the Hermes agent setup."""
+    """Retrieve profile-scoped (model, base_url, api_key) for the active Hermes home.
+
+    Never selects ``OPENAI_API_KEY`` for non-OpenAI model endpoints.
+    """
     hermes_model = ""
     hermes_base_url = ""
+    provider_name = ""
+    model_api_key = ""
+    model_key_env = ""
+    matched_provider: dict[str, Any] | None = None
+    profile_env: dict[str, str] = {}
+    is_isolated_profile = False
+
     try:
+        import yaml
+
         try:
-            from profile_manager import get_root_model_config  # type: ignore
+            from ..paths import get_hermes_home  # type: ignore
+        except (ImportError, ValueError):
+            from paths import get_hermes_home  # type: ignore
 
-            cfg = get_root_model_config()
-            m = cfg.get("model", {})
-            if isinstance(m, dict):
-                hermes_model = m.get("default") or ""
-                hermes_base_url = m.get("base_url") or ""
-        except Exception:
-            pass
+        hermes_home = get_hermes_home()
+        is_isolated_profile = hermes_home.parent.name == "profiles"
+        profile_env = _read_profile_dotenv(hermes_home / ".env")
 
-        if not hermes_model or not hermes_base_url:
-            import yaml
-
-            try:
-                from ..paths import get_hermes_home  # type: ignore
-            except (ImportError, ValueError):
-                from paths import get_hermes_home  # type: ignore
-
-            hermes_cfg_file = get_hermes_home() / "config.yaml"
-            if hermes_cfg_file.exists():
-                data = yaml.safe_load(hermes_cfg_file.read_text(encoding="utf-8")) or {}
-                m = data.get("model", {})
+        hermes_cfg_file = hermes_home / "config.yaml"
+        if hermes_cfg_file.exists():
+            data = yaml.safe_load(hermes_cfg_file.read_text(encoding="utf-8")) or {}
+            if isinstance(data, dict):
+                m = data.get("model")
                 if isinstance(m, dict):
-                    hermes_model = hermes_model or m.get("default") or ""
-                    hermes_base_url = hermes_base_url or m.get("base_url") or ""
+                    hermes_model = str(m.get("default") or "").strip()
+                    provider_name = str(m.get("provider") or "").strip()
+                    hermes_base_url = str(m.get("base_url") or "").strip()
+                    model_api_key = str(m.get("api_key") or "").strip()
+                    model_key_env = str(
+                        m.get("key_env") or m.get("api_key_env") or ""
+                    ).strip()
+                elif isinstance(m, str):
+                    hermes_model = m.strip()
+
+                matched_provider = _match_provider_entry(
+                    data, provider_name, hermes_base_url
+                )
+                if isinstance(matched_provider, dict):
+                    if not hermes_base_url:
+                        hermes_base_url = _provider_entry_base_url(matched_provider)
+                    if not hermes_model:
+                        hermes_model = str(
+                            matched_provider.get("default_model")
+                            or matched_provider.get("model")
+                            or ""
+                        ).strip()
     except Exception as e:
         _log.debug("Could not inspect Hermes model config: %s", e)
 
-    model = hermes_model or os.environ.get("OPENAI_MODEL") or ""
-    base_url = hermes_base_url or os.environ.get("OPENAI_BASE_URL") or ""
-    if _is_openai_official_url(base_url):
-        api_key = os.environ.get("OPENAI_API_KEY", "").strip()
-    else:
-        api_key = os.environ.get("OPENAI_API_KEY", "").strip() or "dummy-key"
+    model = hermes_model or _resolve_scoped_env(
+        "OPENAI_MODEL", profile_env, is_isolated_profile=is_isolated_profile
+    )
+    base_url = hermes_base_url or _resolve_scoped_env(
+        "OPENAI_BASE_URL", profile_env, is_isolated_profile=is_isolated_profile
+    )
+
+    is_openai_official = _is_openai_official_url(base_url)
+
+    def _allow_env_var(env_name: str) -> bool:
+        cleaned = env_name.strip().upper()
+        if not cleaned:
+            return False
+        if cleaned == "OPENAI_API_KEY" and not is_openai_official:
+            return False
+        return True
+
+    api_key = _resolve_scoped_env(
+        "ZEROFACTORY_REFLECT_API_KEY",
+        profile_env,
+        is_isolated_profile=is_isolated_profile,
+    )
+
+    if not api_key and isinstance(matched_provider, dict):
+        inline_key = str(matched_provider.get("api_key") or "").strip()
+        if inline_key:
+            api_key = inline_key
+        else:
+            prov_key_env = str(
+                matched_provider.get("key_env")
+                or matched_provider.get("api_key_env")
+                or ""
+            ).strip()
+            if _allow_env_var(prov_key_env):
+                api_key = _resolve_scoped_env(
+                    prov_key_env,
+                    profile_env,
+                    is_isolated_profile=is_isolated_profile,
+                )
+
+    if not api_key:
+        if model_api_key:
+            api_key = model_api_key
+        elif _allow_env_var(model_key_env):
+            api_key = _resolve_scoped_env(
+                model_key_env,
+                profile_env,
+                is_isolated_profile=is_isolated_profile,
+            )
+
+    if not api_key and is_openai_official:
+        api_key = _resolve_scoped_env(
+            "OPENAI_API_KEY",
+            profile_env,
+            is_isolated_profile=is_isolated_profile,
+        )
+
     return model, base_url, api_key
 
 
@@ -1083,12 +1277,18 @@ def _call_reflect_llm(
         "Content-Type": "application/json",
         "Accept": "application/json",
     }
-    if api_key:
+    ambient_openai_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    if api_key and (
+        _is_openai_official_url(endpoint)
+        or not ambient_openai_key
+        or api_key != ambient_openai_key
+    ):
         headers["Authorization"] = f"Bearer {api_key}"
 
     timeout = float(os.environ.get("ZEROFACTORY_REFLECT_TIMEOUT_SECONDS", "120"))
     req = urllib.request.Request(endpoint, data=payload, headers=headers, method="POST")
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    opener = urllib.request.build_opener(_SameOriginRedirectHandler())
+    with opener.open(req, timeout=timeout) as resp:
         body = json.loads(resp.read().decode("utf-8"))
     raw_content = (
         body.get("choices", [{}])[0].get("message", {}).get("content", "") or ""

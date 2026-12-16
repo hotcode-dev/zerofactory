@@ -22,6 +22,7 @@ import time
 import urllib.request
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 try:
     import yaml
@@ -120,12 +121,139 @@ def get_plugin_root() -> Path:
     return cur
 
 
+_ENV_VAR_NAME_RE = re.compile(r"^[A-Z_][A-Z0-9_]*$")
+
+_URL_FIELD_NAMES: frozenset[str] = frozenset({"api", "url", "base_url", "baseUrl"})
+_KEY_ENV_FIELD_NAMES: frozenset[str] = frozenset(
+    {"key_env", "keyEnv", "api_key_env", "apiKeyEnv"}
+)
+
+# Non-secret keys allowed to sync from root ~/.hermes/config.yaml into zf-* worker profiles.
+# Inline credentials (api_key, headers/extra_headers, key_cmd, tokens, secrets) are NEVER copied
+# so workers resolve credentials strictly in their own scope.
+_SYNCABLE_MODEL_KEYS: frozenset[str] = frozenset(
+    {
+        "default",
+        "provider",
+        "base_url",
+        "api_mode",
+        "transport",
+        "context_length",
+        "max_tokens",
+        "temperature",
+        "top_p",
+        "reasoning_effort",
+        "catalog_provider",
+        "key_env",
+        "api_key_env",
+    }
+)
+
+_SYNCABLE_PROVIDER_KEYS: frozenset[str] = frozenset(
+    {
+        "provider",
+        "name",
+        "api",
+        "url",
+        "base_url",
+        "baseUrl",
+        "api_mode",
+        "apiMode",
+        "transport",
+        "model",
+        "default_model",
+        "defaultModel",
+        "models",
+        "models_discovered",
+        "context_length",
+        "contextLength",
+        "rate_limit_delay",
+        "rateLimitDelay",
+        "request_timeout_seconds",
+        "stale_timeout_seconds",
+        "discover_models",
+        "extra_body",
+        "capabilities",
+        "ssl_ca_cert",
+        "ssl_verify",
+        "catalog_provider",
+        "session_affinity_header",
+        "sessionAffinityHeader",
+        "gemini_api",
+        "enabled",
+        "key_env",
+        "keyEnv",
+        "api_key_env",
+        "apiKeyEnv",
+    }
+)
+
+
+def _strip_url_credentials(value: Any) -> Any:
+    """Remove any embedded ``user:pass@`` credentials from a URL string."""
+    if not isinstance(value, str):
+        return value
+    cleaned = value.strip()
+    if not cleaned or "@" not in cleaned:
+        return value
+    try:
+        parts = urlsplit(cleaned)
+        if not parts.username and not parts.password:
+            return value
+        host = parts.hostname or ""
+        if ":" in host and not host.startswith("["):
+            host = f"[{host}]"
+        netloc = f"{host}:{parts.port}" if parts.port is not None else host
+        return urlunsplit(
+            (parts.scheme, netloc, parts.path, parts.query, parts.fragment)
+        )
+    except Exception:
+        return value
+
+
+def _sanitize_section(section: Any, allowed_keys: frozenset[str]) -> dict[str, Any]:
+    """Return a shallow copy containing only allowlisted non-secret settings."""
+    if not isinstance(section, dict):
+        return {}
+    clean: dict[str, Any] = {}
+    for k, v in section.items():
+        if k not in allowed_keys:
+            continue
+        if k in _KEY_ENV_FIELD_NAMES:
+            if isinstance(v, str) and _ENV_VAR_NAME_RE.match(v.strip()):
+                clean[k] = v.strip()
+            continue
+        if k in _URL_FIELD_NAMES:
+            clean[k] = _strip_url_credentials(v)
+            continue
+        clean[k] = dict(v) if isinstance(v, dict) else v
+    return clean
+
+
+def _sanitize_model_config(model_cfg: Any) -> dict[str, Any]:
+    return _sanitize_section(model_cfg, _SYNCABLE_MODEL_KEYS)
+
+
+def _sanitize_providers_config(providers: Any) -> dict[str, Any]:
+    """Copy only non-secret settings for each provider entry."""
+    if not isinstance(providers, dict):
+        return {}
+    clean: dict[str, Any] = {}
+    for pkey, entry in providers.items():
+        if isinstance(entry, dict):
+            clean[pkey] = _sanitize_section(entry, _SYNCABLE_PROVIDER_KEYS)
+    return clean
+
+
 def get_root_llm_config() -> dict[str, Any]:
-    """Inspect ~/.hermes/config.yaml for LLM model/provider/reasoning settings to sync.
+    """Inspect ~/.hermes/config.yaml for non-secret LLM model/provider/reasoning settings to sync.
 
     Returns a dict containing only the keys explicitly present in root config:
-    ``model``, ``providers`` (including empty ``{}``), and ``agent`` (subset of
-    ``reasoning_effort`` and ``reasoning_overrides``). Returns ``{}`` if PyYAML
+    ``model`` (non-secret fields only), ``providers`` (non-secret fields only,
+    including empty ``{}``), and ``agent`` (subset of ``reasoning_effort`` and
+    ``reasoning_overrides``). Inline credentials such as ``api_key``,
+    ``extra_headers``/``headers``, and ``key_cmd`` are never copied so worker
+    profiles resolve credentials in their own scope. Returns ``{}`` if PyYAML
     is unavailable, the file does not exist, or parsing fails.
     """
     if not yaml:
@@ -140,9 +268,9 @@ def get_root_llm_config() -> dict[str, Any]:
         out: dict[str, Any] = {}
         model_cfg = data.get("model")
         if isinstance(model_cfg, dict):
-            out["model"] = model_cfg
+            out["model"] = _sanitize_model_config(model_cfg)
         if "providers" in data and isinstance(data.get("providers"), dict):
-            out["providers"] = data["providers"]
+            out["providers"] = _sanitize_providers_config(data["providers"])
         agent_cfg = data.get("agent")
         if isinstance(agent_cfg, dict):
             agent_subset: dict[str, Any] = {}
@@ -212,9 +340,27 @@ def _sync_profile_llm_config(config_dst: Path, root_llm: dict[str, Any]) -> bool
     before_dump = yaml.dump(cfg, sort_keys=False)
 
     if "model" in root_llm:
-        cfg["model"] = root_llm["model"]
+        synced_model = _sanitize_model_config(root_llm["model"])
+        existing_model = cfg.get("model")
+        if isinstance(existing_model, dict):
+            for k, v in existing_model.items():
+                if k not in _SYNCABLE_MODEL_KEYS and k not in synced_model:
+                    synced_model[k] = v
+        cfg["model"] = synced_model
     if "providers" in root_llm:
-        cfg["providers"] = root_llm["providers"]
+        sanitized_root_providers = _sanitize_providers_config(root_llm["providers"])
+        existing_providers = cfg.get("providers")
+        merged_providers: dict[str, Any] = {}
+        for pkey, pval in sanitized_root_providers.items():
+            merged_entry = dict(pval)
+            if isinstance(existing_providers, dict) and isinstance(
+                existing_providers.get(pkey), dict
+            ):
+                for k, v in existing_providers[pkey].items():
+                    if k not in _SYNCABLE_PROVIDER_KEYS and k not in merged_entry:
+                        merged_entry[k] = v
+            merged_providers[pkey] = merged_entry
+        cfg["providers"] = merged_providers
     root_agent = root_llm.get("agent")
     if isinstance(root_agent, dict):
         prof_agent = cfg.get("agent")
@@ -888,6 +1034,7 @@ def check_setup_status(*, use_cache: bool = True) -> dict[str, Any]:
     templates_dir = get_plugin_root() / "templates"
     missing_profiles: list[str] = []
     outdated_profiles: list[str] = []
+    profiles_missing_llm_auth: list[str] = []
     for role in ZF_PROFILES:
         prof_dir = profiles_dir / role
         if (
@@ -896,6 +1043,8 @@ def check_setup_status(*, use_cache: bool = True) -> dict[str, Any]:
         ):
             missing_profiles.append(role)
             continue
+        if not _profile_has_llm_credentials(prof_dir):
+            profiles_missing_llm_auth.append(role)
         soul_src = templates_dir / role / "SOUL.md"
         soul_dst = prof_dir / "SOUL.md"
         if soul_src.is_file():
@@ -913,9 +1062,123 @@ def check_setup_status(*, use_cache: bool = True) -> dict[str, Any]:
         "missing_profiles": missing_profiles,
         "profiles_in_sync": len(missing_profiles) == 0 and len(outdated_profiles) == 0,
         "outdated_profiles": outdated_profiles,
+        "profiles_missing_llm_auth": profiles_missing_llm_auth,
         "gh_authenticated": check_gh_auth_status(use_cache=use_cache),
         **plugin_update,
     }
+
+
+def _read_dotenv_keys(env_path: Path) -> set[str]:
+    """Return the set of non-empty variable names defined in a ``.env`` file."""
+    keys: set[str] = set()
+    if not env_path.is_file():
+        return keys
+    try:
+        for line in env_path.read_text(encoding="utf-8").splitlines():
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            if stripped.startswith("export "):
+                stripped = stripped[len("export ") :].strip()
+            if "=" not in stripped:
+                continue
+            k, _, v = stripped.partition("=")
+            key = k.strip()
+            val = v.strip().strip("'\"")
+            if key and val:
+                keys.add(key)
+    except OSError:
+        return set()
+    return keys
+
+
+def _is_loopback_url(url: Any) -> bool:
+    if not isinstance(url, str) or not url.strip():
+        return False
+    try:
+        host = (urlsplit(url.strip()).hostname or "").lower()
+        return host in ("localhost", "127.0.0.1", "::1", "0.0.0.0")
+    except Exception:
+        return False
+
+
+def _profile_has_llm_credentials(prof_dir: Path) -> bool:
+    """Return True if a worker profile has profile-scoped LLM credentials or targets a local loopback endpoint."""
+    env_keys = _read_dotenv_keys(prof_dir / ".env")
+    for key in env_keys:
+        if key.endswith("_API_KEY") and not key.startswith("HERMES_LANGFUSE_"):
+            return True
+        if key in ("OPENROUTER_KEY", "NOUS_TOKEN", "LLM_API_KEY"):
+            return True
+
+    auth_json = prof_dir / "auth.json"
+    if auth_json.is_file():
+        try:
+            raw = auth_json.read_text(encoding="utf-8").strip()
+            if raw and raw != "{}":
+                return True
+        except OSError:
+            pass
+
+    cfg_path = prof_dir / "config.yaml"
+    if cfg_path.is_file() and yaml is not None:
+        try:
+            cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+            if isinstance(cfg, dict):
+                model_cfg = cfg.get("model")
+                if isinstance(model_cfg, dict):
+                    if str(model_cfg.get("api_key") or "").strip():
+                        return True
+                    if str(model_cfg.get("key_cmd") or "").strip():
+                        return True
+                    if model_cfg.get("extra_headers") or model_cfg.get("headers"):
+                        return True
+                    m_key_env = str(
+                        model_cfg.get("key_env") or model_cfg.get("api_key_env") or ""
+                    ).strip()
+                    if m_key_env and m_key_env in env_keys:
+                        return True
+                    if _is_loopback_url(model_cfg.get("base_url")):
+                        return True
+
+                providers = cfg.get("providers")
+                if isinstance(providers, dict):
+                    active_provider = (
+                        str(model_cfg.get("provider") or "").strip()
+                        if isinstance(model_cfg, dict)
+                        else ""
+                    )
+                    entries = (
+                        [providers[active_provider]]
+                        if active_provider
+                        and isinstance(providers.get(active_provider), dict)
+                        else [v for v in providers.values() if isinstance(v, dict)]
+                    )
+                    for entry in entries:
+                        if str(
+                            entry.get("api_key") or entry.get("apiKey") or ""
+                        ).strip():
+                            return True
+                        if str(entry.get("key_cmd") or "").strip():
+                            return True
+                        if entry.get("extra_headers") or entry.get("headers"):
+                            return True
+                        p_key_env = str(
+                            entry.get("key_env")
+                            or entry.get("api_key_env")
+                            or entry.get("keyEnv")
+                            or entry.get("apiKeyEnv")
+                            or ""
+                        ).strip()
+                        if p_key_env and p_key_env in env_keys:
+                            return True
+                        for url_k in ("api", "base_url", "url", "baseUrl"):
+                            if _is_loopback_url(entry.get(url_k)):
+                                return True
+        except Exception:
+            pass
+
+    return False
 
 
 def _env_file_has_llm_key(env_path: Path) -> bool:
@@ -1057,9 +1320,16 @@ def _check_profile_llm_config_drift(hermes_home: Path) -> tuple[bool, str]:
         default_sec = cfg.get("default")
         if isinstance(default_sec, dict) and "temperature" in default_sec:
             reasons.append("default.temperature")
-        if "model" in root_llm and cfg.get("model") != root_llm["model"]:
+        if (
+            "model" in root_llm
+            and _sanitize_model_config(cfg.get("model")) != root_llm["model"]
+        ):
             reasons.append("model")
-        if "providers" in root_llm and cfg.get("providers") != root_llm["providers"]:
+        if (
+            "providers" in root_llm
+            and _sanitize_providers_config(cfg.get("providers"))
+            != root_llm["providers"]
+        ):
             reasons.append("providers")
         root_agent = root_llm.get("agent")
         if isinstance(root_agent, dict):
@@ -1212,6 +1482,29 @@ def run_doctor(*, use_cache: bool = False) -> dict[str, Any]:
             else f"Run 'hermes setup' or add an API key to {profiles_dir}/zf-*/.env.",
         }
     )
+
+    # 6b. Per-profile worker LLM credentials check
+    missing_llm_auth = setup_status.get("profiles_missing_llm_auth") or []
+    if not missing and missing_llm_auth:
+        checks.append(
+            {
+                "id": "profile_llm_auth",
+                "label": "Worker profile LLM credentials",
+                "status": "warn",
+                "detail": f"No profile-scoped LLM credentials detected for: {', '.join(missing_llm_auth)}",
+                "hint": "Configure each profile in Hermes UI (/models?profile=<role>) or run 'hermes -p <role> model'.",
+            }
+        )
+    elif not missing:
+        checks.append(
+            {
+                "id": "profile_llm_auth",
+                "label": "Worker profile LLM credentials",
+                "status": "ok",
+                "detail": f"All {len(ZF_PROFILES)} worker profiles have profile-scoped credentials or local endpoints",
+                "hint": "",
+            }
+        )
 
     # 6. Unattended approvals setting
     zf_settings = _load_zerofactory_settings()

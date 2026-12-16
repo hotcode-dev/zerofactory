@@ -1054,7 +1054,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
           cmds: [
             { cmd: "hermes zerofactory setup [--unattended]", desc: "Bootstrap zf-* profiles and optionally opt in to unattended headless approvals (--yolo)" },
             { cmd: "hermes zerofactory doctor", desc: "Run preflight diagnostics for git, gh auth, profiles, LLM keys, and dispatcher settings" },
-            { cmd: "hermes zerofactory sync-profiles", desc: "Refresh SOUL.md prompts, sync root ~/.hermes/config.yaml model, providers (extra_body), and reasoning defaults, and disable auto skill updates across zf-* profiles" },
+            { cmd: "hermes zerofactory sync-profiles", desc: "Refresh SOUL.md prompts, sync non-secret root ~/.hermes/config.yaml model, providers (extra_body), and reasoning defaults (workers resolve credentials in their own scope), and disable auto skill updates across zf-* profiles" },
             { cmd: "hermes zerofactory start", desc: "Start the foreground dispatcher loop (requires setup)" }
           ]
         },

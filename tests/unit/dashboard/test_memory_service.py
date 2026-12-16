@@ -373,3 +373,248 @@ def test_record_rejected_proposal_memory_unconditional_and_ordered():
         ).fetchone()["tags"]
     )
     assert "proposal:add dark mode toggle" in raw_tags
+
+
+def test_custom_model_endpoint_uses_profile_scoped_cred_and_never_openai_key(
+    tmp_path: Path, monkeypatch
+):
+    """Non-OpenAI endpoints must never select OPENAI_API_KEY; isolated profiles resolve credentials in their own scope."""
+    import yaml
+
+    from dashboard.memory_service import get_hermes_model_defaults
+
+    hermes_root = tmp_path / "hermes"
+    worker_profile = hermes_root / "profiles" / "zf-orchestrator"
+    worker_profile.mkdir(parents=True)
+
+    (worker_profile / "config.yaml").write_text(
+        yaml.dump(
+            {
+                "model": {
+                    "default": "Qwen4-35B",
+                    "provider": "spark",
+                    "base_url": "https://spark.example.com/v1",
+                },
+                "providers": {
+                    "spark": {
+                        "api": "https://spark.example.com/v1",
+                        "default_model": "Qwen4-35B",
+                        "key_env": "SPARK_API_KEY",
+                    }
+                },
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+    (worker_profile / ".env").write_text("# empty worker env\n", encoding="utf-8")
+
+    monkeypatch.setenv("HERMES_HOME", str(worker_profile))
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-openai-root-never-forward")
+    monkeypatch.setenv("SPARK_API_KEY", "sk-parent-spark-should-not-leak")
+    monkeypatch.delenv("ZEROFACTORY_REFLECT_API_KEY", raising=False)
+
+    # 1. Worker without credentials in its own scope gets empty api_key (no OPENAI_API_KEY, no dummy-key)
+    model, base_url, api_key = get_hermes_model_defaults()
+    assert model == "Qwen4-35B"
+    assert base_url == "https://spark.example.com/v1"
+    assert api_key == ""
+
+    # 2. Worker with profile-scoped credential in its own .env resolves that credential
+    (worker_profile / ".env").write_text(
+        "SPARK_API_KEY=sk-spark-profile-scoped\n", encoding="utf-8"
+    )
+    model2, base_url2, api_key2 = get_hermes_model_defaults()
+    assert (model2, base_url2, api_key2) == (
+        "Qwen4-35B",
+        "https://spark.example.com/v1",
+        "sk-spark-profile-scoped",
+    )
+
+    # 3. Even if key_env points to OPENAI_API_KEY on a non-OpenAI endpoint, refuse to use it
+    (worker_profile / "config.yaml").write_text(
+        yaml.dump(
+            {
+                "model": {
+                    "default": "Qwen4-35B",
+                    "provider": "spark",
+                    "base_url": "https://spark.example.com/v1",
+                },
+                "providers": {
+                    "spark": {
+                        "api": "https://spark.example.com/v1",
+                        "key_env": "OPENAI_API_KEY",
+                    }
+                },
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+    (worker_profile / ".env").write_text(
+        "OPENAI_API_KEY=sk-openai-in-profile-env\n", encoding="utf-8"
+    )
+    _, _, api_key3 = get_hermes_model_defaults()
+    assert api_key3 == ""
+
+    # 4. Official OpenAI endpoint at root home DOES resolve OPENAI_API_KEY
+    (hermes_root / "config.yaml").write_text(
+        yaml.dump({"model": {"default": "gpt-4o"}}, sort_keys=False),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("HERMES_HOME", str(hermes_root))
+    model4, base_url4, api_key4 = get_hermes_model_defaults()
+    assert model4 == "gpt-4o"
+    assert base_url4 == ""
+    assert api_key4 == "sk-openai-root-never-forward"
+
+
+def test_call_reflect_llm_custom_endpoint_and_cross_origin_redirect_blocked(
+    tmp_path: Path, monkeypatch
+):
+    """_call_reflect_llm omits Authorization when worker lacks creds, sends profile cred to custom host, and blocks cross-origin redirects."""
+    import http.server
+    import threading
+    import urllib.error
+    import urllib.request
+
+    import pytest
+    import yaml
+
+    from dashboard.memory_service import (
+        _SameOriginRedirectHandler,
+        _call_reflect_llm,
+    )
+
+    received_primary: list[dict[str, str | None]] = []
+    received_redirect_target: list[dict[str, str | None]] = []
+    redirect_mode = {"enabled": False, "target_url": ""}
+
+    class _TargetHandler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            received_redirect_target.append({"auth": self.headers.get("Authorization")})
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(
+                b'{"choices":[{"message":{"content":"{\\"actions\\":[]}"}}]}'
+            )
+
+        def log_message(self, format, *args):
+            pass
+
+    class _PrimaryHandler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", "0"))
+            if length:
+                self.rfile.read(length)
+            received_primary.append({"auth": self.headers.get("Authorization")})
+            if redirect_mode["enabled"]:
+                self.send_response(307)
+                self.send_header("Location", redirect_mode["target_url"])
+                self.end_headers()
+                return
+            body = json.dumps(
+                {"choices": [{"message": {"content": json.dumps({"actions": []})}}]}
+            ).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format, *args):
+            pass
+
+    primary_srv = http.server.HTTPServer(("127.0.0.1", 0), _PrimaryHandler)
+    target_srv = http.server.HTTPServer(("127.0.0.1", 0), _TargetHandler)
+    primary_port = primary_srv.server_address[1]
+    target_port = target_srv.server_address[1]
+    redirect_mode["target_url"] = f"http://127.0.0.1:{target_port}/v1/chat/completions"
+
+    t1 = threading.Thread(target=primary_srv.serve_forever, daemon=True)
+    t2 = threading.Thread(target=target_srv.serve_forever, daemon=True)
+    t1.start()
+    t2.start()
+
+    try:
+        worker_profile = tmp_path / "hermes" / "profiles" / "zf-builder"
+        worker_profile.mkdir(parents=True)
+        base_url = f"http://127.0.0.1:{primary_port}/v1"
+        (worker_profile / "config.yaml").write_text(
+            yaml.dump(
+                {
+                    "model": {
+                        "default": "local-qwen",
+                        "provider": "local",
+                        "base_url": base_url,
+                    },
+                    "providers": {
+                        "local": {
+                            "api": base_url,
+                            "key_env": "LOCAL_LLM_KEY",
+                        }
+                    },
+                },
+                sort_keys=False,
+            ),
+            encoding="utf-8",
+        )
+        (worker_profile / ".env").write_text("# no creds\n", encoding="utf-8")
+
+        monkeypatch.setenv("HERMES_HOME", str(worker_profile))
+        monkeypatch.setenv("OPENAI_API_KEY", "sk-openai-must-not-leak")
+        monkeypatch.delenv("ZEROFACTORY_REFLECT_API_KEY", raising=False)
+
+        sample_memories = [
+            {
+                "id": "mem-1",
+                "category": "gotcha",
+                "status": "active",
+                "role_scope": "all",
+                "scope_paths": [],
+                "content": "Always check migrations.",
+            }
+        ]
+
+        # 1. Worker without credentials sends NO Authorization header to custom endpoint
+        actions = _call_reflect_llm("b1", sample_memories)
+        assert actions == []
+        assert len(received_primary) == 1
+        assert received_primary[-1]["auth"] is None
+
+        # 2. Worker with profile-scoped key sends ONLY its own endpoint-specific key
+        (worker_profile / ".env").write_text(
+            "LOCAL_LLM_KEY=sk-local-worker-only\n", encoding="utf-8"
+        )
+        actions2 = _call_reflect_llm("b1", sample_memories)
+        assert actions2 == []
+        assert received_primary[-1]["auth"] == "Bearer sk-local-worker-only"
+
+        # 3. Cross-origin redirect (different port) is blocked and target receives zero requests
+        redirect_mode["enabled"] = True
+        with pytest.raises(urllib.error.HTTPError) as exc_info:
+            _call_reflect_llm("b1", sample_memories)
+        assert exc_info.value.code == 307
+        assert received_redirect_target == []
+
+        # 4. Handler directly blocks cross-host, scheme downgrade, and port change from api.openai.com
+        handler = _SameOriginRedirectHandler()
+        orig_req = urllib.request.Request(
+            "https://api.openai.com/v1/chat/completions",
+            headers={"Authorization": "Bearer sk-openai-must-not-leak"},
+            method="POST",
+        )
+        for bad_target in (
+            "https://evil.example.com/v1/chat/completions",
+            "http://api.openai.com/v1/chat/completions",
+            "https://api.openai.com:8443/v1/chat/completions",
+        ):
+            with pytest.raises(urllib.error.HTTPError):
+                handler.redirect_request(
+                    orig_req, None, 307, "Redirect", {}, bad_target
+                )
+    finally:
+        primary_srv.shutdown()
+        target_srv.shutdown()
+        primary_srv.server_close()
+        target_srv.server_close()
