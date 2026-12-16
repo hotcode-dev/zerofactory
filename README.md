@@ -146,7 +146,7 @@ hermes zerofactory cron run zero-factory-po-ideation-<board_slug>
 * **[Architecture, Memory, Cron & Precommit Reference](docs/ARCHITECTURE.md)** — Session-per-handoff model, multi-repo boards, SQLite FTS5 + Git-grounded Reflect memory, OpenWiki MCP, and test suites.
 * **[Workflow & State Machine Flows](docs/FLOWS.md)** — Step-by-step Mermaid diagrams of every deterministic and agentic path.
 * **[Debugging & Incident Playbook](docs/DEBUGGING.md)** — SQLite decision-trail queries, symptom routing, and gotchas.
-* **[Strategic Roadmap](docs/ROADMAP.md)** — Multi-repo boards, standalone runtime plans, and enterprise gates.
+* **[Strategic Roadmap](docs/ROADMAP.md)** — Multi-repo boards, deep Hermes integrations, and enterprise gates.
 * **[Agent Instructions](AGENTS.md)** — Lean repository rules and OpenWiki retrieval contract for coding agents.
 
 ## License

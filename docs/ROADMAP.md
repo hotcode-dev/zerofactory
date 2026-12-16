@@ -4,9 +4,8 @@ A 24/7 AI multi-agent orchestration system for autonomous software development.
 
 ```mermaid
 graph LR
-    P1[Priority 1: Multi-Repo Boards & Service Topology] --> P2[Priority 2: Worker Engine Adapter & Standalone Core]
-    P2 --> P3[Priority 3: Deep Hermes Bridges & Skill Factory]
-    P3 --> P4[Priority 4: Coordinated Cross-Repo PRs & Contract Gates]
+    P1[Priority 1: Multi-Repo Boards & Service Topology] --> P2[Priority 2: Deep Hermes Bridges & Skill Factory]
+    P2 --> P3[Priority 3: Coordinated Cross-Repo PRs & Contract Gates]
 ```
 
 ---
@@ -87,27 +86,9 @@ Real-world production architectures are rarely isolated single-repository monoli
 
 ---
 
-## ⚡ Priority 2: Standalone Core & Pluggable Worker Engine
+## 🤖 Priority 2: Deep Hermes Superpowers
 
-### Objectives & Deliverables
-
-#### 1. Pluggable Worker Engine Adapter (`AgentWorker` Interface)
-- Decouple the ZeroFactory Dispatcher from hardcoded `hermes` CLI subprocess calls:
-  - `HermesWorker`: Default worker executing through Hermes profiles (`zf-builder`, `zf-reviewer`).
-  - `PiWorker`: Headless execution using Mario Zechner's minimalist `pi-coding-agent` (`pi-mono`).
-  - `ClaudeCodeWorker` / `NativeWorker`: CLI wrappers for alternative coding agent runtimes.
-- Abstract process tracking, log tailing, and cancellation behind a uniform contract.
-
-#### 2. Standalone Python Server & Web Packaging
-- Provide a native CLI entry point (`zerofactory serve` / `zerofactory start`).
-- Host a standalone FastAPI server that directly serves the REST API and the pre-built React Vite dashboard (`dashboard/dist`) on `http://localhost:9119`.
-- Migrate configuration and state paths from `~/.hermes/` to `~/.zerofactory/` with automatic backward compatibility for existing Hermes installations.
-
----
-
-## 🤖 Priority 3: Deep Hermes Superpowers (Hermes-Native Mode)
-
-When running inside the Hermes ecosystem, maximize Hermes' built-in platform capabilities:
+Maximize Hermes' built-in platform capabilities:
 
 #### 1. Multi-Channel Human-in-the-Loop (Telegram / Slack / Discord)
 - Route Kanban tasks blocked on human intervention (`blocked: human-gate`, Grill Interview questions) directly to chat apps via Hermes messaging bridges.
@@ -126,7 +107,7 @@ When running inside the Hermes ecosystem, maximize Hermes' built-in platform cap
 
 ---
 
-## 🏢 Priority 4: Advanced Cross-Repo Coordination & Enterprise Quality Gates
+## 🏢 Priority 3: Advanced Cross-Repo Coordination & Enterprise Quality Gates
 
 #### 1. Coordinated Cross-Repo Pull Requests
 - When a feature spans a shared library and consumer service, the builder provisions worktrees across both repositories and coordinates atomic or sequential PRs.
