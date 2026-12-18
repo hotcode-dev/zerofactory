@@ -2462,7 +2462,7 @@ function InstructionsView({ instructionTab, setInstructionTab, setActiveView }) 
 				title: "Precommit, Slop Gate & PR",
 				badge: "Running: packaging",
 				bcolor: "text-sky-100 bg-sky-900/90 border-sky-500/70",
-				desc: "Dispatcher runs .zerofactory/precommit.sh (format ➔ build ➔ tests) and the zero-token Anti-Slop Gate (blocking debuggers, placeholder comments, skipped or assertion-free tests, untested >20-line production diffs, Do Not Touch file edits, and >800-line diffs, up to 3 retries), merges latest main, pushes, and opens a GitHub PR (0 LLM tokens)."
+				desc: "Dispatcher runs .zerofactory/precommit.sh (format ➔ build ➔ tests) and the zero-token Anti-Slop Gate (blocking debuggers, placeholder comments, skipped or assertion-free tests, untested >20-line production diffs, and Do Not Touch file edits, up to 3 retries; >1,000-line diffs emit a reviewer warning), merges latest main, pushes, and opens a GitHub PR (0 LLM tokens)."
 			},
 			{
 				num: "6",

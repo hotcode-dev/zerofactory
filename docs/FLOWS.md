@@ -354,8 +354,8 @@ flowchart LR
   `+20` net lines with `0` test lines added (`untested_production_diff`, skippable via
   `skip_untested_check` metadata or `ZEROFACTORY_SKIP_UNTESTED_CHECK=1`), spec `Do Not Touch` file
   boundary violations (`do_not_touch_violation`, checked across all changed paths including
-  excluded globs), and a default 800-line net-LOC cap (`ZEROFACTORY_MAX_DIFF_LINES=800`, disabled
-  when set to `<= 0`).
+  excluded globs). Large diffs (`> 1,000` net lines or `> 12` files) emit a non-blocking
+  `large_diff` warning on the Diff Hygiene Scorecard instead of blocking packaging.
 - **Diff Hygiene Scorecard** (`build_diff_hygiene_scorecard`): injected into `zf-reviewer`'s
   pre-digested git context (`digest_reviewer_git_context`, default inline preview `400` lines /
   `24,000` chars), reporting scope (`+LOC/-LOC`, files), test line delta (flagging net test

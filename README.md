@@ -52,7 +52,7 @@ Zero Factory provisions four isolated Hermes profiles in `~/.hermes/profiles/` s
 
 Every PR passes through two zero-token deterministic gates before reaching review:
 1. **`.zerofactory/precommit.sh`** — format ➔ build ➔ tests, with up to 3 automatic builder fix retries on failure.
-2. **Anti-Slop Gate (`dispatcher/slop_gate.py`)** — blocks leftover debuggers, skipped/assertion-free tests, untested diffs >20 lines, `Do Not Touch` violations, and oversized PRs.
+2. **Anti-Slop Gate (`dispatcher/slop_gate.py`)** — blocks leftover debuggers, skipped/assertion-free tests, untested diffs >20 lines, and `Do Not Touch` violations (with non-blocking scorecard warnings for >1,000-line diffs).
 
 ---
 

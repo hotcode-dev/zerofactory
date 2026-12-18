@@ -5,7 +5,7 @@ from pathlib import Path
 
 from dispatcher.context_builder import digest_reviewer_git_context
 from dispatcher.slop_gate import (
-    DEFAULT_MAX_DIFF_LINES,
+    DEFAULT_WARN_NET_LINES,
     analyze_workspace_diff,
     build_diff_hygiene_scorecard,
     extract_do_not_touch_patterns,
@@ -114,34 +114,35 @@ def test_slop_gate_skip_env_and_non_git(tmp_path: Path, monkeypatch):
     assert "ZEROFACTORY_SKIP_SLOP_GATE" in msg
 
 
-def test_slop_gate_optional_diff_budget(tmp_path: Path, monkeypatch):
+def test_slop_gate_large_diff_warns_without_blocking(tmp_path: Path):
+    assert DEFAULT_WARN_NET_LINES == 1000
     repo = _init_repo(tmp_path)
-    (repo / "big.py").write_text("\n".join(f"x_{i} = {i}" for i in range(30)) + "\n")
-    monkeypatch.setenv("ZEROFACTORY_MAX_DIFF_LINES", "20")
 
-    passed, msg, code = run_deterministic_slop_gate(
+    # 500 net lines should neither fail nor emit a large_diff warning
+    (repo / "medium.py").write_text(
+        "\n".join(f"x_{i} = {i}" for i in range(500)) + "\n"
+    )
+    report_medium = analyze_workspace_diff(
+        repo, target_branch="main", include_working_tree=True, skip_untested_check=True
+    )
+    assert not report_medium.errors
+    assert not any(w.rule == "large_diff" for w in report_medium.warnings)
+
+    # >1000 net lines passes the hard gate but emits a large_diff warning
+    (repo / "medium.py").write_text(
+        "\n".join(f"x_{i} = {i}" for i in range(1005)) + "\n"
+    )
+    passed, _, code = run_deterministic_slop_gate(
         repo, target_branch="main", skip_untested_check=True
     )
-    assert passed is False
-    assert code == 1
-    assert "[diff_budget_exceeded]" in msg
+    assert passed is True
+    assert code == 0
 
-    # Setting ZEROFACTORY_MAX_DIFF_LINES=0 disables the hard diff cap
-    monkeypatch.setenv("ZEROFACTORY_MAX_DIFF_LINES", "0")
-    passed_unbounded, _, _ = run_deterministic_slop_gate(
-        repo, target_branch="main", skip_untested_check=True
+    report_large = analyze_workspace_diff(
+        repo, target_branch="main", include_working_tree=True, skip_untested_check=True
     )
-    assert passed_unbounded is True
-
-    # Default cap (800 net lines) applies when ZEROFACTORY_MAX_DIFF_LINES is unset
-    monkeypatch.delenv("ZEROFACTORY_MAX_DIFF_LINES", raising=False)
-    assert DEFAULT_MAX_DIFF_LINES == 800
-    (repo / "big.py").write_text("\n".join(f"x_{i} = {i}" for i in range(805)) + "\n")
-    passed_default, msg_default, _ = run_deterministic_slop_gate(
-        repo, target_branch="main", skip_untested_check=True
-    )
-    assert passed_default is False
-    assert "[diff_budget_exceeded]" in msg_default
+    assert not report_large.errors
+    assert any(w.rule == "large_diff" for w in report_large.warnings)
 
 
 def test_slop_gate_do_not_touch_violation(tmp_path: Path):

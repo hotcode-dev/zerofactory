@@ -104,9 +104,8 @@ _DNT_FILE_EXTS = tuple(CODE_EXTENSIONS) + (
     ".txt",
 )
 
-DEFAULT_WARN_NET_LINES = 400
+DEFAULT_WARN_NET_LINES = 1000
 DEFAULT_WARN_FILES = 12
-DEFAULT_MAX_DIFF_LINES = 800
 DEFAULT_UNTESTED_PROD_LINE_THRESHOLD = 20
 
 
@@ -659,26 +658,7 @@ def analyze_workspace_diff(
                     )
                     break
 
-    # Aggregate budget & test-integrity checks (default cap: DEFAULT_MAX_DIFF_LINES = 800; <= 0 disables)
-    max_diff_env = os.environ.get("ZEROFACTORY_MAX_DIFF_LINES", "").strip()
-    max_diff_cap = DEFAULT_MAX_DIFF_LINES
-    if max_diff_env:
-        try:
-            max_diff_cap = int(max_diff_env)
-        except ValueError:
-            max_diff_cap = DEFAULT_MAX_DIFF_LINES
-    if max_diff_cap > 0 and report.net_lines > max_diff_cap:
-        report.errors.append(
-            SlopFinding(
-                rule="diff_budget_exceeded",
-                severity="error",
-                file="(diff)",
-                line=0,
-                snippet=f"+{report.added_lines}/-{report.deleted_lines} (net +{report.net_lines})",
-                message=f"Net added lines (+{report.net_lines}) exceeds ZEROFACTORY_MAX_DIFF_LINES={max_diff_cap}. Split or simplify the diff.",
-            )
-        )
-
+    # Aggregate test-integrity & diff-size warning checks
     if (
         not skip_untested_check
         and not os.environ.get("ZEROFACTORY_SKIP_UNTESTED_CHECK")
@@ -766,7 +746,7 @@ def run_deterministic_slop_gate(
     if len(report.errors) > 15:
         lines.append(f"... and {len(report.errors) - 15} more violation(s).")
     lines.append(
-        "Fix all violations above (remove debuggers/TODOs, unskip or add assertions/tests, revert Do Not Touch files, or trim diff below ZEROFACTORY_MAX_DIFF_LINES) before handoff."
+        "Fix all violations above (remove debuggers/TODOs, unskip or add assertions/tests, or revert Do Not Touch files) before handoff."
     )
     return False, "\n".join(lines), 1
 
