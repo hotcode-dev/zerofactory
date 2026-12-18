@@ -7,6 +7,7 @@ Hermes core imports.
 
 from __future__ import annotations
 
+import json
 import logging
 import sqlite3
 import sys
@@ -360,6 +361,68 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
         openwiki_enabled = board_enabled and _is_job_enabled(
             openwiki_job_id, default=True
         )
+        ow_status = "idle"
+        ow_last_status = "idle"
+        ow_last_error: str | None = None
+        ow_last_iso: str | None = None
+        ow_suppression_reason: str | None = None
+        if not board_enabled:
+            ow_suppression_reason = "board_disabled"
+        elif not openwiki_enabled:
+            ow_suppression_reason = "disabled"
+
+        try:
+            ow_row = cursor.execute(
+                """
+                SELECT id, status, metadata, updated_at
+                FROM tasks
+                WHERE board_slug = ?
+                  AND (
+                      LOWER(title) LIKE '%openwiki%'
+                      OR COALESCE(metadata, '') LIKE '%"openwiki_sync"%'
+                  )
+                ORDER BY updated_at DESC
+                LIMIT 1
+                """,
+                (slug,),
+            ).fetchone()
+            if ow_row:
+                ow_id = str(ow_row[0])
+                ow_task_status = str(ow_row[1] or "").strip().lower()
+                ow_meta_raw = ow_row[2]
+                ow_updated = int(ow_row[3] or 0)
+                if ow_updated > 0:
+                    ow_last_iso = datetime.fromtimestamp(
+                        ow_updated, tz=timezone.utc
+                    ).isoformat()
+                try:
+                    ow_meta = json.loads(ow_meta_raw or "{}")
+                    if not isinstance(ow_meta, dict):
+                        ow_meta = {}
+                except Exception:
+                    ow_meta = {}
+
+                if ow_task_status == "running":
+                    ow_status = "running"
+                    ow_last_status = "running"
+                    ow_suppression_reason = f"active_task:{ow_id}:running"
+                elif ow_task_status in ("todo", "triage", "review"):
+                    ow_status = "queued"
+                    ow_last_status = "queued"
+                    ow_suppression_reason = f"active_task:{ow_id}:{ow_task_status}"
+                elif ow_task_status == "blocked":
+                    ow_status = "idle"
+                    ow_last_status = "failed"
+                    ow_last_error = str(
+                        ow_meta.get("blocked_reason")
+                        or f"OpenWiki task {ow_id} is blocked"
+                    )
+                elif ow_task_status == "done":
+                    ow_status = "idle"
+                    ow_last_status = "synced"
+        except Exception:
+            pass
+
         jobs.append(
             {
                 "id": openwiki_job_id,
@@ -369,10 +432,14 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
                 "schedule": {"kind": "interval", "minutes": 60},
                 "schedule_display": "Every 60m",
                 "enabled": openwiki_enabled,
-                "state": "scheduled" if openwiki_enabled else "paused",
-                "status": "idle",
-                "last_status": "ok",
-                "last_run_at": None,
+                "state": "running"
+                if ow_status == "running"
+                else ("scheduled" if openwiki_enabled else "paused"),
+                "status": ow_status,
+                "last_status": ow_last_status,
+                "last_error": ow_last_error,
+                "last_run_at": ow_last_iso,
+                "suppression_reason": ow_suppression_reason,
                 "workdir": slug,
             }
         )

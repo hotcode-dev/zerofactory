@@ -258,3 +258,93 @@ def test_po_ideation_cron_list_update_run_toggle_and_reset(
     assert po_reset["enabled"] is False
     assert po_reset["po_ideation_interval_hours"] == 24
     assert po_reset["last_status"] == "idle"
+
+
+def test_cron_list_exposes_openwiki_and_scanner_status(api_client, test_db_path):
+    """GET /cron surfaces live OpenWiki task status (idle/queued/running/synced/failed) and scanner status fields."""
+    import json
+    import sqlite3
+
+    # Seed a board directly in SQLite
+    with sqlite3.connect(str(test_db_path)) as conn:
+        conn.execute(
+            "INSERT INTO boards (slug, description, created_at, updated_at) VALUES ('ow-status-board', 'OpenWiki status board', 1700000000, 1700000000)"
+        )
+        conn.commit()
+
+    def _get_job(job_id: str):
+        jobs = api_client.get("/api/plugins/zerofactory/cron").json()["jobs"]
+        return next((j for j in jobs if j["id"] == job_id), None)
+
+    ow_id = "zero-factory-openwiki-update-ow-status-board"
+    sc_id = "zero-factory-improvement-scanner-ow-status-board"
+
+    # 1. No OpenWiki task yet -> idle
+    ow_idle = _get_job(ow_id)
+    assert ow_idle is not None
+    assert ow_idle["last_status"] == "idle"
+    assert ow_idle["last_run_at"] is None
+
+    # 2. Queued OpenWiki task -> queued + active_task suppression_reason
+    with sqlite3.connect(str(test_db_path)) as conn:
+        conn.execute(
+            "INSERT INTO tasks (id, board_slug, title, status, assignee, priority, metadata, created_at, updated_at) "
+            "VALUES ('ow-t1', 'ow-status-board', 'docs(openwiki): sync architecture docs', 'todo', 'zf-builder', 'P2', ?, 1700000100, 1700000100)",
+            (json.dumps({"source": "openwiki_sync", "docs_only": True}),),
+        )
+        conn.commit()
+    ow_queued = _get_job(ow_id)
+    assert ow_queued["last_status"] == "queued"
+    assert ow_queued["status"] == "queued"
+    assert ow_queued["suppression_reason"] == "active_task:ow-t1:todo"
+    assert ow_queued["last_run_at"] is not None
+
+    # 3. Running -> running
+    with sqlite3.connect(str(test_db_path)) as conn:
+        conn.execute(
+            "UPDATE tasks SET status = 'running', updated_at = 1700000200 WHERE id = 'ow-t1'"
+        )
+        conn.commit()
+    ow_running = _get_job(ow_id)
+    assert ow_running["last_status"] == "running"
+    assert ow_running["state"] == "running"
+
+    # 4. Blocked -> failed + blocked_reason in last_error
+    with sqlite3.connect(str(test_db_path)) as conn:
+        conn.execute(
+            "UPDATE tasks SET status = 'blocked', metadata = ?, updated_at = 1700000300 WHERE id = 'ow-t1'",
+            (
+                json.dumps(
+                    {"source": "openwiki_sync", "blocked_reason": "precommit-failed"}
+                ),
+            ),
+        )
+        conn.commit()
+    ow_failed = _get_job(ow_id)
+    assert ow_failed["last_status"] == "failed"
+    assert ow_failed["last_error"] == "precommit-failed"
+
+    # 5. Done -> synced
+    with sqlite3.connect(str(test_db_path)) as conn:
+        conn.execute(
+            "UPDATE tasks SET status = 'done', updated_at = 1700000400 WHERE id = 'ow-t1'"
+        )
+        conn.commit()
+    ow_synced = _get_job(ow_id)
+    assert ow_synced["last_status"] == "synced"
+    assert ow_synced["last_error"] is None
+
+    # 6. Scanner exposes durable last_status, last_error, noop_streak, and suppression_reason
+    with sqlite3.connect(str(test_db_path)) as conn:
+        conn.executemany(
+            "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, 1700000500)",
+            [
+                ("idle_scan_last_status_ow-status-board", "no_finding"),
+                ("idle_scan_noop_streak_ow-status-board", "2"),
+            ],
+        )
+        conn.commit()
+    sc_job = _get_job(sc_id)
+    assert sc_job["last_status"] == "no_finding"
+    assert sc_job["noop_streak"] == 2
+    assert sc_job["suppression_reason"] == "disabled"

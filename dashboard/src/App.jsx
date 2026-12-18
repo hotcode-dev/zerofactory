@@ -17,7 +17,7 @@ import { NewTaskModal } from "./modals/NewTaskModal.jsx";
 import { NewBoardModal } from "./modals/NewBoardModal.jsx";
 import { EditBoardModal } from "./modals/EditBoardModal.jsx";
 import { SettingsModal } from "./modals/SettingsModal.jsx";
-import { CronModal } from "./modals/CronModal.jsx";
+import { CronView } from "./views/CronView.jsx";
 import { AddMemoryModal } from "./modals/AddMemoryModal.jsx";
 
 export function ZeroFactoryKanbanApp() {
@@ -44,7 +44,6 @@ export function ZeroFactoryKanbanApp() {
     const [showNewTaskModal, setShowNewTaskModal] = useState(false);
     const [showNewBoardModal, setShowNewBoardModal] = useState(false);
     const [showEditBoardModal, setShowEditBoardModal] = useState(false);
-    const [showCronModal, setShowCronModal] = useState(false);
     const [showSettingsModal, setShowSettingsModal] = useState(false);
     const [settingsForm, setSettingsForm] = useState({
       max_active_tasks: 10,
@@ -78,7 +77,7 @@ export function ZeroFactoryKanbanApp() {
     const [cronEditForms, setCronEditForms] = useState({});
     const [cronSearchQuery, setCronSearchQuery] = useState("");
     const [newCommentText, setNewCommentText] = useState("");
-    const [activeView, setActiveView] = useState("board"); // "board" | "activities" | "sessions" | "instructions"
+    const [activeView, setActiveView] = useState("board"); // "board" | "activities" | "sessions" | "cron" | "instructions"
     const [instructionTab, setInstructionTab] = useState("overview");
     const [selectedSessionIdx, setSelectedSessionIdx] = useState(0);
 
@@ -1100,6 +1099,8 @@ export function ZeroFactoryKanbanApp() {
     useEffect(() => {
       if (activeView === "activities") {
         loadActivities();
+      } else if (activeView === "cron") {
+        loadCronJobs();
       } else if (activeView === "sessions" || activeView === "agents") {
         loadSessions(selectedBoard);
         loadAgents(selectedBoard);
@@ -1110,7 +1111,7 @@ export function ZeroFactoryKanbanApp() {
         }, 3500);
         return () => clearInterval(sTimer);
       }
-    }, [activeView, activityActorFilter, activityActionFilter, activityBoardFilter, activityPage, loadActivities, loadSessions, loadAgents, loadMemories, selectedBoard]);
+    }, [activeView, activityActorFilter, activityActionFilter, activityBoardFilter, activityPage, loadActivities, loadSessions, loadAgents, loadMemories, loadCronJobs, selectedBoard]);
 
     // Auto-refresh interval
     useEffect(() => {
@@ -1118,6 +1119,8 @@ export function ZeroFactoryKanbanApp() {
       const timer = setInterval(() => {
         if (activeView === "activities") {
           loadActivities();
+        } else if (activeView === "cron") {
+          loadCronJobs();
         } else if (activeView === "sessions" || activeView === "agents") {
           loadSessions(selectedBoard);
           loadAgents(selectedBoard);
@@ -1126,7 +1129,7 @@ export function ZeroFactoryKanbanApp() {
         }
       }, 8000);
       return () => clearInterval(timer);
-    }, [autoRefresh, activeView, selectedBoard, loadTasksAndStats, loadActivities, loadSessions, loadAgents]);
+    }, [autoRefresh, activeView, selectedBoard, loadTasksAndStats, loadActivities, loadSessions, loadAgents, loadCronJobs]);
 
     const liveAgents = useMemo(() => {
       const baseAgents = activitiesAgents.length > 0 ? activitiesAgents : [
@@ -1983,7 +1986,6 @@ export function ZeroFactoryKanbanApp() {
         setSelectedBoard,
         handleOpenEditBoard,
         handleOpenNewBoardModal,
-        setShowCronModal,
         loadCronJobs,
         cronSchedulerEnabled,
         cronJobs,
@@ -2037,6 +2039,28 @@ export function ZeroFactoryKanbanApp() {
             isDispatching,
             handleRunDispatcher
           })
+        : activeView === "cron"
+          ? React.createElement(CronView, {
+              cronJobs,
+              cronSchedulerEnabled,
+              loadingCron,
+              cronFilterTab,
+              setCronFilterTab,
+              cronSearchQuery,
+              setCronSearchQuery,
+              runningCronId,
+              handleRunCronJob,
+              editingCronId,
+              setEditingCronId,
+              cronEditForms,
+              setCronEditForms,
+              handleSaveCronJob,
+              handleToggleCronJob,
+              handleToggleCronScheduler,
+              handleResetCronJob,
+              handleSyncAllCron,
+              loadCronJobs
+            })
         : activeView === "instructions"
           ? React.createElement(InstructionsView, {
               instructionTab,
@@ -2226,7 +2250,7 @@ export function ZeroFactoryKanbanApp() {
           setShowEditBoardModal(false);
           setCronFilterTab(tab);
           setCronSearchQuery(search);
-          setShowCronModal(true);
+          setActiveView("cron");
           loadCronJobs();
         }
       }),
@@ -2247,29 +2271,6 @@ export function ZeroFactoryKanbanApp() {
         syncProfilesResult,
         syncForce,
         setSyncForce
-      }),
-      React.createElement(CronModal, {
-        showCronModal,
-        setShowCronModal,
-        cronJobs,
-        cronSchedulerEnabled,
-        loadingCron,
-        cronFilterTab,
-        setCronFilterTab,
-        cronSearchQuery,
-        setCronSearchQuery,
-        runningCronId,
-        handleRunCronJob,
-        editingCronId,
-        setEditingCronId,
-        cronEditForms,
-        setCronEditForms,
-        handleSaveCronJob,
-        handleToggleCronJob,
-        handleToggleCronScheduler,
-        handleResetCronJob,
-        handleSyncAllCron,
-        loadCronJobs
       }),
       React.createElement(AddMemoryModal, {
         showAddMemoryModal,
@@ -2297,6 +2298,9 @@ export function ZeroFactoryKanbanApp() {
       loadSessions,
       loadAgents,
       loadMemories,
+      loadCronJobs,
+      cronSchedulerEnabled,
+      cronJobs,
       selectedBoard
     })
   );

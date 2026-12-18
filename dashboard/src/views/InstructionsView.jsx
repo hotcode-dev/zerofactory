@@ -1156,7 +1156,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
           title: "Improvement Scanner (Tech Debt -> Todo)",
           interval: "On Idle (15m base, up to 24h backoff)",
           tokens: "0 Tokens when Busy / Backoff",
-          desc: "Opt-in per board (DEFAULT_SCAN_ON_IDLE = false). Evaluated deterministically in dispatcher Step 4 (evaluate_idle_scan_wake_gate) with a global 1-scanner cap, durable SQLite KV state, composite remote HEAD-SHA reset, and capped exponential no-op backoff up to 24h. When idle and due, launches zf-orchestrator (max 25 turns, 600s timeout) to file up to the remaining max_todo slots or exit cleanly with 0 tasks, surfacing status and suppression reasons in the Cron modal.",
+          desc: "Opt-in per board (DEFAULT_SCAN_ON_IDLE = false). Evaluated deterministically in dispatcher Step 4 (evaluate_idle_scan_wake_gate) with a global 1-scanner cap, durable SQLite KV state, composite remote HEAD-SHA reset, and capped exponential no-op backoff up to 24h. When idle and due, launches zf-orchestrator (max 25 turns, 600s timeout) to file up to the remaining max_todo slots or exit cleanly with 0 tasks, surfacing status and suppression reasons in the Cron tab.",
           badge: "Wake-Gate • zf-orchestrator"
         },
         {
@@ -1172,7 +1172,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
           title: "OpenWiki Drift Detector & Refresh Gate",
           interval: "Daily",
           tokens: "0 Tokens (No-Agent Mode)",
-          desc: "Runs via scripts/zf_openwiki_gate.py. Synchronizes ~/.openwiki/wiki-workspaces.json across all sibling repositories on a board and checks commit drift against openwiki/ docs. When non-doc code changes accumulate, files a deterministic docs_only Todo refresh task for zf-builder (default quality mode, dispatcher auto-commit on handoff, docs-only automerge verification).",
+          desc: "Runs via scripts/zf_openwiki_gate.py. Synchronizes ~/.openwiki/wiki-workspaces.json across all sibling repositories on a board and checks commit drift against openwiki/ docs. When non-doc code changes accumulate, files a deterministic docs_only Todo refresh task for zf-builder (default quality mode, dispatcher auto-commit on handoff, docs-only automerge verification) and surfaces synced/queued/running/blocked status in the Cron tab.",
           badge: "No-Agent Mode"
         }
       ];

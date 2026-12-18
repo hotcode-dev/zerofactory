@@ -1,11 +1,8 @@
 import React from "react";
 import { timeAgo } from "../utils/formatters.js";
-import { Modal } from "../components/Modal.jsx";
 
-export function CronModal(props) {
+export function CronView(props) {
   const {
-    showCronModal,
-    setShowCronModal,
     cronJobs = [],
     cronSchedulerEnabled = true,
     loadingCron = false,
@@ -58,137 +55,181 @@ export function CronModal(props) {
     });
   }, [cronJobs, cronFilterTab, cronSearchQuery]);
 
-  if (!showCronModal) return null;
-
   return React.createElement(
-    Modal,
+    "section",
     {
-      isOpen: showCronModal,
-      onClose: () => setShowCronModal(false),
-      title: "Zero Factory Cron Automation",
-      subtitle: "Manage periodic health checks, daily metrics, improvement scanners, and opt-in PO ideation",
-      icon: "⏰",
-      iconBg: "bg-gradient-to-br from-amber-500 to-indigo-600",
-      headerExtra: React.createElement(
-        "button",
-        {
-          className: "inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors cursor-pointer whitespace-nowrap",
-          onClick: handleSyncAllCron,
-          title: "Synchronize all built-in jobs across active profiles"
-        },
-        "🔄 Sync All"
-      ),
-      subHeader: React.createElement(
-        React.Fragment,
-        null,
-        // Master Scheduler Engine Control Banner
+      className:
+        "bg-slate-900/60 border border-slate-800/80 rounded-2xl overflow-hidden shadow-xl flex flex-col"
+    },
+    // Page Header
+    React.createElement(
+      "div",
+      {
+        className:
+          "px-4 sm:px-6 py-4 bg-slate-900/90 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+      },
+      React.createElement(
+        "div",
+        { className: "flex items-center gap-3 min-w-0" },
         React.createElement(
           "div",
-          { className: "px-4 sm:px-6 py-3 sm:py-3.5 bg-slate-950/70 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0" },
-          React.createElement(
-            "div",
-            { className: "flex items-center gap-3" },
-            React.createElement(
-              "div",
-              { className: "w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold " + (cronSchedulerEnabled ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30" : "bg-rose-500/10 text-rose-400 border border-rose-500/30") },
-              cronSchedulerEnabled ? "⚡" : "⏸"
-            ),
-            React.createElement(
-              "div",
-              null,
-              React.createElement(
-                "div",
-                { className: "flex items-center gap-2" },
-                React.createElement("span", { className: "text-xs font-bold text-white tracking-wide" }, "Periodic Cron Scheduler Engine"),
-                React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-bold " + (cronSchedulerEnabled ? "bg-emerald-950 text-emerald-300 border border-emerald-800/60" : "bg-rose-950 text-rose-300 border border-rose-800/60") }, cronSchedulerEnabled ? "Running (15s Ticks)" : "Disabled / Paused")
-              ),
-              React.createElement("p", { className: "text-[11px] text-slate-400 m-0 mt-0.5" },
-                cronSchedulerEnabled
-                  ? "Background daemon actively ticks due jobs and spawns idle improvement scanners."
-                  : "Master cron scheduler is disabled. All background ticking and autonomous scans are halted."
-              )
-            )
-          ),
-          React.createElement(
-            "div",
-            { className: "flex items-center gap-2.5 shrink-0 self-end sm:self-auto" },
-            React.createElement("span", { className: "text-xs font-semibold " + (cronSchedulerEnabled ? "text-emerald-400" : "text-slate-500") }, cronSchedulerEnabled ? "Active" : "Disabled"),
-            React.createElement(
-              "button",
-              {
-                type: "button",
-                role: "switch",
-                "aria-checked": cronSchedulerEnabled,
-                onClick: () => handleToggleCronScheduler(cronSchedulerEnabled),
-                className: "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none " + (cronSchedulerEnabled ? "bg-emerald-600" : "bg-slate-700")
-              },
-              React.createElement("span", {
-                className: "pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out " + (cronSchedulerEnabled ? "translate-x-4" : "translate-x-0")
-              })
-            )
-          )
+          {
+            className:
+              "w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500 to-indigo-600 flex items-center justify-center text-base shadow-md shrink-0"
+          },
+          "⏰"
         ),
-        // Filter Tabs & Search Bar
         React.createElement(
           "div",
-          { className: "px-4 sm:px-6 py-3 border-b border-slate-800/80 bg-slate-950/40 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3 shrink-0" },
+          { className: "min-w-0" },
           React.createElement(
-            "div",
-            { className: "flex items-center gap-1.5 bg-slate-900 p-1 rounded-lg border border-slate-800 text-xs overflow-x-auto zfk-scrollbar" },
-            React.createElement(
-              "button",
-              {
-                className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "all" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
-                onClick: () => setCronFilterTab("all")
-              },
-              "All (" + cronJobs.length + ")"
-            ),
-            React.createElement(
-              "button",
-              {
-                className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "core" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
-                onClick: () => setCronFilterTab("core")
-              },
-              "Core (" + cronJobs.filter(j => getJobCategory(j) === "core").length + ")"
-            ),
-            React.createElement(
-              "button",
-              {
-                className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "scanners" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
-                onClick: () => setCronFilterTab("scanners")
-              },
-              "Scanners (" + cronJobs.filter(j => getJobCategory(j) === "scanner").length + ")"
-            ),
-            React.createElement(
-              "button",
-              {
-                className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "po_ideation" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
-                onClick: () => setCronFilterTab("po_ideation")
-              },
-              "PO Ideation (" + cronJobs.filter(j => getJobCategory(j) === "po_ideation").length + ")"
-            ),
-            React.createElement(
-              "button",
-              {
-                className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "openwiki" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
-                onClick: () => setCronFilterTab("openwiki")
-              },
-              "OpenWiki (" + cronJobs.filter(j => getJobCategory(j) === "openwiki").length + ")"
-            )
+            "h2",
+            { className: "text-sm sm:text-base font-bold text-white tracking-tight m-0" },
+            "Zero Factory Cron Automation"
           ),
           React.createElement(
-            "input",
-            {
-              className: "w-full sm:w-64 bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 transition-colors",
-              placeholder: "Search jobs by name or ID...",
-              value: cronSearchQuery,
-              onChange: (e) => setCronSearchQuery(e.target.value)
-            }
+            "p",
+            { className: "text-[11px] sm:text-xs text-slate-400 m-0 mt-0.5" },
+            "Manage periodic health checks, improvement scanners, opt-in PO ideation, and OpenWiki syncs"
           )
         )
       ),
-      bodyClassName: "p-4 sm:p-6 space-y-4 overflow-y-auto zfk-scrollbar flex-1 bg-slate-950/20"
-    },
+      React.createElement(
+        "div",
+        { className: "flex items-center gap-2 shrink-0 self-end sm:self-auto" },
+        React.createElement(
+          "button",
+          {
+            type: "button",
+            className:
+              "inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors cursor-pointer whitespace-nowrap",
+            onClick: loadCronJobs,
+            title: "Refresh cron job statuses"
+          },
+          "↻ Refresh"
+        ),
+        React.createElement(
+          "button",
+          {
+            type: "button",
+            className:
+              "inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors cursor-pointer whitespace-nowrap",
+            onClick: handleSyncAllCron,
+            title: "Synchronize all built-in jobs across active profiles"
+          },
+          "🔄 Sync All"
+        )
+      )
+    ),
+    // Master Scheduler Engine Control Banner
+    React.createElement(
+      "div",
+      { className: "px-4 sm:px-6 py-3 sm:py-3.5 bg-slate-950/70 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0" },
+      React.createElement(
+        "div",
+        { className: "flex items-center gap-3" },
+        React.createElement(
+          "div",
+          { className: "w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold " + (cronSchedulerEnabled ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30" : "bg-rose-500/10 text-rose-400 border border-rose-500/30") },
+          cronSchedulerEnabled ? "⚡" : "⏸"
+        ),
+        React.createElement(
+          "div",
+          null,
+          React.createElement(
+            "div",
+            { className: "flex items-center gap-2" },
+            React.createElement("span", { className: "text-xs font-bold text-white tracking-wide" }, "Periodic Cron Scheduler Engine"),
+            React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-bold " + (cronSchedulerEnabled ? "bg-emerald-950 text-emerald-300 border border-emerald-800/60" : "bg-rose-950 text-rose-300 border border-rose-800/60") }, cronSchedulerEnabled ? "Running (30s Ticks)" : "Disabled / Paused")
+          ),
+          React.createElement("p", { className: "text-[11px] text-slate-400 m-0 mt-0.5" },
+            cronSchedulerEnabled
+              ? "Background daemon actively ticks due jobs and spawns idle improvement scanners."
+              : "Master cron scheduler is disabled. All background ticking and autonomous scans are halted."
+          )
+        )
+      ),
+      React.createElement(
+        "div",
+        { className: "flex items-center gap-2.5 shrink-0 self-end sm:self-auto" },
+        React.createElement("span", { className: "text-xs font-semibold " + (cronSchedulerEnabled ? "text-emerald-400" : "text-slate-500") }, cronSchedulerEnabled ? "Active" : "Disabled"),
+        React.createElement(
+          "button",
+          {
+            type: "button",
+            role: "switch",
+            "aria-checked": cronSchedulerEnabled,
+            onClick: () => handleToggleCronScheduler(cronSchedulerEnabled),
+            className: "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none " + (cronSchedulerEnabled ? "bg-emerald-600" : "bg-slate-700")
+          },
+          React.createElement("span", {
+            className: "pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out " + (cronSchedulerEnabled ? "translate-x-4" : "translate-x-0")
+          })
+        )
+      )
+    ),
+    // Filter Tabs & Search Bar
+    React.createElement(
+      "div",
+      { className: "px-4 sm:px-6 py-3 border-b border-slate-800/80 bg-slate-950/40 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3 shrink-0" },
+      React.createElement(
+        "div",
+        { className: "flex items-center gap-1.5 bg-slate-900 p-1 rounded-lg border border-slate-800 text-xs overflow-x-auto zfk-scrollbar" },
+        React.createElement(
+          "button",
+          {
+            className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "all" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
+            onClick: () => setCronFilterTab("all")
+          },
+          "All (" + cronJobs.length + ")"
+        ),
+        React.createElement(
+          "button",
+          {
+            className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "core" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
+            onClick: () => setCronFilterTab("core")
+          },
+          "Core (" + cronJobs.filter(j => getJobCategory(j) === "core").length + ")"
+        ),
+        React.createElement(
+          "button",
+          {
+            className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "scanners" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
+            onClick: () => setCronFilterTab("scanners")
+          },
+          "Scanners (" + cronJobs.filter(j => getJobCategory(j) === "scanner").length + ")"
+        ),
+        React.createElement(
+          "button",
+          {
+            className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "po_ideation" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
+            onClick: () => setCronFilterTab("po_ideation")
+          },
+          "PO Ideation (" + cronJobs.filter(j => getJobCategory(j) === "po_ideation").length + ")"
+        ),
+        React.createElement(
+          "button",
+          {
+            className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "openwiki" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
+            onClick: () => setCronFilterTab("openwiki")
+          },
+          "OpenWiki (" + cronJobs.filter(j => getJobCategory(j) === "openwiki").length + ")"
+        )
+      ),
+      React.createElement(
+        "input",
+        {
+          className: "w-full sm:w-64 bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 transition-colors",
+          placeholder: "Search jobs by name or ID...",
+          value: cronSearchQuery,
+          onChange: (e) => setCronSearchQuery(e.target.value)
+        }
+      )
+    ),
+    // Job Cards Body
+    React.createElement(
+      "div",
+      { className: "p-4 sm:p-6 space-y-4 bg-slate-950/20" },
                 loadingCron && React.createElement("div", { className: "text-center py-12 text-slate-400 text-xs" }, React.createElement("span", { className: "zfk-spinning inline-block mr-2" }, "⏳"), "Loading cron schedules..."),
                 !loadingCron && filteredCronJobs.length === 0 && React.createElement("div", { className: "text-center py-12 text-slate-500 text-xs" }, "No cron jobs match the selected filter."),
                 !loadingCron && filteredCronJobs.map(job => {
@@ -220,17 +261,27 @@ export function CronModal(props) {
                     timed_out: { label: "⏱ Timed Out", cls: "bg-rose-950/60 text-rose-300 border-rose-800/60" },
                     failed: { label: "✕ Failed", cls: "bg-rose-950/60 text-rose-300 border-rose-800/60" }
                   };
+                  const openwikiStatusMap = {
+                    synced: { label: "✓ Synced", cls: "bg-emerald-950/60 text-emerald-300 border-emerald-800/60" },
+                    queued: { label: "📋 Queued", cls: "bg-sky-950/60 text-sky-300 border-sky-800/60" },
+                    running: { label: "⚡ Running", cls: "bg-indigo-950/60 text-indigo-300 border-indigo-800/60" },
+                    failed: { label: "✕ Blocked", cls: "bg-rose-950/60 text-rose-300 border-rose-800/60" }
+                  };
                   const statusPill = !job.enabled
                     ? { label: "⏸ Paused", cls: "bg-amber-950/60 text-amber-300 border-amber-800/60" }
-                    : (isPoIdeation && poStatusMap[job.last_status])
-                      ? poStatusMap[job.last_status]
-                      : (isScanner && scannerStatusMap[job.last_status])
-                        ? scannerStatusMap[job.last_status]
-                        : job.last_status === "ok"
-                          ? { label: "✓ OK", cls: "bg-emerald-950/60 text-emerald-300 border-emerald-800/60" }
-                          : (job.last_status === "error" || job.last_status === "failed")
-                            ? { label: "✕ Failed", cls: "bg-rose-950/60 text-rose-300 border-rose-800/60" }
-                            : { label: "⏳ Scheduled", cls: "bg-slate-950 text-slate-300 border-slate-800" };
+                    : job.last_status === "running"
+                      ? { label: "⚡ Running", cls: "bg-indigo-950/60 text-indigo-300 border-indigo-800/60" }
+                      : (isPoIdeation && poStatusMap[job.last_status])
+                        ? poStatusMap[job.last_status]
+                        : (isScanner && scannerStatusMap[job.last_status])
+                          ? scannerStatusMap[job.last_status]
+                          : (isOpenWiki && openwikiStatusMap[job.last_status])
+                            ? openwikiStatusMap[job.last_status]
+                            : job.last_status === "ok"
+                              ? { label: "✓ OK", cls: "bg-emerald-950/60 text-emerald-300 border-emerald-800/60" }
+                              : (job.last_status === "error" || job.last_status === "failed")
+                                ? { label: "✕ Failed", cls: "bg-rose-950/60 text-rose-300 border-rose-800/60" }
+                                : { label: "⏳ Scheduled", cls: "bg-slate-950 text-slate-300 border-slate-800" };
 
                   return React.createElement(
                     "div",
@@ -750,5 +801,6 @@ export function CronModal(props) {
                     )
                   );
                 })
+    )
   );
 }

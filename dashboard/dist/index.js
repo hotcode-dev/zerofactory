@@ -553,6 +553,18 @@ var ZeroFactoryDashboard = (function(exports) {
 				onClick: handleOpenAgents
 			},
 			{
+				id: "cron",
+				label: "Cron",
+				mobileLabel: "Cron",
+				icon: "⏰",
+				active: activeView === "cron",
+				pulse: Boolean(cronSchedulerEnabled && cronJobs.some((j) => j.status === "running" || j.last_status === "running")),
+				onClick: () => {
+					setActiveView("cron");
+					if (loadCronJobs) loadCronJobs();
+				}
+			},
+			{
 				id: "instructions",
 				label: "Instructions",
 				mobileLabel: "Docs",
@@ -599,17 +611,6 @@ var ZeroFactoryDashboard = (function(exports) {
 			type: "button",
 			className: "inline-flex items-center gap-1.5 px-3 h-9 rounded-lg text-xs font-semibold bg-slate-800/80 hover:bg-slate-700/90 text-slate-200 border border-slate-700/80 hover:border-slate-600 shadow-sm transition-all duration-150 cursor-pointer shrink-0",
 			onClick: () => {
-				if (handleOpenCronModal) handleOpenCronModal();
-				else {
-					if (setShowCronModal) setShowCronModal(true);
-					if (loadCronJobs) loadCronJobs();
-				}
-			},
-			title: "Configure built-in Cron schedules and periodic automation"
-		}, "⏰ Cron", React.createElement("span", { className: "px-1.5 py-0.5 rounded-full text-[10px] font-bold " + (!cronSchedulerEnabled ? "bg-rose-950/90 text-rose-300 border border-rose-800/80" : cronJobs.some((j) => j.enabled) ? "bg-emerald-950/80 text-emerald-300 border border-emerald-800/60" : "bg-slate-900 text-slate-300 border border-slate-700/70") }, !cronSchedulerEnabled ? "PAUSED" : cronJobs.length > 0 ? cronJobs.filter((j) => j.enabled).length + "/" + cronJobs.length : "CRON")), React.createElement("button", {
-			type: "button",
-			className: "inline-flex items-center gap-1.5 px-3 h-9 rounded-lg text-xs font-semibold bg-slate-800/80 hover:bg-slate-700/90 text-slate-200 border border-slate-700/80 hover:border-slate-600 shadow-sm transition-all duration-150 cursor-pointer shrink-0",
-			onClick: () => {
 				if (handleOpenSettingsModal) handleOpenSettingsModal();
 				else {
 					if (loadSettings) loadSettings();
@@ -642,7 +643,7 @@ var ZeroFactoryDashboard = (function(exports) {
 		}, "+ New Task"))));
 	}
 	function MobileBottomNav(props) {
-		const { activeView, setActiveView, hasActiveAgents, sessionsList = [], agentsList = [], loadSessions, loadAgents, loadMemories, selectedBoard } = props;
+		const { activeView, setActiveView, hasActiveAgents, sessionsList = [], agentsList = [], loadSessions, loadAgents, loadMemories, loadCronJobs, cronSchedulerEnabled = true, cronJobs = [], selectedBoard } = props;
 		const isAgentsActive = activeView === "sessions" || activeView === "agents";
 		const agentsHaveActivity = hasActiveAgents || sessionsList.some((s) => s.status === "ongoing" || s.is_active) || agentsList.some((a) => a.is_active);
 		const navItems = [
@@ -676,6 +677,17 @@ var ZeroFactoryDashboard = (function(exports) {
 				}
 			},
 			{
+				id: "cron",
+				label: "Cron",
+				icon: "⏰",
+				active: activeView === "cron",
+				pulse: Boolean(cronSchedulerEnabled && cronJobs.some((j) => j.status === "running" || j.last_status === "running")),
+				onClick: () => {
+					setActiveView("cron");
+					if (loadCronJobs) loadCronJobs();
+				}
+			},
+			{
 				id: "instructions",
 				label: "Docs",
 				icon: "📖",
@@ -687,7 +699,7 @@ var ZeroFactoryDashboard = (function(exports) {
 		return React.createElement("nav", {
 			"aria-label": "Mobile navigation",
 			className: "md:hidden shrink-0 z-30 bg-slate-950/95 backdrop-blur-lg border-t border-slate-800/90 px-2 pt-1.5 zfk-safe-bottom"
-		}, React.createElement("div", { className: "grid grid-cols-4 gap-1 max-w-md mx-auto" }, navItems.map((item) => React.createElement("button", {
+		}, React.createElement("div", { className: "grid grid-cols-5 gap-1 max-w-md mx-auto" }, navItems.map((item) => React.createElement("button", {
 			key: "mobile-" + item.id,
 			type: "button",
 			"aria-current": item.active ? "page" : void 0,
@@ -2921,7 +2933,7 @@ var ZeroFactoryDashboard = (function(exports) {
 					title: "Improvement Scanner (Tech Debt -> Todo)",
 					interval: "On Idle (15m base, up to 24h backoff)",
 					tokens: "0 Tokens when Busy / Backoff",
-					desc: "Opt-in per board (DEFAULT_SCAN_ON_IDLE = false). Evaluated deterministically in dispatcher Step 4 (evaluate_idle_scan_wake_gate) with a global 1-scanner cap, durable SQLite KV state, composite remote HEAD-SHA reset, and capped exponential no-op backoff up to 24h. When idle and due, launches zf-orchestrator (max 25 turns, 600s timeout) to file up to the remaining max_todo slots or exit cleanly with 0 tasks, surfacing status and suppression reasons in the Cron modal.",
+					desc: "Opt-in per board (DEFAULT_SCAN_ON_IDLE = false). Evaluated deterministically in dispatcher Step 4 (evaluate_idle_scan_wake_gate) with a global 1-scanner cap, durable SQLite KV state, composite remote HEAD-SHA reset, and capped exponential no-op backoff up to 24h. When idle and due, launches zf-orchestrator (max 25 turns, 600s timeout) to file up to the remaining max_todo slots or exit cleanly with 0 tasks, surfacing status and suppression reasons in the Cron tab.",
 					badge: "Wake-Gate • zf-orchestrator"
 				},
 				{
@@ -2937,7 +2949,7 @@ var ZeroFactoryDashboard = (function(exports) {
 					title: "OpenWiki Drift Detector & Refresh Gate",
 					interval: "Daily",
 					tokens: "0 Tokens (No-Agent Mode)",
-					desc: "Runs via scripts/zf_openwiki_gate.py. Synchronizes ~/.openwiki/wiki-workspaces.json across all sibling repositories on a board and checks commit drift against openwiki/ docs. When non-doc code changes accumulate, files a deterministic docs_only Todo refresh task for zf-builder (default quality mode, dispatcher auto-commit on handoff, docs-only automerge verification).",
+					desc: "Runs via scripts/zf_openwiki_gate.py. Synchronizes ~/.openwiki/wiki-workspaces.json across all sibling repositories on a board and checks commit drift against openwiki/ docs. When non-doc code changes accumulate, files a deterministic docs_only Todo refresh task for zf-builder (default quality mode, dispatcher auto-commit on handoff, docs-only automerge verification) and surfaces synced/queued/running/blocked status in the Cron tab.",
 					badge: "No-Agent Mode"
 				}
 			].map((job) => React.createElement("div", {
@@ -4677,9 +4689,9 @@ var ZeroFactoryDashboard = (function(exports) {
 		}, isTestingLangfuse ? "Testing..." : "Test Connection"))), langfuseTestResult && React.createElement("div", { className: `text-[11px] px-2.5 py-1.5 rounded border ${langfuseTestResult.ok ? "bg-emerald-950/40 border-emerald-800/60 text-emerald-300" : "bg-rose-950/40 border-rose-800/60 text-rose-300"}` }, (langfuseTestResult.ok ? "✓ " : "✕ ") + langfuseTestResult.message))));
 	}
 	//#endregion
-	//#region dashboard/src/modals/CronModal.jsx
-	function CronModal(props) {
-		const { showCronModal, setShowCronModal, cronJobs = [], cronSchedulerEnabled = true, loadingCron = false, cronFilterTab = "all", setCronFilterTab = () => {}, cronSearchQuery = "", setCronSearchQuery = () => {}, runningCronId, handleTriggerCron, handleRunCronJob = handleTriggerCron || (() => {}), editingCronId, setEditingCronId = () => {}, cronEditForms = {}, setCronEditForms = () => {}, handleSaveCronEdit, handleSaveCronJob = handleSaveCronEdit || (() => {}), handleToggleCron, handleToggleCronJob = handleToggleCron || (() => {}), handleToggleScheduler, handleToggleCronScheduler = handleToggleScheduler || (() => {}), handleResetCronJob = () => {}, handleSyncAllCron = () => {}, loadCronJobs = () => {} } = props;
+	//#region dashboard/src/views/CronView.jsx
+	function CronView(props) {
+		const { cronJobs = [], cronSchedulerEnabled = true, loadingCron = false, cronFilterTab = "all", setCronFilterTab = () => {}, cronSearchQuery = "", setCronSearchQuery = () => {}, runningCronId, handleTriggerCron, handleRunCronJob = handleTriggerCron || (() => {}), editingCronId, setEditingCronId = () => {}, cronEditForms = {}, setCronEditForms = () => {}, handleSaveCronEdit, handleSaveCronJob = handleSaveCronEdit || (() => {}), handleToggleCron, handleToggleCronJob = handleToggleCron || (() => {}), handleToggleScheduler, handleToggleCronScheduler = handleToggleScheduler || (() => {}), handleResetCronJob = () => {}, handleSyncAllCron = () => {}, loadCronJobs = () => {} } = props;
 		const getJobCategory = (job) => {
 			if (job && job.category) return job.category;
 			const jid = job && job.id || "";
@@ -4709,48 +4721,43 @@ var ZeroFactoryDashboard = (function(exports) {
 			cronFilterTab,
 			cronSearchQuery
 		]);
-		if (!showCronModal) return null;
-		return React.createElement(Modal, {
-			isOpen: showCronModal,
-			onClose: () => setShowCronModal(false),
-			title: "Zero Factory Cron Automation",
-			subtitle: "Manage periodic health checks, daily metrics, improvement scanners, and opt-in PO ideation",
-			icon: "⏰",
-			iconBg: "bg-gradient-to-br from-amber-500 to-indigo-600",
-			headerExtra: React.createElement("button", {
-				className: "inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors cursor-pointer whitespace-nowrap",
-				onClick: handleSyncAllCron,
-				title: "Synchronize all built-in jobs across active profiles"
-			}, "🔄 Sync All"),
-			subHeader: React.createElement(React.Fragment, null, React.createElement("div", { className: "px-4 sm:px-6 py-3 sm:py-3.5 bg-slate-950/70 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0" }, React.createElement("div", { className: "flex items-center gap-3" }, React.createElement("div", { className: "w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold " + (cronSchedulerEnabled ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30" : "bg-rose-500/10 text-rose-400 border border-rose-500/30") }, cronSchedulerEnabled ? "⚡" : "⏸"), React.createElement("div", null, React.createElement("div", { className: "flex items-center gap-2" }, React.createElement("span", { className: "text-xs font-bold text-white tracking-wide" }, "Periodic Cron Scheduler Engine"), React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-bold " + (cronSchedulerEnabled ? "bg-emerald-950 text-emerald-300 border border-emerald-800/60" : "bg-rose-950 text-rose-300 border border-rose-800/60") }, cronSchedulerEnabled ? "Running (15s Ticks)" : "Disabled / Paused")), React.createElement("p", { className: "text-[11px] text-slate-400 m-0 mt-0.5" }, cronSchedulerEnabled ? "Background daemon actively ticks due jobs and spawns idle improvement scanners." : "Master cron scheduler is disabled. All background ticking and autonomous scans are halted."))), React.createElement("div", { className: "flex items-center gap-2.5 shrink-0 self-end sm:self-auto" }, React.createElement("span", { className: "text-xs font-semibold " + (cronSchedulerEnabled ? "text-emerald-400" : "text-slate-500") }, cronSchedulerEnabled ? "Active" : "Disabled"), React.createElement("button", {
-				type: "button",
-				role: "switch",
-				"aria-checked": cronSchedulerEnabled,
-				onClick: () => handleToggleCronScheduler(cronSchedulerEnabled),
-				className: "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none " + (cronSchedulerEnabled ? "bg-emerald-600" : "bg-slate-700")
-			}, React.createElement("span", { className: "pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out " + (cronSchedulerEnabled ? "translate-x-4" : "translate-x-0") })))), React.createElement("div", { className: "px-4 sm:px-6 py-3 border-b border-slate-800/80 bg-slate-950/40 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3 shrink-0" }, React.createElement("div", { className: "flex items-center gap-1.5 bg-slate-900 p-1 rounded-lg border border-slate-800 text-xs overflow-x-auto zfk-scrollbar" }, React.createElement("button", {
-				className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "all" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
-				onClick: () => setCronFilterTab("all")
-			}, "All (" + cronJobs.length + ")"), React.createElement("button", {
-				className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "core" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
-				onClick: () => setCronFilterTab("core")
-			}, "Core (" + cronJobs.filter((j) => getJobCategory(j) === "core").length + ")"), React.createElement("button", {
-				className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "scanners" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
-				onClick: () => setCronFilterTab("scanners")
-			}, "Scanners (" + cronJobs.filter((j) => getJobCategory(j) === "scanner").length + ")"), React.createElement("button", {
-				className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "po_ideation" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
-				onClick: () => setCronFilterTab("po_ideation")
-			}, "PO Ideation (" + cronJobs.filter((j) => getJobCategory(j) === "po_ideation").length + ")"), React.createElement("button", {
-				className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "openwiki" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
-				onClick: () => setCronFilterTab("openwiki")
-			}, "OpenWiki (" + cronJobs.filter((j) => getJobCategory(j) === "openwiki").length + ")")), React.createElement("input", {
-				className: "w-full sm:w-64 bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 transition-colors",
-				placeholder: "Search jobs by name or ID...",
-				value: cronSearchQuery,
-				onChange: (e) => setCronSearchQuery(e.target.value)
-			}))),
-			bodyClassName: "p-4 sm:p-6 space-y-4 overflow-y-auto zfk-scrollbar flex-1 bg-slate-950/20"
-		}, loadingCron && React.createElement("div", { className: "text-center py-12 text-slate-400 text-xs" }, React.createElement("span", { className: "zfk-spinning inline-block mr-2" }, "⏳"), "Loading cron schedules..."), !loadingCron && filteredCronJobs.length === 0 && React.createElement("div", { className: "text-center py-12 text-slate-500 text-xs" }, "No cron jobs match the selected filter."), !loadingCron && filteredCronJobs.map((job) => {
+		return React.createElement("section", { className: "bg-slate-900/60 border border-slate-800/80 rounded-2xl overflow-hidden shadow-xl flex flex-col" }, React.createElement("div", { className: "px-4 sm:px-6 py-4 bg-slate-900/90 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3" }, React.createElement("div", { className: "flex items-center gap-3 min-w-0" }, React.createElement("div", { className: "w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500 to-indigo-600 flex items-center justify-center text-base shadow-md shrink-0" }, "⏰"), React.createElement("div", { className: "min-w-0" }, React.createElement("h2", { className: "text-sm sm:text-base font-bold text-white tracking-tight m-0" }, "Zero Factory Cron Automation"), React.createElement("p", { className: "text-[11px] sm:text-xs text-slate-400 m-0 mt-0.5" }, "Manage periodic health checks, improvement scanners, opt-in PO ideation, and OpenWiki syncs"))), React.createElement("div", { className: "flex items-center gap-2 shrink-0 self-end sm:self-auto" }, React.createElement("button", {
+			type: "button",
+			className: "inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors cursor-pointer whitespace-nowrap",
+			onClick: loadCronJobs,
+			title: "Refresh cron job statuses"
+		}, "↻ Refresh"), React.createElement("button", {
+			type: "button",
+			className: "inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors cursor-pointer whitespace-nowrap",
+			onClick: handleSyncAllCron,
+			title: "Synchronize all built-in jobs across active profiles"
+		}, "🔄 Sync All"))), React.createElement("div", { className: "px-4 sm:px-6 py-3 sm:py-3.5 bg-slate-950/70 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0" }, React.createElement("div", { className: "flex items-center gap-3" }, React.createElement("div", { className: "w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold " + (cronSchedulerEnabled ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30" : "bg-rose-500/10 text-rose-400 border border-rose-500/30") }, cronSchedulerEnabled ? "⚡" : "⏸"), React.createElement("div", null, React.createElement("div", { className: "flex items-center gap-2" }, React.createElement("span", { className: "text-xs font-bold text-white tracking-wide" }, "Periodic Cron Scheduler Engine"), React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-bold " + (cronSchedulerEnabled ? "bg-emerald-950 text-emerald-300 border border-emerald-800/60" : "bg-rose-950 text-rose-300 border border-rose-800/60") }, cronSchedulerEnabled ? "Running (30s Ticks)" : "Disabled / Paused")), React.createElement("p", { className: "text-[11px] text-slate-400 m-0 mt-0.5" }, cronSchedulerEnabled ? "Background daemon actively ticks due jobs and spawns idle improvement scanners." : "Master cron scheduler is disabled. All background ticking and autonomous scans are halted."))), React.createElement("div", { className: "flex items-center gap-2.5 shrink-0 self-end sm:self-auto" }, React.createElement("span", { className: "text-xs font-semibold " + (cronSchedulerEnabled ? "text-emerald-400" : "text-slate-500") }, cronSchedulerEnabled ? "Active" : "Disabled"), React.createElement("button", {
+			type: "button",
+			role: "switch",
+			"aria-checked": cronSchedulerEnabled,
+			onClick: () => handleToggleCronScheduler(cronSchedulerEnabled),
+			className: "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none " + (cronSchedulerEnabled ? "bg-emerald-600" : "bg-slate-700")
+		}, React.createElement("span", { className: "pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out " + (cronSchedulerEnabled ? "translate-x-4" : "translate-x-0") })))), React.createElement("div", { className: "px-4 sm:px-6 py-3 border-b border-slate-800/80 bg-slate-950/40 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3 shrink-0" }, React.createElement("div", { className: "flex items-center gap-1.5 bg-slate-900 p-1 rounded-lg border border-slate-800 text-xs overflow-x-auto zfk-scrollbar" }, React.createElement("button", {
+			className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "all" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
+			onClick: () => setCronFilterTab("all")
+		}, "All (" + cronJobs.length + ")"), React.createElement("button", {
+			className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "core" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
+			onClick: () => setCronFilterTab("core")
+		}, "Core (" + cronJobs.filter((j) => getJobCategory(j) === "core").length + ")"), React.createElement("button", {
+			className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "scanners" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
+			onClick: () => setCronFilterTab("scanners")
+		}, "Scanners (" + cronJobs.filter((j) => getJobCategory(j) === "scanner").length + ")"), React.createElement("button", {
+			className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "po_ideation" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
+			onClick: () => setCronFilterTab("po_ideation")
+		}, "PO Ideation (" + cronJobs.filter((j) => getJobCategory(j) === "po_ideation").length + ")"), React.createElement("button", {
+			className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "openwiki" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
+			onClick: () => setCronFilterTab("openwiki")
+		}, "OpenWiki (" + cronJobs.filter((j) => getJobCategory(j) === "openwiki").length + ")")), React.createElement("input", {
+			className: "w-full sm:w-64 bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 transition-colors",
+			placeholder: "Search jobs by name or ID...",
+			value: cronSearchQuery,
+			onChange: (e) => setCronSearchQuery(e.target.value)
+		})), React.createElement("div", { className: "p-4 sm:p-6 space-y-4 bg-slate-950/20" }, loadingCron && React.createElement("div", { className: "text-center py-12 text-slate-400 text-xs" }, React.createElement("span", { className: "zfk-spinning inline-block mr-2" }, "⏳"), "Loading cron schedules..."), !loadingCron && filteredCronJobs.length === 0 && React.createElement("div", { className: "text-center py-12 text-slate-500 text-xs" }, "No cron jobs match the selected filter."), !loadingCron && filteredCronJobs.map((job) => {
 			const isEditing = editingCronId === job.id;
 			const form = cronEditForms[job.id] || {};
 			const cat = getJobCategory(job);
@@ -4795,10 +4802,31 @@ var ZeroFactoryDashboard = (function(exports) {
 					cls: "bg-rose-950/60 text-rose-300 border-rose-800/60"
 				}
 			};
+			const openwikiStatusMap = {
+				synced: {
+					label: "✓ Synced",
+					cls: "bg-emerald-950/60 text-emerald-300 border-emerald-800/60"
+				},
+				queued: {
+					label: "📋 Queued",
+					cls: "bg-sky-950/60 text-sky-300 border-sky-800/60"
+				},
+				running: {
+					label: "⚡ Running",
+					cls: "bg-indigo-950/60 text-indigo-300 border-indigo-800/60"
+				},
+				failed: {
+					label: "✕ Blocked",
+					cls: "bg-rose-950/60 text-rose-300 border-rose-800/60"
+				}
+			};
 			const statusPill = !job.enabled ? {
 				label: "⏸ Paused",
 				cls: "bg-amber-950/60 text-amber-300 border-amber-800/60"
-			} : isPoIdeation && poStatusMap[job.last_status] ? poStatusMap[job.last_status] : isScanner && scannerStatusMap[job.last_status] ? scannerStatusMap[job.last_status] : job.last_status === "ok" ? {
+			} : job.last_status === "running" ? {
+				label: "⚡ Running",
+				cls: "bg-indigo-950/60 text-indigo-300 border-indigo-800/60"
+			} : isPoIdeation && poStatusMap[job.last_status] ? poStatusMap[job.last_status] : isScanner && scannerStatusMap[job.last_status] ? scannerStatusMap[job.last_status] : isOpenWiki && openwikiStatusMap[job.last_status] ? openwikiStatusMap[job.last_status] : job.last_status === "ok" ? {
 				label: "✓ OK",
 				cls: "bg-emerald-950/60 text-emerald-300 border-emerald-800/60"
 			} : job.last_status === "error" || job.last_status === "failed" ? {
@@ -5117,7 +5145,7 @@ var ZeroFactoryDashboard = (function(exports) {
 				className: "px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 shadow-xs transition-colors cursor-pointer",
 				onClick: () => handleSaveCronJob(job.id)
 			}, "💾 Save Configuration"))));
-		}));
+		})));
 	}
 	//#endregion
 	//#region dashboard/src/modals/AddMemoryModal.jsx
@@ -5221,7 +5249,6 @@ var ZeroFactoryDashboard = (function(exports) {
 		const [showNewTaskModal, setShowNewTaskModal] = useState(false);
 		const [showNewBoardModal, setShowNewBoardModal] = useState(false);
 		const [showEditBoardModal, setShowEditBoardModal] = useState(false);
-		const [showCronModal, setShowCronModal] = useState(false);
 		const [showSettingsModal, setShowSettingsModal] = useState(false);
 		const [settingsForm, setSettingsForm] = useState({
 			max_active_tasks: 10,
@@ -6196,6 +6223,7 @@ var ZeroFactoryDashboard = (function(exports) {
 		]);
 		useEffect(() => {
 			if (activeView === "activities") loadActivities();
+			else if (activeView === "cron") loadCronJobs();
 			else if (activeView === "sessions" || activeView === "agents") {
 				loadSessions(selectedBoard);
 				loadAgents(selectedBoard);
@@ -6216,12 +6244,14 @@ var ZeroFactoryDashboard = (function(exports) {
 			loadSessions,
 			loadAgents,
 			loadMemories,
+			loadCronJobs,
 			selectedBoard
 		]);
 		useEffect(() => {
 			if (!autoRefresh) return;
 			const timer = setInterval(() => {
 				if (activeView === "activities") loadActivities();
+				else if (activeView === "cron") loadCronJobs();
 				else if (activeView === "sessions" || activeView === "agents") {
 					loadSessions(selectedBoard);
 					loadAgents(selectedBoard);
@@ -6235,7 +6265,8 @@ var ZeroFactoryDashboard = (function(exports) {
 			loadTasksAndStats,
 			loadActivities,
 			loadSessions,
-			loadAgents
+			loadAgents,
+			loadCronJobs
 		]);
 		const liveAgents = useMemo(() => {
 			return (activitiesAgents.length > 0 ? activitiesAgents : [
@@ -7024,7 +7055,6 @@ var ZeroFactoryDashboard = (function(exports) {
 			setSelectedBoard,
 			handleOpenEditBoard,
 			handleOpenNewBoardModal,
-			setShowCronModal,
 			loadCronJobs,
 			cronSchedulerEnabled,
 			cronJobs,
@@ -7075,6 +7105,26 @@ var ZeroFactoryDashboard = (function(exports) {
 			setExpandedActivityId,
 			isDispatching,
 			handleRunDispatcher
+		}) : activeView === "cron" ? React.createElement(CronView, {
+			cronJobs,
+			cronSchedulerEnabled,
+			loadingCron,
+			cronFilterTab,
+			setCronFilterTab,
+			cronSearchQuery,
+			setCronSearchQuery,
+			runningCronId,
+			handleRunCronJob,
+			editingCronId,
+			setEditingCronId,
+			cronEditForms,
+			setCronEditForms,
+			handleSaveCronJob,
+			handleToggleCronJob,
+			handleToggleCronScheduler,
+			handleResetCronJob,
+			handleSyncAllCron,
+			loadCronJobs
 		}) : activeView === "instructions" ? React.createElement(InstructionsView, {
 			instructionTab,
 			setInstructionTab,
@@ -7251,7 +7301,7 @@ var ZeroFactoryDashboard = (function(exports) {
 				setShowEditBoardModal(false);
 				setCronFilterTab(tab);
 				setCronSearchQuery(search);
-				setShowCronModal(true);
+				setActiveView("cron");
 				loadCronJobs();
 			}
 		}), React.createElement(SettingsModal, {
@@ -7271,28 +7321,6 @@ var ZeroFactoryDashboard = (function(exports) {
 			syncProfilesResult,
 			syncForce,
 			setSyncForce
-		}), React.createElement(CronModal, {
-			showCronModal,
-			setShowCronModal,
-			cronJobs,
-			cronSchedulerEnabled,
-			loadingCron,
-			cronFilterTab,
-			setCronFilterTab,
-			cronSearchQuery,
-			setCronSearchQuery,
-			runningCronId,
-			handleRunCronJob,
-			editingCronId,
-			setEditingCronId,
-			cronEditForms,
-			setCronEditForms,
-			handleSaveCronJob,
-			handleToggleCronJob,
-			handleToggleCronScheduler,
-			handleResetCronJob,
-			handleSyncAllCron,
-			loadCronJobs
 		}), React.createElement(AddMemoryModal, {
 			showAddMemoryModal,
 			setShowAddMemoryModal,
@@ -7314,6 +7342,9 @@ var ZeroFactoryDashboard = (function(exports) {
 			loadSessions,
 			loadAgents,
 			loadMemories,
+			loadCronJobs,
+			cronSchedulerEnabled,
+			cronJobs,
 			selectedBoard
 		}));
 	}

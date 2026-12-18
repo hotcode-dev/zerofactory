@@ -97,6 +97,21 @@ export function Header(props) {
       onClick: handleOpenAgents
     },
     {
+      id: "cron",
+      label: "Cron",
+      mobileLabel: "Cron",
+      icon: "⏰",
+      active: activeView === "cron",
+      pulse: Boolean(
+        cronSchedulerEnabled &&
+          cronJobs.some((j) => j.status === "running" || j.last_status === "running")
+      ),
+      onClick: () => {
+        setActiveView("cron");
+        if (loadCronJobs) loadCronJobs();
+      }
+    },
+    {
       id: "instructions",
       label: "Instructions",
       mobileLabel: "Docs",
@@ -195,41 +210,6 @@ export function Header(props) {
             },
             "⚙️ Edit Board"
           ),
-        React.createElement(
-          "button",
-          {
-            type: "button",
-            className:
-              "inline-flex items-center gap-1.5 px-3 h-9 rounded-lg text-xs font-semibold bg-slate-800/80 hover:bg-slate-700/90 text-slate-200 border border-slate-700/80 hover:border-slate-600 shadow-sm transition-all duration-150 cursor-pointer shrink-0",
-            onClick: () => {
-              if (handleOpenCronModal) {
-                handleOpenCronModal();
-              } else {
-                if (setShowCronModal) setShowCronModal(true);
-                if (loadCronJobs) loadCronJobs();
-              }
-            },
-            title: "Configure built-in Cron schedules and periodic automation"
-          },
-          "⏰ Cron",
-          React.createElement(
-            "span",
-            {
-              className:
-                "px-1.5 py-0.5 rounded-full text-[10px] font-bold " +
-                (!cronSchedulerEnabled
-                  ? "bg-rose-950/90 text-rose-300 border border-rose-800/80"
-                  : cronJobs.some((j) => j.enabled)
-                    ? "bg-emerald-950/80 text-emerald-300 border border-emerald-800/60"
-                    : "bg-slate-900 text-slate-300 border border-slate-700/70")
-            },
-            !cronSchedulerEnabled
-              ? "PAUSED"
-              : cronJobs.length > 0
-                ? cronJobs.filter((j) => j.enabled).length + "/" + cronJobs.length
-                : "CRON"
-          )
-        ),
         React.createElement(
           "button",
           {
@@ -339,6 +319,9 @@ export function MobileBottomNav(props) {
     loadSessions,
     loadAgents,
     loadMemories,
+    loadCronJobs,
+    cronSchedulerEnabled = true,
+    cronJobs = [],
     selectedBoard
   } = props;
 
@@ -379,6 +362,20 @@ export function MobileBottomNav(props) {
       }
     },
     {
+      id: "cron",
+      label: "Cron",
+      icon: "⏰",
+      active: activeView === "cron",
+      pulse: Boolean(
+        cronSchedulerEnabled &&
+          cronJobs.some((j) => j.status === "running" || j.last_status === "running")
+      ),
+      onClick: () => {
+        setActiveView("cron");
+        if (loadCronJobs) loadCronJobs();
+      }
+    },
+    {
       id: "instructions",
       label: "Docs",
       icon: "📖",
@@ -397,7 +394,7 @@ export function MobileBottomNav(props) {
     },
     React.createElement(
       "div",
-      { className: "grid grid-cols-4 gap-1 max-w-md mx-auto" },
+      { className: "grid grid-cols-5 gap-1 max-w-md mx-auto" },
       navItems.map((item) =>
         React.createElement(
           "button",
