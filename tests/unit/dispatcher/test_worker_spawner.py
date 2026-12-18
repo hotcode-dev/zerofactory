@@ -468,3 +468,127 @@ def test_spawn_goldfish_prompt_strips_comments_and_cli_comment_instruction(
     assert "### SPEC AUDIT: APPROVED" in prompt
     assert "### SPEC AUDIT: REVISION REQUESTED" in prompt
     assert "ZEROFACTORY_WORKFLOW_KIND" not in kwargs["env"]
+
+
+def test_spawn_agent_worker_docs_only_automerge_and_conditional_precommit(
+    tmp_path, monkeypatch
+):
+    """Docs-only automerge suppresses test-writing boilerplate; default builder conditionally requires precommit.sh."""
+    import sqlite3
+
+    import dispatcher
+
+    monkeypatch.delenv("ZEROFACTORY_SKIP_WORKER_SPAWN", raising=False)
+    db_file = tmp_path / "docs_only.db"
+    monkeypatch.setenv("ZEROFACTORY_DB", str(db_file))
+    with sqlite3.connect(str(db_file)) as conn:
+        conn.execute(
+            "CREATE TABLE boards (slug TEXT PRIMARY KEY, automerge INTEGER DEFAULT 1, quality_mode TEXT DEFAULT 'default')"
+        )
+        conn.execute(
+            "CREATE TABLE tasks (id TEXT PRIMARY KEY, board_slug TEXT, title TEXT, status TEXT, assignee TEXT, priority TEXT, tags TEXT, metadata TEXT, created_at INTEGER, updated_at INTEGER)"
+        )
+        conn.execute(
+            "CREATE TABLE task_comments (id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT, author TEXT, body TEXT, created_at INTEGER)"
+        )
+        conn.execute("INSERT INTO boards (slug, automerge) VALUES ('demo', 1)")
+        conn.execute(
+            "INSERT INTO tasks (id, board_slug, title, status, assignee, priority, tags, metadata, created_at, updated_at) "
+            "VALUES ('t-doc', 'demo', 'docs(openwiki): sync', 'running', 'zf-builder', 'P2', '[\"automerge\"]', '{\"source\": \"openwiki_sync\", \"docs_only\": true}', 1, 1)"
+        )
+        conn.commit()
+
+    ws_no_precommit = tmp_path / "ws_no_pc"
+    ws_no_precommit.mkdir()
+    ws_with_precommit = tmp_path / "ws_with_pc"
+    (ws_with_precommit / ".zerofactory").mkdir(parents=True)
+    (ws_with_precommit / ".zerofactory" / "precommit.sh").write_text(
+        "#!/bin/sh\nexit 0\n"
+    )
+
+    mock_proc = MagicMock(pid=9191)
+    mock_proc.poll.return_value = None
+
+    with (
+        patch("subprocess.Popen", return_value=mock_proc) as mock_popen,
+        patch.object(dispatcher, "digest_board_memories_context", return_value=""),
+        patch.object(dispatcher, "digest_board_architecture_context", return_value=""),
+        patch.object(
+            dispatcher, "digest_parent_and_peer_tasks_context", return_value=""
+        ),
+        patch.object(dispatcher, "digest_reviewer_git_context", return_value=""),
+        patch.object(
+            dispatcher,
+            "check_unresolved_conflicts_safe",
+            return_value=(True, [], ""),
+        ),
+    ):
+        # 1. Docs-only builder with metadata=None falls back to DB metadata & omits test-writing requirement
+        spawn_agent_worker(
+            task_id="t-doc",
+            title="docs(openwiki): sync",
+            description="Sync docs",
+            priority="P2",
+            assignee="zf-builder",
+            workspace_path=str(ws_no_precommit),
+            branch_name="task/t-doc",
+            board_slug="demo",
+            metadata=None,
+        )
+        builder_doc_prompt = mock_popen.call_args[0][0][-1]
+        assert builder_doc_prompt.startswith("Task ID: t-doc\n")
+        assert "AUTO-MERGE ACTIVE (DOCS-ONLY)" in builder_doc_prompt
+        assert "Unit/integration tests are NOT required" in builder_doc_prompt
+        assert "./.zerofactory/precommit.sh" not in builder_doc_prompt
+
+        # 2. Docs-only reviewer also suppresses test-coverage rejection rule
+        spawn_agent_worker(
+            task_id="t-doc",
+            title="docs(openwiki): sync",
+            description="Sync docs",
+            priority="P2",
+            assignee="zf-reviewer",
+            workspace_path=str(ws_with_precommit),
+            branch_name="task/t-doc",
+            board_slug="demo",
+            metadata=None,
+        )
+        reviewer_doc_prompt = mock_popen.call_args[0][0][-1]
+        assert reviewer_doc_prompt.startswith("Task ID: t-doc\n")
+        assert "AUTO-MERGE ACTIVE (DOCS-ONLY)" in reviewer_doc_prompt
+        assert "Unit/integration tests are NOT required" in reviewer_doc_prompt
+        assert "./.zerofactory/precommit.sh" in reviewer_doc_prompt
+
+        # 3. Default non-automerge builder conditionally requires ./.zerofactory/precommit.sh only when present
+        with sqlite3.connect(str(db_file)) as conn:
+            conn.execute("UPDATE boards SET automerge = 0 WHERE slug = 'demo'")
+            conn.commit()
+
+        spawn_agent_worker(
+            task_id="t-code-1",
+            title="Fix bug",
+            description="Fix",
+            priority="P2",
+            assignee="zf-builder",
+            workspace_path=str(ws_with_precommit),
+            branch_name="task/t-code-1",
+            board_slug="demo",
+            metadata="{}",
+        )
+        with_pc_prompt = mock_popen.call_args[0][0][-1]
+        assert "Run `./.zerofactory/precommit.sh`" in with_pc_prompt
+
+        spawn_agent_worker(
+            task_id="t-code-2",
+            title="Fix bug",
+            description="Fix",
+            priority="P2",
+            assignee="zf-builder",
+            workspace_path=str(ws_no_precommit),
+            branch_name="task/t-code-2",
+            board_slug="demo",
+            metadata="{}",
+        )
+        no_pc_prompt = mock_popen.call_args[0][0][-1]
+        assert "./.zerofactory/precommit.sh" not in no_pc_prompt
+        assert "Verify your changes with tests, linters, or typechecks." in no_pc_prompt

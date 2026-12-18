@@ -203,6 +203,7 @@ def spawn_agent_worker(
     deps_block = f"{deps_digest}\n\n" if deps_digest else ""
 
     automerge_enabled = False
+    db_task_metadata_raw: Any = None
     resolved_quality_mode: str | None = (
         normalize_quality_mode(quality_mode) if quality_mode is not None else None
     )
@@ -225,6 +226,7 @@ def spawn_agent_worker(
                     else None
                 )
                 if _task_r:
+                    db_task_metadata_raw = _task_r["metadata"]
                     task_dict = {
                         "tags": _task_r["tags"],
                         "metadata": _task_r["metadata"],
@@ -255,14 +257,18 @@ def spawn_agent_worker(
         )
 
     task_meta: dict = {}
+    eff_metadata = metadata if metadata is not None else db_task_metadata_raw
     try:
         task_meta = (
-            json.loads(metadata or "{}")
-            if isinstance(metadata, str)
-            else dict(metadata or {})
+            json.loads(eff_metadata or "{}")
+            if isinstance(eff_metadata, str)
+            else dict(eff_metadata or {})
         )
     except Exception:
         task_meta = {}
+
+    is_docs_only = bool(task_meta.get("docs_only"))
+    has_precommit_script = (Path(workdir) / ".zerofactory" / "precommit.sh").is_file()
 
     if assignee == "zf-reviewer":
         target_branch = ""
@@ -302,17 +308,29 @@ def spawn_agent_worker(
             skip_untested_check=skip_untested,
         )
         pre_digested_block = f"\n{pre_digested_git}\n\n" if pre_digested_git else "\n"
-        automerge_reviewer_block = (
-            (
+        if automerge_enabled and is_docs_only:
+            precommit_rev_line = (
+                "- Verify `./.zerofactory/precommit.sh` passes cleanly.\n"
+                if has_precommit_script
+                else ""
+            )
+            automerge_reviewer_block = (
+                "🚨 CRITICAL: AUTO-MERGE ACTIVE (DOCS-ONLY)\n"
+                "This documentation PR will be automatically merged into the target branch immediately upon your approval without human review.\n"
+                "- Verify Markdown frontmatter validity, link accuracy, and alignment with the referenced commits.\n"
+                f"{precommit_rev_line}"
+                "- Unit/integration tests are NOT required for docs-only updates; request changes only for factual inaccuracies, broken links, or malformed frontmatter.\n\n"
+            )
+        elif automerge_enabled:
+            automerge_reviewer_block = (
                 "🚨 CRITICAL: AUTO-MERGE ACTIVE\n"
                 "This PR will be automatically merged into the target branch immediately upon your approval without human review.\n"
                 "- Strictly scrutinize test coverage: Ensure comprehensive unit/integration tests are included in the diff.\n"
                 "- Do NOT approve (`--reason 'approved'`) if test coverage is insufficient or if edge cases are untested.\n"
                 "- If tests are inadequate or broken, issue `--reason 'changes-requested'` with specific testing requirements.\n\n"
             )
-            if automerge_enabled
-            else ""
-        )
+        else:
+            automerge_reviewer_block = ""
         reviewer_approved_action = (
             f"run `hermes zerofactory block {task_id} --reason 'approved'` (Auto-Merge is ACTIVE: the dispatcher will automatically merge this PR into the target branch upon your approval; DO NOT mark done yourself)."
             if automerge_enabled
@@ -619,17 +637,29 @@ def spawn_agent_worker(
             or (not conflict_check_verified and Path(workdir).exists())
             or (conflict_check_verified and Path(workdir).exists() and bool(_files))
         )
-        automerge_builder_block = (
-            (
+        if automerge_enabled and is_docs_only:
+            precommit_doc_line = (
+                "- You MUST verify that `./.zerofactory/precommit.sh` executes and passes cleanly before completing the task.\n"
+                if has_precommit_script
+                else ""
+            )
+            automerge_builder_block = (
+                "🚨 CRITICAL: AUTO-MERGE ACTIVE (DOCS-ONLY)\n"
+                "This documentation task is operating in Auto-Merge mode. Upon approval by `zf-reviewer`, this PR will be merged directly into the base branch WITHOUT human review.\n"
+                "- Verify Markdown frontmatter validity, accurate links, and factual alignment with the codebase.\n"
+                f"{precommit_doc_line}"
+                "- Unit/integration tests are NOT required for docs-only updates.\n\n"
+            )
+        elif automerge_enabled:
+            automerge_builder_block = (
                 "🚨 CRITICAL: AUTO-MERGE ACTIVE\n"
                 "This task is operating in Auto-Merge mode. Upon approval by `zf-reviewer`, this PR will be merged directly into the base branch WITHOUT human review.\n"
                 "- You MUST write comprehensive, robust automated tests covering all new logic and edge cases.\n"
                 "- You MUST verify that `./.zerofactory/precommit.sh` executes and passes cleanly before completing the task.\n"
                 "- Missing tests or unverified changes will be rejected by the reviewer.\n\n"
             )
-            if automerge_enabled
-            else ""
-        )
+        else:
+            automerge_builder_block = ""
 
         if has_conflict:
             if conflict_check_verified and Path(workdir).exists():
@@ -754,12 +784,17 @@ def spawn_agent_worker(
                     f"NOTE: Do NOT run git commands (git add/commit/push/checkout). The factory dispatcher automatically stages, commits, and pushes your fixes to the PR upon handoff.\n"
                 )
             else:
+                verify_step = (
+                    "3. Run `./.zerofactory/precommit.sh` in your workspace and verify it exits with code 0 before handoff.\n"
+                    if has_precommit_script
+                    else "3. Verify your changes with tests, linters, or typechecks.\n"
+                )
                 goal_instructions = (
                     f"Your goal:\n"
                     f"1. Read the task requirements and explore the codebase in your workspace ({workdir}).\n"
                     f"2. Implement the required changes cleanly, adhering to repository patterns.\n"
                     f"   - TOKEN EFFICIENCY: Apply targeted search/replace or hunk edits instead of rewriting entire files.\n"
-                    f"3. Verify your changes with tests, linters, or typechecks.\n"
+                    f"{verify_step}"
                     f"4. When finished, mark the task as complete using:\n"
                     f"   hermes zerofactory move {task_id} done\n"
                     f"   (or if you are genuinely blocked on human input or external dependencies, run:\n"
@@ -768,18 +803,6 @@ def spawn_agent_worker(
                     f"   - AI ATTRIBUTION: Any GitHub PR comment you post (e.g. `gh pr comment`) MUST begin with `[AI:zf-builder]` so humans can distinguish agent output.\n\n"
                     f"NOTE: Do NOT run git commands (git add/commit/push/checkout). Your worktree is already synced with latest main. The factory dispatcher automatically stages, commits, and opens PRs upon task completion.\n"
                 )
-
-            automerge_builder_block = (
-                (
-                    "🚨 CRITICAL: AUTO-MERGE ACTIVE\n"
-                    "This task is operating in Auto-Merge mode. Upon approval by `zf-reviewer`, this PR will be merged directly into the base branch WITHOUT human review.\n"
-                    "- You MUST write comprehensive, robust automated tests covering all new logic and edge cases.\n"
-                    "- You MUST verify that `./.zerofactory/precommit.sh` executes and passes cleanly before completing the task.\n"
-                    "- Missing tests or unverified changes will be rejected by the reviewer.\n\n"
-                )
-                if automerge_enabled
-                else ""
-            )
 
             prompt = (
                 f"Task ID: {task_id}\n"

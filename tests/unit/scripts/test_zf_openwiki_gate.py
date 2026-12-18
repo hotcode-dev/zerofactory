@@ -395,3 +395,38 @@ class TestOpenWikiGate(unittest.TestCase):
                     self.tmp,
                 )
                 self.assertIsNone(res_missing)
+
+    def test_create_openwiki_task_omits_git_commit_and_sets_docs_only_metadata(self):
+        """create_openwiki_task omits git add/commit and sets source=openwiki_sync + docs_only=True."""
+        import sys
+
+        db_file = self.tmp / "openwiki_meta.db"
+        with sqlite3.connect(str(db_file)) as conn:
+            conn.execute(
+                "CREATE TABLE tasks (id TEXT PRIMARY KEY, board_slug TEXT, repo_alias TEXT, title TEXT, description TEXT, status TEXT, assignee TEXT, priority TEXT, tags TEXT, metadata TEXT, created_at REAL, updated_at REAL)"
+            )
+            conn.commit()
+
+        # Force SQLite fallback path by simulating plugin_api import failure
+        with (
+            patch.dict(os.environ, {"ZEROFACTORY_DB": str(db_file)}),
+            patch.dict(sys.modules, {"dashboard.plugin_api": None}),
+        ):
+            created = self.gate.create_openwiki_task(
+                "demo-board", "abc1234 feat: update API", repo_alias="api"
+            )
+            self.assertIsNotNone(created)
+
+        with sqlite3.connect(str(db_file)) as conn:
+            row = conn.execute(
+                "SELECT description, metadata FROM tasks WHERE id = ?",
+                (created["id"],),
+            ).fetchone()
+            self.assertIsNotNone(row)
+            desc, meta_raw = row
+            self.assertNotIn("git add openwiki/", desc)
+            self.assertNotIn("git commit -m", desc)
+            self.assertIn("do NOT run `git add` or `git commit`", desc)
+            meta = json.loads(meta_raw)
+            self.assertEqual(meta["source"], "openwiki_sync")
+            self.assertTrue(meta["docs_only"])

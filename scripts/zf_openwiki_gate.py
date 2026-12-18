@@ -77,9 +77,7 @@ def create_openwiki_task(
    - When all pages are updated, call `openwiki_finish`.
 3. If OpenWiki created `.github/workflows/openwiki-update.yml` or `CLAUDE.md`, remove them:
    `rm -rf .github/workflows/openwiki-update.yml CLAUDE.md`
-4. Stage and commit updated documentation directly on the default branch:
-   `git add openwiki/ AGENTS.md`
-   `git commit -m "docs(openwiki): sync architecture documentation with recent changes"`
+4. Hand off via the task-completion command in your builder instructions (do NOT run `git add` or `git commit`; the dispatcher automatically stages and commits your worktree changes using the task title).
 """
     task_title = (
         f"docs(openwiki): sync architecture documentation for {repo_alias}"
@@ -100,6 +98,7 @@ def create_openwiki_task(
                 assignee="zf-builder",
                 description=task_desc,
                 tags=["automerge"],
+                metadata={"source": "openwiki_sync", "docs_only": True},
             )
         )
         return task
@@ -148,6 +147,11 @@ def create_openwiki_task(
                         insert_cols.append("tags")
                         insert_vals.append(
                             json.dumps(["automerge", "cat:documentation"])
+                        )
+                    if "metadata" in cols:
+                        insert_cols.append("metadata")
+                        insert_vals.append(
+                            json.dumps({"source": "openwiki_sync", "docs_only": True})
                         )
                     placeholders = ", ".join("?" for _ in insert_cols)
                     conn.execute(

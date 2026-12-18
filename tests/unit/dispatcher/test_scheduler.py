@@ -1190,3 +1190,93 @@ def test_step2b_counts_active_po_ideation_toward_global_triage_slot(tmp_path: Pa
             "SELECT status FROM tasks WHERE id = 't-triage-1'"
         ).fetchone()[0]
         assert st == "triage"
+
+
+def test_run_dispatch_cycle_enforces_global_single_idle_scanner_cap(tmp_path: Path):
+    """Step 4a spawns at most 1 idle scanner globally across multiple idle boards in a single cycle."""
+    import dispatcher
+
+    db_path = tmp_path / "global_scanner_cap.db"
+    _init_test_db(db_path)
+    lock_file = tmp_path / "dispatcher.lock"
+
+    with sqlite3.connect(str(db_path)) as conn:
+        conn.execute(
+            """
+            INSERT INTO boards (slug, name)
+            VALUES ('idle-b1', 'B1'), ('idle-b2', 'B2')
+            """
+        )
+        conn.commit()
+
+    spawned: list[str] = []
+
+    def mock_spawn(board_slug, repo_path, **kwargs):
+        spawned.append(board_slug)
+        return 88888
+
+    with (
+        patch.object(dispatcher, "get_dispatcher_lock_path", return_value=lock_file),
+        patch.object(dispatcher, "reap_active_scanners"),
+        patch.object(dispatcher, "spawn_board_scanner", side_effect=mock_spawn),
+        patch.object(dispatcher, "resolve_task_repo_path", return_value=tmp_path),
+        patch.object(dispatcher, "clean_stale_git_locks"),
+        patch.object(
+            dispatcher,
+            "evaluate_idle_scan_wake_gate",
+            return_value=(True, "", "sha-1", 2),
+        ),
+    ):
+        res = run_dispatch_cycle(db_path)
+        assert res["ok"] is True
+        assert res["scans_triggered"] == 1
+        assert len(spawned) == 1
+
+
+def test_run_dispatch_cycle_pins_docs_only_tasks_to_default_quality_mode(
+    tmp_path: Path,
+):
+    """docs_only tasks (e.g. OpenWiki sync) stay on default quality_mode even on thorough boards."""
+    import dispatcher
+
+    db_path = tmp_path / "docs_only_thorough.db"
+    _init_test_db(db_path)
+    lock_file = tmp_path / "dispatcher.lock"
+    now = 1000
+
+    with sqlite3.connect(str(db_path)) as conn:
+        conn.execute(
+            "ALTER TABLE boards ADD COLUMN quality_mode TEXT DEFAULT 'default'"
+        )
+        conn.execute(
+            "INSERT INTO boards (slug, name, quality_mode, max_concurrent_running) VALUES ('tb', 'Thorough', 'thorough', 2)"
+        )
+        conn.execute(
+            "INSERT INTO tasks "
+            + _TASK_COLS
+            + " VALUES ('t-ow-1', 'docs(openwiki): sync', 'Sync', 'todo', 'zf-builder', 'P2', '{\"source\": \"openwiki_sync\", \"docs_only\": true}', '[\"automerge\"]', '', '', '', 'tb', '', '', ?, ?)",
+            (now, now),
+        )
+        conn.commit()
+
+    captured_kwargs: list[dict] = []
+
+    def fake_spawn(*args, **kwargs):
+        captured_kwargs.append(kwargs)
+        return (55555, "sess-ow-1")
+
+    with (
+        patch.object(dispatcher, "get_dispatcher_lock_path", return_value=lock_file),
+        patch.object(dispatcher, "reap_active_scanners"),
+        patch.object(dispatcher, "clean_stale_git_locks"),
+        patch.object(dispatcher, "resolve_task_repo_path", return_value=tmp_path),
+        patch.object(dispatcher, "setup_worktree", return_value=tmp_path),
+        patch.object(dispatcher, "spawn_agent_worker", side_effect=fake_spawn),
+        patch.dict(os.environ, {"ZEROFACTORY_SKIP_GIT": "1"}),
+    ):
+        res = run_dispatch_cycle(db_path)
+        assert res["ok"] is True
+        assert len(captured_kwargs) == 1
+        assert captured_kwargs[0]["quality_mode"] == "default"
+        assert captured_kwargs[0]["reasoning_override"] is None
+        assert captured_kwargs[0]["max_turns_override"] is None

@@ -45,7 +45,7 @@ Zero Factory provisions four isolated Hermes profiles in `~/.hermes/profiles/` s
 
 | Profile | Role | Responsibility |
 |---|---|---|
-| **`zf-orchestrator`** | Planner & Recovery | Drafts technical specs (interactive EGM or standalone Auto EGM), runs idle improvement scans and opt-in Scheduled PO Ideation, and diagnoses 3× failed tasks (capped at 1 autonomous recovery attempt). |
+| **`zf-orchestrator`** | Planner & Recovery | Drafts technical specs (interactive EGM or standalone Auto EGM), runs opt-in bounded/backoff idle improvement scans and Scheduled PO Ideation, and diagnoses 3× failed tasks (capped at 1 autonomous recovery attempt). |
 | **`zf-goldfish`** | Spec Auditor | Runs zero-context adversarial reviews on drafted specs, automatically bouncing `REVISION REQUESTED` verdicts back to `zf-orchestrator` (up to 2 rounds) before human sign-off. |
 | **`zf-builder`** | Software Engineer | Implements minimal diffs and tests inside isolated Git worktrees (`~/.zerofactory/workspaces/<board>/worktrees/<task_id>`). |
 | **`zf-reviewer`** | PR Gatekeeper | Reviews opened GitHub PRs in up to 2 thematic rounds (Correctness & Tests ➔ Verification & Polish) before human merge. |

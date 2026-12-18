@@ -214,15 +214,23 @@ export function CronModal(props) {
                     timed_out: { label: "⏱ Timed Out", cls: "bg-rose-950/60 text-rose-300 border-rose-800/60" },
                     failed: { label: "✕ Failed", cls: "bg-rose-950/60 text-rose-300 border-rose-800/60" }
                   };
+                  const scannerStatusMap = {
+                    filed: { label: "✓ Filed", cls: "bg-emerald-950/60 text-emerald-300 border-emerald-800/60" },
+                    no_finding: { label: "✓ No Finding", cls: "bg-sky-950/60 text-sky-300 border-sky-800/60" },
+                    timed_out: { label: "⏱ Timed Out", cls: "bg-rose-950/60 text-rose-300 border-rose-800/60" },
+                    failed: { label: "✕ Failed", cls: "bg-rose-950/60 text-rose-300 border-rose-800/60" }
+                  };
                   const statusPill = !job.enabled
                     ? { label: "⏸ Paused", cls: "bg-amber-950/60 text-amber-300 border-amber-800/60" }
                     : (isPoIdeation && poStatusMap[job.last_status])
                       ? poStatusMap[job.last_status]
-                      : job.last_status === "ok"
-                        ? { label: "✓ OK", cls: "bg-emerald-950/60 text-emerald-300 border-emerald-800/60" }
-                        : (job.last_status === "error" || job.last_status === "failed")
-                          ? { label: "✕ Failed", cls: "bg-rose-950/60 text-rose-300 border-rose-800/60" }
-                          : { label: "⏳ Scheduled", cls: "bg-slate-950 text-slate-300 border-slate-800" };
+                      : (isScanner && scannerStatusMap[job.last_status])
+                        ? scannerStatusMap[job.last_status]
+                        : job.last_status === "ok"
+                          ? { label: "✓ OK", cls: "bg-emerald-950/60 text-emerald-300 border-emerald-800/60" }
+                          : (job.last_status === "error" || job.last_status === "failed")
+                            ? { label: "✕ Failed", cls: "bg-rose-950/60 text-rose-300 border-rose-800/60" }
+                            : { label: "⏳ Scheduled", cls: "bg-slate-950 text-slate-300 border-slate-800" };
 
                   return React.createElement(
                     "div",

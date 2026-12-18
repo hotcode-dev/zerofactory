@@ -97,6 +97,9 @@ _active_workers: dict[str, subprocess.Popen] = {}
 # Timestamp tracking when an idle improvement scan was last triggered per board slug: {board_slug: timestamp}
 _last_idle_scan_times: dict[str, int] = {}
 
+# In-memory throttle tracking when composite SHA sync was last probed per board slug: {board_slug: timestamp}
+_last_idle_sha_check_times: dict[str, int] = {}
+
 # Registry tracking active scanner worker subprocesses per board slug: {board_slug: subprocess.Popen}
 _active_scanners: dict[str, subprocess.Popen] = {}
 
@@ -113,6 +116,11 @@ VALID_PROFILES = tuple(PROFILE_MAP)
 
 # Per-board EGM WIP cap (spec_draft + spec_audit + spec_approval) for creation-time Auto EGM routing.
 AUTO_EGM_BOARD_WIP_CAP = 2
+
+# Idle improvement scanner operational bounds.
+IDLE_SCAN_MAX_BACKOFF_SECONDS = 86400
+IDLE_SCAN_MAX_TURNS = 25
+IDLE_SCAN_TIMEOUT_SECONDS = 600
 
 # Scheduled PO Ideation bounds and defaults.
 PO_IDEATION_DEFAULT_INTERVAL_HOURS = 24

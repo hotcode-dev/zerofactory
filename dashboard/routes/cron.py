@@ -40,6 +40,7 @@ try:
         PO_IDEATION_MIN_INTERVAL_HOURS,
         _active_po_ideations,
         _active_scanners,
+        evaluate_idle_scan_wake_gate,
         evaluate_po_wake_gate,
         get_active_po_ideation_pids,
         get_active_scanner_pids,
@@ -90,6 +91,7 @@ except Exception:
         kill_board_po_ideation = lambda slug: True  # type: ignore
         get_scanner_cron_config = None  # type: ignore
         get_po_ideation_config = None  # type: ignore
+        evaluate_idle_scan_wake_gate = None  # type: ignore
         evaluate_po_wake_gate = None  # type: ignore
         spawn_board_scanner = None  # type: ignore
         spawn_board_po_ideation = None  # type: ignore
@@ -224,6 +226,38 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
             "idle_scan_cooldown_minutes", DEFAULT_IDLE_SCAN_COOLDOWN_MINUTES
         )
         max_todo = scanner_cfg.get("idle_scan_max_todo", DEFAULT_IDLE_SCAN_MAX_TODO)
+        scanner_last_status = (
+            "running"
+            if is_running
+            else (scanner_cfg.get("last_status") or ("ok" if last_run else "idle"))
+        )
+        scanner_last_error = scanner_cfg.get("last_error") or None
+        scanner_noop_streak = int(scanner_cfg.get("noop_streak") or 0)
+        scanner_suppression_reason: str | None = None
+        if not is_running and evaluate_idle_scan_wake_gate:
+            try:
+                board_mcr = max(1, int(b_dict.get("max_concurrent_running") or 1))
+                running_on_board = cursor.execute(
+                    "SELECT COUNT(*) FROM tasks WHERE board_slug = ? AND status = 'running'",
+                    (slug,),
+                ).fetchone()[0]
+                todo_on_board = cursor.execute(
+                    "SELECT COUNT(*) FROM tasks WHERE board_slug = ? AND status = 'todo'",
+                    (slug,),
+                ).fetchone()[0]
+                gate_ok, skip_reason, _, _ = evaluate_idle_scan_wake_gate(
+                    cursor,
+                    slug,
+                    now_ts,
+                    running_on_board,
+                    board_mcr,
+                    todo_on_board,
+                    skip_git_probe=True,
+                )
+                if not gate_ok and skip_reason:
+                    scanner_suppression_reason = skip_reason
+            except Exception:
+                scanner_suppression_reason = None
 
         jobs.append(
             {
@@ -241,9 +275,10 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
                 if is_running
                 else ("active" if is_enabled else "paused"),
                 "status": "running" if is_running else "idle",
-                "last_status": "running"
-                if is_running
-                else ("ok" if last_run else "idle"),
+                "last_status": scanner_last_status,
+                "last_error": scanner_last_error,
+                "noop_streak": scanner_noop_streak,
+                "suppression_reason": scanner_suppression_reason,
                 "last_run_at": last_run,
                 "workdir": slug,
             }

@@ -581,3 +581,327 @@ def test_reap_active_scanners_records_po_outcomes_and_enforces_timeout(tmp_path)
     finally:
         _active_scanners.clear()
         scanner._active_po_ideations.clear()
+
+
+def test_idle_scan_default_opt_in_and_durable_kv_config(tmp_path):
+    """DEFAULT_SCAN_ON_IDLE is False and get_scanner_cron_config reads durable KV state."""
+    import settings as zf_settings
+
+    assert zf_settings.DEFAULT_SCAN_ON_IDLE is False
+
+    db_path = tmp_path / "scanner_kv.db"
+    _init_po_db(db_path)
+    scanner._last_idle_scan_times.clear()
+
+    with sqlite3.connect(str(db_path)) as conn:
+        conn.row_factory = sqlite3.Row
+        cfg_default = scanner.get_scanner_cron_config("board-a", cursor=conn.cursor())
+        assert cfg_default["scan_on_idle"] is False
+        assert cfg_default["last_run_timestamp"] == 0
+        assert cfg_default["last_sha"] == ""
+        assert cfg_default["noop_streak"] == 0
+
+        conn.executemany(
+            "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, 100)",
+            [
+                ("cron_enabled_zero-factory-improvement-scanner-board-a", "true"),
+                ("idle_scan_last_run_at_board-a", "1700000000"),
+                ("idle_scan_last_sha_board-a", "abc123"),
+                ("idle_scan_noop_streak_board-a", "3"),
+                ("idle_scan_last_status_board-a", "no_finding"),
+                ("idle_scan_last_error_board-a", ""),
+            ],
+        )
+        conn.commit()
+
+        cfg = scanner.get_scanner_cron_config("board-a", cursor=conn.cursor())
+        assert cfg["scan_on_idle"] is True
+        assert cfg["last_run_timestamp"] == 1700000000
+        assert cfg["last_sha"] == "abc123"
+        assert cfg["noop_streak"] == 3
+        assert cfg["last_status"] == "no_finding"
+
+
+def test_evaluate_idle_scan_wake_gate_backoff_sha_reset_and_probe_throttle(tmp_path):
+    """Wake-gate enforces base cooldown, throttled SHA probes, SHA reset, 24h backoff cap, and global 1-scanner cap."""
+    db_path = tmp_path / "idle_gate.db"
+    _init_po_db(db_path)
+    scanner._last_idle_scan_times.clear()
+    scanner._last_idle_sha_check_times.clear()
+    now = 2_000_000
+
+    with sqlite3.connect(str(db_path)) as conn:
+        conn.row_factory = sqlite3.Row
+        cur = conn.cursor()
+
+        # Disabled by default
+        ok, reason, _, _ = scanner.evaluate_idle_scan_wake_gate(
+            cur, "board-a", now, 0, 1, 0, db_path=db_path
+        )
+        assert (ok, reason) == (False, "disabled")
+
+        # Enable + set streak=2 (effective cooldown = 15m * 4 = 60m = 3600s)
+        conn.executemany(
+            "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
+            [
+                ("cron_enabled_zero-factory-improvement-scanner-board-a", "true", now),
+                ("idle_scan_last_run_at_board-a", str(now - 1000), now),
+                ("idle_scan_last_sha_board-a", "sha-old", now),
+                ("idle_scan_noop_streak_board-a", "2", now),
+            ],
+        )
+        conn.commit()
+
+        # Global 1-scanner cap blocks even if another board is scanning
+        with patch.object(
+            scanner, "get_active_scanner_pids", return_value={"other-board": 999}
+        ):
+            ok, reason, _, _ = scanner.evaluate_idle_scan_wake_gate(
+                cur, "board-a", now, 0, 1, 0, db_path=db_path
+            )
+            assert (ok, reason) == (False, "scanner_active")
+
+        # Same SHA during backoff -> skipped, and second call within base_cooldown skips git probe
+        with (
+            patch.object(scanner, "get_active_scanner_pids", return_value={}),
+            patch.object(scanner, "get_active_po_ideation_pids", return_value={}),
+            patch.object(
+                scanner, "compute_board_composite_sha", return_value="sha-old"
+            ) as mock_sha,
+        ):
+            ok1, reason1, _, slots1 = scanner.evaluate_idle_scan_wake_gate(
+                cur, "board-a", now, 0, 1, 1, db_path=db_path
+            )
+            assert (ok1, reason1, slots1) == (False, "noop_backoff", 1)
+            assert mock_sha.call_count == 1
+
+            # 30s later: probe is throttled so compute_board_composite_sha is NOT called again
+            ok2, reason2, _, _ = scanner.evaluate_idle_scan_wake_gate(
+                cur, "board-a", now + 30, 0, 1, 1, db_path=db_path
+            )
+            assert (ok2, reason2) == (False, "noop_backoff")
+            assert mock_sha.call_count == 1
+
+            # skip_git_probe=True never calls compute_board_composite_sha
+            scanner._last_idle_sha_check_times.clear()
+            ok3, reason3, _, _ = scanner.evaluate_idle_scan_wake_gate(
+                cur, "board-a", now, 0, 1, 0, db_path=db_path, skip_git_probe=True
+            )
+            assert (ok3, reason3) == (False, "noop_backoff")
+            assert mock_sha.call_count == 1
+
+        # New non-empty SHA resets backoff immediately
+        scanner._last_idle_sha_check_times.clear()
+        with (
+            patch.object(scanner, "get_active_scanner_pids", return_value={}),
+            patch.object(scanner, "get_active_po_ideation_pids", return_value={}),
+            patch.object(
+                scanner, "compute_board_composite_sha", return_value="sha-new"
+            ),
+        ):
+            ok, reason, sha, slots = scanner.evaluate_idle_scan_wake_gate(
+                cur, "board-a", now, 0, 1, 0, db_path=db_path
+            )
+            assert (ok, reason, sha, slots) == (True, "", "sha-new", 2)
+
+        # Empty SHA on transient git failure does NOT falsely trigger SHA reset
+        scanner._last_idle_sha_check_times.clear()
+        with (
+            patch.object(scanner, "get_active_scanner_pids", return_value={}),
+            patch.object(scanner, "get_active_po_ideation_pids", return_value={}),
+            patch.object(scanner, "compute_board_composite_sha", return_value=""),
+        ):
+            ok, reason, _, _ = scanner.evaluate_idle_scan_wake_gate(
+                cur, "board-a", now, 0, 1, 0, db_path=db_path
+            )
+            assert (ok, reason) == (False, "noop_backoff")
+
+        # 24h backoff cap: even with streak=20, after 86400s it wakes up
+        scanner._last_idle_sha_check_times.clear()
+        conn.execute(
+            "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
+            ("idle_scan_noop_streak_board-a", "20", now),
+        )
+        conn.commit()
+        with (
+            patch.object(scanner, "get_active_scanner_pids", return_value={}),
+            patch.object(scanner, "get_active_po_ideation_pids", return_value={}),
+            patch.object(
+                scanner, "compute_board_composite_sha", return_value="sha-old"
+            ),
+        ):
+            ok, reason, _, _ = scanner.evaluate_idle_scan_wake_gate(
+                cur, "board-a", now - 1000 + 86400, 0, 1, 0, db_path=db_path
+            )
+            assert (ok, reason) == (True, "")
+
+
+def test_spawn_board_scanner_bounds_prompt_and_persists_kv(tmp_path, monkeypatch):
+    """spawn_board_scanner passes --max-turns 25, injects remaining slots + clean-exit rule, skips duplicate sync, and persists KV."""
+    monkeypatch.delenv("ZEROFACTORY_SKIP_WORKER_SPAWN", raising=False)
+    monkeypatch.delenv("ZEROFACTORY_SKIP_SCANNER_SPAWN", raising=False)
+    db_path = tmp_path / "spawn_scanner.db"
+    _init_po_db(db_path)
+    repo_dir = tmp_path / "repo"
+    repo_dir.mkdir()
+    _active_scanners.clear()
+
+    with sqlite3.connect(str(db_path)) as conn:
+        conn.executemany(
+            "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, 100)",
+            [
+                ("cron_enabled_zero-factory-improvement-scanner-board-a", "true"),
+                ("idle_scan_last_sha_board-a", "sha-prev"),
+                ("idle_scan_noop_streak_board-a", "4"),
+            ],
+        )
+        conn.commit()
+
+    captured_cmd: list[str] = []
+
+    def fake_popen(wrapped_cmd, **kwargs):
+        m = MagicMock(pid=77777)
+        m.poll.return_value = None
+        return m
+
+    def fake_wrapper(cmd, exit_prefix):
+        captured_cmd.extend(cmd)
+        return cmd
+
+    try:
+        with (
+            patch.object(scanner, "get_hermes_home", return_value=tmp_path),
+            patch.object(scanner, "get_active_scanner_pids", return_value={}),
+            patch.object(scanner, "get_active_po_ideation_pids", return_value={}),
+            patch.object(scanner, "build_shell_wrapper", side_effect=fake_wrapper),
+            patch.object(scanner, "sync_repo_main") as mock_sync,
+            patch.object(scanner, "_build_scanner_dedup_context", return_value=""),
+            patch.object(scanner.subprocess, "Popen", side_effect=fake_popen),
+        ):
+            pid = scanner.spawn_board_scanner(
+                "board-a",
+                repo_dir,
+                remaining_slots=1,
+                composite_sha="sha-next",
+                db_path=db_path,
+            )
+            assert pid == 77777
+            # Duplicate sync_repo_main skipped when composite_sha already computed
+            mock_sync.assert_not_called()
+
+            # Hermes >=0.23.0 flag order: --cli chat --max-turns 25 -q <prompt>
+            cli_idx = captured_cmd.index("--cli")
+            mt_idx = captured_cmd.index("--max-turns")
+            q_idx = captured_cmd.index("-q")
+            assert cli_idx < mt_idx < q_idx
+            assert captured_cmd[mt_idx + 1] == str(scanner.IDLE_SCAN_MAX_TURNS)
+            prompt = captured_cmd[q_idx + 1]
+            assert "AT MOST 1 task(s)" in prompt
+            assert "exit immediately with 0 tasks filed" in prompt
+
+        with sqlite3.connect(str(db_path)) as conn:
+            kv = dict(conn.execute("SELECT key, value FROM settings").fetchall())
+            assert kv["idle_scan_last_sha_board-a"] == "sha-next"
+            assert kv["idle_scan_noop_streak_board-a"] == "0"
+            assert int(kv["idle_scan_last_run_at_board-a"]) > 0
+    finally:
+        _active_scanners.clear()
+
+
+def test_reap_active_scanners_idle_scanner_timeout_and_positive_attribution(tmp_path):
+    """Unified reaper enforces 600s timeout on idle scanners and uses positive source=='idle_scanner' attribution."""
+    db_path = tmp_path / "reap_idle.db"
+    _init_po_db(db_path)
+    logs_dir = tmp_path / "logs"
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    _active_scanners.clear()
+    now = 3_000_000
+
+    try:
+        # 1. Timeout after 600s -> timed_out & noop_streak incremented to 1
+        pid_file = logs_dir / "scanner_board-a.pid"
+        pid_file.write_text("70001")
+        os.utime(pid_file, (now - 700, now - 700))
+        proc_hang = MagicMock(pid=70001)
+        proc_hang.poll.return_value = None
+        _active_scanners["board-a"] = proc_hang
+
+        with (
+            patch.object(scanner, "get_hermes_home", return_value=tmp_path),
+            patch.object(
+                scanner,
+                "get_process_exit_code",
+                return_value=(ProcessState.RUNNING, None),
+            ),
+            patch.object(scanner, "terminate_process_group") as mock_term,
+            patch.object(scanner, "cleanup_process_artifacts"),
+        ):
+            assert scanner.reap_active_scanners(now=now, db_path=db_path) == 1
+            mock_term.assert_called_once()
+
+        with sqlite3.connect(str(db_path)) as conn:
+            kv = dict(conn.execute("SELECT key, value FROM settings").fetchall())
+            assert kv["idle_scan_last_status_board-a"] == "timed_out"
+            assert kv["idle_scan_noop_streak_board-a"] == "1"
+
+        # 2. Clean exit with unrelated operator task -> no_finding & noop_streak incremented to 2
+        with sqlite3.connect(str(db_path)) as conn:
+            conn.execute(
+                "INSERT INTO tasks (id, board_slug, title, status, assignee, priority, metadata, created_at, updated_at) "
+                "VALUES ('op-1', 'board-a', 'Manual task', 'todo', 'zf-builder', 'P2', ?, ?, ?)",
+                (json.dumps({"source": "operator"}), now + 5, now + 5),
+            )
+            conn.execute(
+                "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
+                ("idle_scan_last_run_at_board-a", str(now), now),
+            )
+            conn.commit()
+
+        proc_noop = MagicMock(pid=70002)
+        proc_noop.poll.return_value = 0
+        _active_scanners["board-a"] = proc_noop
+        with (
+            patch.object(scanner, "get_hermes_home", return_value=tmp_path),
+            patch.object(
+                scanner,
+                "get_process_exit_code",
+                return_value=(ProcessState.COMPLETED, 0),
+            ),
+            patch.object(scanner, "cleanup_process_artifacts"),
+        ):
+            assert scanner.reap_active_scanners(now=now + 10, db_path=db_path) == 1
+
+        with sqlite3.connect(str(db_path)) as conn:
+            kv = dict(conn.execute("SELECT key, value FROM settings").fetchall())
+            assert kv["idle_scan_last_status_board-a"] == "no_finding"
+            assert kv["idle_scan_noop_streak_board-a"] == "2"
+
+        # 3. Clean exit with source=='idle_scanner' task -> filed & noop_streak reset to 0
+        with sqlite3.connect(str(db_path)) as conn:
+            conn.execute(
+                "INSERT INTO tasks (id, board_slug, title, status, assignee, priority, metadata, created_at, updated_at) "
+                "VALUES ('scan-1', 'board-a', 'Dead code cleanup', 'todo', 'zf-builder', 'P2', ?, ?, ?)",
+                (json.dumps({"source": "idle_scanner"}), now + 15, now + 15),
+            )
+            conn.commit()
+
+        proc_filed = MagicMock(pid=70003)
+        proc_filed.poll.return_value = 0
+        _active_scanners["board-a"] = proc_filed
+        with (
+            patch.object(scanner, "get_hermes_home", return_value=tmp_path),
+            patch.object(
+                scanner,
+                "get_process_exit_code",
+                return_value=(ProcessState.COMPLETED, 0),
+            ),
+            patch.object(scanner, "cleanup_process_artifacts"),
+        ):
+            assert scanner.reap_active_scanners(now=now + 20, db_path=db_path) == 1
+
+        with sqlite3.connect(str(db_path)) as conn:
+            kv = dict(conn.execute("SELECT key, value FROM settings").fetchall())
+            assert kv["idle_scan_last_status_board-a"] == "filed"
+            assert kv["idle_scan_noop_streak_board-a"] == "0"
+    finally:
+        _active_scanners.clear()

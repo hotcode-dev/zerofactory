@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -18,6 +19,10 @@ from .config import (
     DEFAULT_IDLE_SCAN_COOLDOWN_MINUTES,
     DEFAULT_IDLE_SCAN_MAX_TODO,
     DEFAULT_MAX_CONCURRENT_LLM_WORKERS,
+    DEFAULT_SCAN_ON_IDLE,
+    IDLE_SCAN_MAX_BACKOFF_SECONDS,
+    IDLE_SCAN_MAX_TURNS,
+    IDLE_SCAN_TIMEOUT_SECONDS,
     PO_IDEATION_DEFAULT_INTERVAL_HOURS,
     PO_IDEATION_MAX_DIGEST_BYTES,
     PO_IDEATION_MAX_INTERVAL_HOURS,
@@ -26,6 +31,7 @@ from .config import (
     PO_IDEATION_TIMEOUT_SECONDS,
     _active_scanners,
     _last_idle_scan_times,
+    _last_idle_sha_check_times,
     _log,
     get_db_path,
     is_board_enabled,
@@ -272,54 +278,108 @@ def _record_po_ideation_outcome(
     return status
 
 
-def reap_active_scanners(now: int | None = None, db_path: Path | None = None) -> int:
-    """Clean up finished, exited, or timed-out scanner and PO ideation worker processes."""
-    eff_now = int(now if now is not None else time.time())
+def _record_idle_scan_outcome(
+    board_slug: str,
+    exit_code: int | None,
+    timed_out: bool,
+    run_started_at: int,
+    now: int,
+    log_path: Path | None = None,
+    db_path: Path | None = None,
+) -> str:
+    """Record idle-scanner outcome ('filed' | 'no_finding' | 'failed' | 'timed_out') and update noop_streak."""
+    eff_db = db_path or get_db_path()
+    status = "no_finding"
+    error_msg = ""
+
+    if timed_out:
+        status = "timed_out"
+        error_msg = f"Idle scanner timed out after {IDLE_SCAN_TIMEOUT_SECONDS}s"
+    elif exit_code is not None and exit_code != 0:
+        status = "failed"
+        tail = _read_log_tail(log_path, max_chars=420)
+        error_msg = (
+            f"Exited with code {exit_code}: {tail}"
+            if tail
+            else f"Idle scanner worker exited with code {exit_code}"
+        )[:500]
+    else:
+        filed = False
+        if eff_db.exists():
+            try:
+                with sqlite3.connect(str(eff_db), timeout=5.0) as conn:
+                    conn.row_factory = sqlite3.Row
+                    rows = conn.execute(
+                        "SELECT id, metadata FROM tasks WHERE board_slug = ? AND created_at >= ?",
+                        (board_slug, max(0, int(run_started_at))),
+                    ).fetchall()
+                    for r in rows:
+                        try:
+                            m = json.loads(r["metadata"] or "{}")
+                        except Exception:
+                            m = {}
+                        if (
+                            isinstance(m, dict)
+                            and str(m.get("source") or "").strip().lower()
+                            == "idle_scanner"
+                        ):
+                            filed = True
+                            break
+            except Exception as e:
+                _log.debug(
+                    "Could not inspect filed idle_scanner tasks for '%s': %s",
+                    board_slug,
+                    e,
+                )
+        status = "filed" if filed else "no_finding"
+
+    raw_settings = _load_raw_settings(db_path=eff_db)
+    try:
+        prev_streak = max(
+            0, int(raw_settings.get(f"idle_scan_noop_streak_{board_slug}", "0"))
+        )
+    except (TypeError, ValueError):
+        prev_streak = 0
+    new_streak = 0 if status == "filed" else prev_streak + 1
+
+    _write_settings_kv(
+        {
+            f"idle_scan_last_status_{board_slug}": status,
+            f"idle_scan_last_error_{board_slug}": error_msg[:500],
+            f"idle_scan_noop_streak_{board_slug}": str(new_streak),
+        },
+        now=now,
+        db_path=eff_db,
+    )
+    return status
+
+
+def _reap_background_workers(
+    *,
+    prefix: str,
+    kv_prefix: str,
+    label: str,
+    active_map: dict[str, subprocess.Popen],
+    timeout_seconds: int,
+    record_outcome: Any,
+    eff_now: int,
+    logs_dir: Path,
+    db_path: Path | None = None,
+) -> int:
+    """Shared in-memory + cross-process timeout reaper for background board workers."""
     reaped = 0
-    logs_dir = get_hermes_home() / "logs"
-
-    # 1. Reap in-memory scanners
-    for slug, proc in list(_active_scanners.items()):
-        task_ref = f"scanner_{slug}"
-        pid = proc.pid if proc is not None else None
-        _, exit_code = get_process_exit_code(task_ref, pid)
-        proc_done = proc is not None and proc.poll() is not None
-        if proc_done or exit_code is not None:
-            _active_scanners.pop(slug, None)
-            cleanup_process_artifacts(task_ref)
-            pid_file = logs_dir / f"scanner_{slug}.pid"
-            pid_file.unlink(missing_ok=True)
-            reaped += 1
-            code = exit_code if exit_code is not None else (proc.poll() if proc else 0)
-            _log.debug("Scanner process for board '%s' exited with code %s", slug, code)
-
-    # 2. Reap dead cross-process scanner PID files
+    slugs: set[str] = set(active_map.keys())
     if logs_dir.exists():
-        for pf in logs_dir.glob("scanner_*.pid"):
-            slug = pf.stem[len("scanner_") :]
-            if slug not in _active_scanners:
-                try:
-                    pid = int(pf.read_text().strip())
-                    if not is_pid_alive(pid):
-                        pf.unlink(missing_ok=True)
-                        cleanup_process_artifacts(f"scanner_{slug}")
-                        reaped += 1
-                except Exception:
-                    pf.unlink(missing_ok=True)
+        for pf in logs_dir.glob(f"{prefix}*.pid"):
+            slugs.add(pf.stem[len(prefix) :])
 
-    # 3. Reap PO ideation workers (both in-memory and cross-process, with 600s wall-clock cap)
-    po_slugs: set[str] = set(_active_po_ideations.keys())
-    if logs_dir.exists():
-        for pf in logs_dir.glob("po_ideation_*.pid"):
-            po_slugs.add(pf.stem[len("po_ideation_") :])
+    raw_settings = _load_raw_settings(db_path=db_path) if slugs else {}
 
-    raw_settings = _load_raw_settings(db_path=db_path) if po_slugs else {}
-
-    for slug in sorted(po_slugs):
-        task_ref = f"po_ideation_{slug}"
-        proc = _active_po_ideations.get(slug)
-        pid_file = logs_dir / f"po_ideation_{slug}.pid"
-        log_file = logs_dir / f"po_ideation_{slug}.log"
+    for slug in sorted(slugs):
+        task_ref = f"{prefix}{slug}"
+        proc = active_map.get(slug)
+        pid_file = logs_dir / f"{prefix}{slug}.pid"
+        log_file = logs_dir / f"{prefix}{slug}.log"
 
         pid: int | None = proc.pid if proc is not None else None
         pid_mtime: int = 0
@@ -337,7 +397,7 @@ def reap_active_scanners(now: int | None = None, db_path: Path | None = None) ->
         run_started_at = 0
         try:
             run_started_at = int(
-                raw_settings.get(f"po_ideation_last_run_at_{slug}", "0")
+                raw_settings.get(f"{kv_prefix}_last_run_at_{slug}", "0")
             )
         except (TypeError, ValueError):
             run_started_at = 0
@@ -346,19 +406,19 @@ def reap_active_scanners(now: int | None = None, db_path: Path | None = None) ->
 
         _, exit_code = get_process_exit_code(task_ref, pid)
         proc_done = proc is not None and proc.poll() is not None
-        pid_dead = pid is not None and not is_pid_alive(pid)
+        pid_dead = proc is None and pid is not None and not is_pid_alive(pid)
 
-        # Enforce 600s wall-clock timeout via pid_file.stat().st_mtime
+        # Enforce wall-clock timeout via pid_file.stat().st_mtime
         timed_out = (
             not proc_done
             and exit_code is None
             and not pid_dead
             and pid_mtime > 0
-            and (eff_now - pid_mtime) >= PO_IDEATION_TIMEOUT_SECONDS
+            and (eff_now - pid_mtime) >= timeout_seconds
         )
 
         if timed_out:
-            _active_po_ideations.pop(slug, None)
+            active_map.pop(slug, None)
             if proc is not None and proc.poll() is None:
                 try:
                     terminate_process_group(proc, proc.pid)
@@ -374,7 +434,7 @@ def reap_active_scanners(now: int | None = None, db_path: Path | None = None) ->
                         pass
             pid_file.unlink(missing_ok=True)
             cleanup_process_artifacts(task_ref)
-            _record_po_ideation_outcome(
+            record_outcome(
                 slug,
                 exit_code=-9,
                 timed_out=True,
@@ -384,9 +444,10 @@ def reap_active_scanners(now: int | None = None, db_path: Path | None = None) ->
                 db_path=db_path,
             )
             _log.warning(
-                "PO ideation worker for board '%s' exceeded %ds timeout; terminated",
+                "%s worker for board '%s' exceeded %ds timeout; terminated",
+                label,
                 slug,
-                PO_IDEATION_TIMEOUT_SECONDS,
+                timeout_seconds,
             )
             reaped += 1
         elif (
@@ -395,7 +456,7 @@ def reap_active_scanners(now: int | None = None, db_path: Path | None = None) ->
             or pid_dead
             or (proc is None and pid is None)
         ):
-            _active_po_ideations.pop(slug, None)
+            active_map.pop(slug, None)
             code = (
                 exit_code
                 if exit_code is not None
@@ -403,7 +464,7 @@ def reap_active_scanners(now: int | None = None, db_path: Path | None = None) ->
             )
             pid_file.unlink(missing_ok=True)
             cleanup_process_artifacts(task_ref)
-            outcome = _record_po_ideation_outcome(
+            outcome = record_outcome(
                 slug,
                 exit_code=code,
                 timed_out=False,
@@ -413,13 +474,44 @@ def reap_active_scanners(now: int | None = None, db_path: Path | None = None) ->
                 db_path=db_path,
             )
             _log.info(
-                "PO ideation worker for board '%s' reaped (code=%s, outcome=%s)",
+                "%s worker for board '%s' reaped (code=%s, outcome=%s)",
+                label,
                 slug,
                 code,
                 outcome,
             )
             reaped += 1
 
+    return reaped
+
+
+def reap_active_scanners(now: int | None = None, db_path: Path | None = None) -> int:
+    """Clean up finished, exited, or timed-out scanner and PO ideation worker processes."""
+    eff_now = int(now if now is not None else time.time())
+    logs_dir = get_hermes_home() / "logs"
+
+    reaped = _reap_background_workers(
+        prefix="scanner_",
+        kv_prefix="idle_scan",
+        label="Idle scanner",
+        active_map=_active_scanners,
+        timeout_seconds=IDLE_SCAN_TIMEOUT_SECONDS,
+        record_outcome=_record_idle_scan_outcome,
+        eff_now=eff_now,
+        logs_dir=logs_dir,
+        db_path=db_path,
+    )
+    reaped += _reap_background_workers(
+        prefix="po_ideation_",
+        kv_prefix="po_ideation",
+        label="PO ideation",
+        active_map=_active_po_ideations,
+        timeout_seconds=PO_IDEATION_TIMEOUT_SECONDS,
+        record_outcome=_record_po_ideation_outcome,
+        eff_now=eff_now,
+        logs_dir=logs_dir,
+        db_path=db_path,
+    )
     return reaped
 
 
@@ -432,11 +524,13 @@ def _global_llm_occupancy(running_tasks: int) -> int:
     )
 
 
-def get_scanner_cron_config(board_slug: str, cursor: Any = None) -> dict[str, Any]:
-    """Retrieve scanner configuration for a board slug from settings or environment defaults."""
-    raw_settings = _load_raw_settings(cursor=cursor)
+def get_scanner_cron_config(
+    board_slug: str, cursor: Any = None, db_path: Path | None = None
+) -> dict[str, Any]:
+    """Retrieve scanner configuration and durable state for a board slug."""
+    raw_settings = _load_raw_settings(cursor=cursor, db_path=db_path)
 
-    # Check board-specific or global override (disabled by default)
+    # Check board-specific or global override (opt-in via DEFAULT_SCAN_ON_IDLE=False)
     setting_val = raw_settings.get(
         f"cron_enabled_zero-factory-improvement-scanner-{board_slug}"
     )
@@ -448,25 +542,220 @@ def get_scanner_cron_config(board_slug: str, cursor: Any = None) -> dict[str, An
     if setting_val is not None:
         scan_on_idle = setting_val.strip().lower() in ("1", "true", "yes")
     else:
-        scan_on_idle = False
+        scan_on_idle = DEFAULT_SCAN_ON_IDLE
 
     env_soi = os.environ.get("ZEROFACTORY_SCAN_ON_IDLE")
     if env_soi is not None:
         scan_on_idle = env_soi.strip().lower() in ("1", "true", "yes")
 
-    return {
-        "enabled": scan_on_idle,
-        "scan_on_idle": scan_on_idle,
-        "idle_scan_cooldown_minutes": int(
+    try:
+        kv_last_run = max(
+            0, int(raw_settings.get(f"idle_scan_last_run_at_{board_slug}", "0"))
+        )
+    except (TypeError, ValueError):
+        kv_last_run = 0
+
+    try:
+        noop_streak = max(
+            0, int(raw_settings.get(f"idle_scan_noop_streak_{board_slug}", "0"))
+        )
+    except (TypeError, ValueError):
+        noop_streak = 0
+
+    try:
+        cooldown_minutes = int(
             raw_settings.get(
                 "idle_scan_cooldown_minutes", DEFAULT_IDLE_SCAN_COOLDOWN_MINUTES
             )
-        ),
-        "idle_scan_max_todo": int(
+        )
+    except (TypeError, ValueError):
+        cooldown_minutes = DEFAULT_IDLE_SCAN_COOLDOWN_MINUTES
+
+    try:
+        max_todo = int(
             raw_settings.get("idle_scan_max_todo", DEFAULT_IDLE_SCAN_MAX_TODO)
+        )
+    except (TypeError, ValueError):
+        max_todo = DEFAULT_IDLE_SCAN_MAX_TODO
+
+    return {
+        "enabled": scan_on_idle,
+        "scan_on_idle": scan_on_idle,
+        "idle_scan_cooldown_minutes": cooldown_minutes,
+        "idle_scan_max_todo": max_todo,
+        "last_run_timestamp": max(
+            _last_idle_scan_times.get(board_slug, 0), kv_last_run
         ),
-        "last_run_timestamp": _last_idle_scan_times.get(board_slug, 0),
+        "last_sha": str(
+            raw_settings.get(f"idle_scan_last_sha_{board_slug}", "")
+        ).strip(),
+        "noop_streak": noop_streak,
+        "last_status": str(
+            raw_settings.get(f"idle_scan_last_status_{board_slug}", "")
+        ).strip(),
+        "last_error": str(
+            raw_settings.get(f"idle_scan_last_error_{board_slug}", "")
+        ).strip(),
     }
+
+
+def _read_repo_tip_sha(repo_path: Path, target_branch: str | None = None) -> str:
+    """Read remote tip SHA for target_branch (fallback to local HEAD)."""
+    refs: list[str] = []
+    if target_branch:
+        refs.append(f"refs/remotes/origin/{target_branch}")
+    refs.append("HEAD")
+    for ref in refs:
+        try:
+            res = subprocess.run(
+                ["git", "rev-parse", "--verify", ref],
+                cwd=str(repo_path),
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                return res.stdout.strip()
+        except Exception:
+            continue
+    return ""
+
+
+def compute_board_composite_sha(cursor: Any, board_slug: str) -> str:
+    """Sync board repositories (unless ZEROFACTORY_SKIP_GIT) and hash their tip SHAs."""
+    from .worktree import resolve_task_repo_path
+
+    skip_git = bool(os.environ.get("ZEROFACTORY_SKIP_GIT"))
+    repo_specs: list[tuple[str, Path, str | None]] = []
+
+    try:
+        rows = cursor.execute(
+            "SELECT repo_alias, target_branch FROM board_repositories WHERE board_slug = ? ORDER BY repo_alias ASC",
+            (board_slug,),
+        ).fetchall()
+    except Exception:
+        rows = []
+
+    for r in rows:
+        alias = str(
+            r["repo_alias"] if isinstance(r, sqlite3.Row) else r[0] or ""
+        ).strip()
+        branch = (
+            str(
+                (r["target_branch"] if isinstance(r, sqlite3.Row) else r[1]) or ""
+            ).strip()
+            or None
+        )
+        if not alias:
+            continue
+        rp = resolve_task_repo_path(cursor, board_slug, None, repo_alias=alias)
+        if rp and rp.is_dir():
+            repo_specs.append((alias, rp, branch))
+
+    if not repo_specs:
+        single = resolve_task_repo_path(cursor, board_slug, None)
+        if single and single.is_dir():
+            repo_specs.append((single.name, single, None))
+
+    entries: list[str] = []
+    for alias, rp, branch in repo_specs:
+        if not skip_git:
+            try:
+                sync_repo_main(rp)
+            except Exception as e:
+                _log.debug(
+                    "Composite SHA sync_repo_main failed for '%s' (%s): %s",
+                    board_slug,
+                    alias,
+                    e,
+                )
+        sha = _read_repo_tip_sha(rp, target_branch=branch)
+        if sha:
+            entries.append(f"{alias}:{sha}")
+
+    if not entries:
+        return ""
+    canonical = "\n".join(sorted(entries)).encode("utf-8")
+    return hashlib.sha256(canonical).hexdigest()
+
+
+def evaluate_idle_scan_wake_gate(
+    cursor: Any,
+    board_slug: str,
+    now: int,
+    running_on_board: int,
+    board_mcr: int,
+    todo_on_board: int,
+    db_path: Path | None = None,
+    skip_git_probe: bool = False,
+) -> tuple[bool, str, str, int]:
+    """Read-only zero-token wake-gate for idle improvement scanning.
+
+    Returns (should_run, skip_reason, composite_sha, remaining_slots).
+    """
+    if not is_board_enabled(cursor, board_slug):
+        return False, "board_disabled", "", 0
+
+    import sys as _sys
+
+    _disp_mod = _sys.modules.get("dispatcher")
+    _get_cfg = getattr(_disp_mod, "get_scanner_cron_config", get_scanner_cron_config)
+    try:
+        cron_cfg = _get_cfg(board_slug, cursor=cursor, db_path=db_path)
+    except TypeError:
+        cron_cfg = _get_cfg(board_slug)
+    if not cron_cfg.get("scan_on_idle"):
+        return False, "disabled", "", 0
+
+    max_todo = int(cron_cfg.get("idle_scan_max_todo", DEFAULT_IDLE_SCAN_MAX_TODO))
+    remaining_slots = max(1, max_todo - todo_on_board)
+
+    if running_on_board >= board_mcr:
+        return False, "board_busy", "", remaining_slots
+
+    if todo_on_board >= max_todo:
+        return False, "todo_cap_reached", "", 0
+
+    active_scanners = get_active_scanner_pids()
+    if len(active_scanners) >= 1:
+        return False, "scanner_active", "", remaining_slots
+
+    active_pos = get_active_po_ideation_pids()
+    if board_slug in active_pos:
+        return False, "po_ideation_active", "", remaining_slots
+
+    base_cooldown_sec = (
+        int(
+            cron_cfg.get(
+                "idle_scan_cooldown_minutes", DEFAULT_IDLE_SCAN_COOLDOWN_MINUTES
+            )
+        )
+        * 60
+    )
+    last_run_at = int(cron_cfg.get("last_run_timestamp") or 0)
+    if last_run_at > 0 and (now - last_run_at) < base_cooldown_sec:
+        return False, "base_cooldown", "", remaining_slots
+
+    last_sha = str(cron_cfg.get("last_sha") or "").strip()
+    noop_streak = max(0, int(cron_cfg.get("noop_streak") or 0))
+    composite_sha = ""
+
+    if not skip_git_probe:
+        last_probe = _last_idle_sha_check_times.get(board_slug, 0)
+        if last_probe <= 0 or (now - last_probe) >= base_cooldown_sec:
+            _last_idle_sha_check_times[board_slug] = now
+            composite_sha = compute_board_composite_sha(cursor, board_slug)
+            if composite_sha and composite_sha != last_sha:
+                return True, "", composite_sha, remaining_slots
+
+    effective_cooldown = min(
+        base_cooldown_sec * (2 ** min(noop_streak, 16)),
+        IDLE_SCAN_MAX_BACKOFF_SECONDS,
+    )
+    if last_run_at > 0 and (now - last_run_at) < effective_cooldown:
+        return False, "noop_backoff", composite_sha, remaining_slots
+
+    return True, "", composite_sha, remaining_slots
 
 
 def get_po_ideation_config(board_slug: str, cursor: Any = None) -> dict[str, Any]:
@@ -682,20 +971,27 @@ def _build_scanner_dedup_context(board_slug: str, workdir: str) -> str:
     )
 
 
-def spawn_board_scanner(board_slug: str, repo_path: Path | None = None) -> int | None:
-    """Spawn an improvement scanner agent worker process for a specific board."""
+def spawn_board_scanner(
+    board_slug: str,
+    repo_path: Path | None = None,
+    *,
+    remaining_slots: int | None = None,
+    composite_sha: str | None = None,
+    db_path: Path | None = None,
+) -> int | None:
+    """Spawn a bounded improvement scanner agent worker process for a specific board."""
     if os.environ.get("ZEROFACTORY_SKIP_WORKER_SPAWN") or os.environ.get(
         "ZEROFACTORY_SKIP_SCANNER_SPAWN"
     ):
         return None
 
-    # Cross-process duplicate & mutual-exclusion prevention check
+    # Cross-process duplicate, global 1-scanner cap & mutual-exclusion check
     active_pids = get_active_scanner_pids()
-    if board_slug in active_pids:
+    if len(active_pids) >= 1:
         _log.debug(
-            "Scanner already active for board '%s' (PID: %d); skipping spawn",
+            "Scanner already active (%s); skipping spawn for '%s'",
+            active_pids,
             board_slug,
-            active_pids[board_slug],
         )
         return None
     if board_slug in get_active_po_ideation_pids():
@@ -705,12 +1001,18 @@ def spawn_board_scanner(board_slug: str, repo_path: Path | None = None) -> int |
         )
         return None
 
-    cron_cfg = get_scanner_cron_config(board_slug)
+    cron_cfg = get_scanner_cron_config(board_slug, db_path=db_path)
     if not cron_cfg.get("scan_on_idle"):
         _log.debug(
             "Idle scanning disabled; skipping scanner spawn for '%s'", board_slug
         )
         return None
+
+    eff_slots = (
+        max(1, int(remaining_slots))
+        if remaining_slots is not None
+        else max(1, int(cron_cfg.get("idle_scan_max_todo", DEFAULT_IDLE_SCAN_MAX_TODO)))
+    )
 
     local_hermes = Path.home() / ".local" / "bin" / "hermes"
     hermes_bin = (
@@ -728,16 +1030,18 @@ def spawn_board_scanner(board_slug: str, repo_path: Path | None = None) -> int |
         "Anti-slop rules: (1) Only file tasks backed by concrete evidence — verified dead code, "
         "real bugs, duplicate logic, or net-LOC-reducing simplifications (never cosmetic or "
         "speculative rewrites). (2) Cite exact file/line references and the Ponytail rung. "
-        "(3) Queue newly filed tasks in `todo` assigned to `zf-builder` "
-        "(`--status todo --assignee zf-builder`) so the dispatcher can pick them up "
-        "(respecting the board's `idle_scan_max_todo` cap). "
-        "(4) Never file a task that duplicates or overlaps an open PR or non-done task listed below."
+        f"(3) File AT MOST {eff_slots} task(s) in `todo` assigned to `zf-builder` "
+        "(`--status todo --assignee zf-builder`) so the dispatcher can pick them up. "
+        "(4) Never file a task that duplicates or overlaps an open PR or non-done task listed below. "
+        "(5) If no verified high-signal issue meets the Ponytail bar, exit immediately with 0 tasks filed — "
+        "do not invent low-signal work."
         f"{dedup_ctx}"
     )
+    # Hermes >=0.23.0 requires --max-turns after `--cli chat` and before `-q`.
     cmd = [hermes_bin, "-p", "zf-orchestrator"]
     if is_unattended_approvals_enabled():
         cmd.extend(["--yolo", "--accept-hooks"])
-    cmd.extend(["--cli", "chat", "-q", prompt])
+    cmd.extend(["--cli", "chat", "--max-turns", str(IDLE_SCAN_MAX_TURNS), "-q", prompt])
 
     log_dir = get_hermes_home() / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -757,7 +1061,8 @@ def spawn_board_scanner(board_slug: str, repo_path: Path | None = None) -> int |
     env.pop("ZEROFACTORY_PO_IDEATION", None)
     env.pop("ZEROFACTORY_WORKFLOW_KIND", None)
 
-    if repo_path and repo_path.is_dir():
+    # Skip redundant sync_repo_main when wake-gate already synced & computed composite_sha
+    if not composite_sha and repo_path and repo_path.is_dir():
         try:
             sync_repo_main(repo_path)
         except Exception as e:
@@ -784,13 +1089,25 @@ def spawn_board_scanner(board_slug: str, repo_path: Path | None = None) -> int |
             pid_file.write_text(str(proc.pid))
         except Exception as pe:
             _log.debug("Failed to write scanner pid file for %s: %s", board_slug, pe)
+        now_ts = int(time.time())
         _active_scanners[board_slug] = proc
-        _last_idle_scan_times[board_slug] = int(time.time())
+        _last_idle_scan_times[board_slug] = now_ts
+        kv_updates: dict[str, str] = {
+            f"idle_scan_last_run_at_{board_slug}": str(now_ts),
+        }
+        clean_sha = (composite_sha or "").strip()
+        if clean_sha:
+            kv_updates[f"idle_scan_last_sha_{board_slug}"] = clean_sha
+            if clean_sha != str(cron_cfg.get("last_sha") or "").strip():
+                kv_updates[f"idle_scan_noop_streak_{board_slug}"] = "0"
+        _write_settings_kv(kv_updates, now=now_ts, db_path=db_path)
         _log.info(
-            "Spawned idle improvement scanner for board '%s' (PID: %d, cwd: %s)",
+            "Spawned idle improvement scanner for board '%s' (PID: %d, cwd: %s, max_turns: %d, slots: %d)",
             board_slug,
             proc.pid,
             workdir,
+            IDLE_SCAN_MAX_TURNS,
+            eff_slots,
         )
         return proc.pid
     except Exception as e:

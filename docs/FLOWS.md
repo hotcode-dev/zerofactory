@@ -244,7 +244,7 @@ Polls tasks matching: `pr_url` set and not `done`, OR `blocked` with a builder a
 
 ### Step 4 — Idle improvement scanner & Scheduled PO Ideation gates
 Gated by global `enable_cron_scheduler` and per-board mutual exclusion (a board never runs an improvement scanner and PO ideation simultaneously):
-- **Idle Improvement Scanner**: Spawns when the board has spare capacity (`running < max`, `todo < idle_scan_max_todo`), past cooldown, and global LLM capacity remains.
+- **Idle Improvement Scanner**: Opt-in per board (`DEFAULT_SCAN_ON_IDLE = False`); spawns via `evaluate_idle_scan_wake_gate` when the board has spare capacity (`running < max`, `todo < idle_scan_max_todo`), no other scanner is active globally, and either a new composite remote HEAD SHA landed or the capped exponential no-op backoff window (up to 24h) elapsed. Runs `zf-orchestrator` with `--max-turns 25` and a 600s timeout.
 - **Scheduled PO Ideation (opt-in)**: Evaluates `evaluate_po_wake_gate()` (6 zero-token gates: enabled, no active PO/scanner worker on board & `< 1` global PO worker, no unapproved PO proposal pending, cadence `6–168h` elapsed, no queued `P0–P2` non-human triage/recovery tasks, global LLM capacity). When awake, synchronously builds a `<= 32 KB` multi-repo pre-digest (`build_po_ideation_digest()`) and spawns `zf-orchestrator` (`ZEROFACTORY_PO_IDEATION=1`, max 25 turns, 600s timeout) to file at most 1 `P3` proposal into `Human: triage` (incrementing `po_ideations_triggered`). Reaped exits record `filed | no_proposal | failed | timed_out` in `settings` KV. Otherwise suppressed at 0 token cost (§11).
 
 ---
@@ -489,7 +489,7 @@ flowchart TD
     W1 -->|"healthy"| SUP1["emit {'wakeAgent': false} — silent exit"]
     W1 -->|"stuck/bottleneck"| AL1["markdown alert to operator<br/>+ reaps + run_dispatch_cycle"]
     W2 -->|"busy / cooldown / pending PO /<br/>cadence not elapsed"| SUP2["suppressed (0 tokens)"]
-    W2 -->|"scanner idle + capacity"| WAKE2["spawn_board_scanner<br/>zf-orchestrator (≤15 turns)"]
+    W2 -->|"scanner idle + capacity"| WAKE2["spawn_board_scanner<br/>zf-orchestrator (<=25 turns, 600s)"]
     WAKE2 --> ORCH1["files ≤1 Todo task for zf-builder"]
     W2 -->|"PO opt-in + 6 gates pass"| WAKEPO["build_po_ideation_digest (≤32 KB)<br/>spawn_board_po_ideation (≤25 turns, 600s)"]
     WAKEPO --> ORCH2["files ≤1 P3 proposal in Human: triage<br/>(or Auto EGM if board opted in)"]
@@ -500,9 +500,9 @@ flowchart TD
 | Job | Cadence | Mode | Suppression conditions | Action when awake |
 |---|---|---|---|---|
 | `zero-factory-task-queue-check` | 120m | **no-agent** (0 tokens) | healthy queue → `wakeAgent: false` | auto-sync GitHub issues, reap stuck workers, run dispatch cycle, emit stats/alert |
-| `zero-factory-improvement-scanner-{slug}` | on-idle / 60m | agent (`zf-orchestrator`, `dispatcher/scanner.py`) | `enable_cron_scheduler=false`, `running >= 2`, `todo >= 2`, 15m cooldown, active PO ideation on board, global LLM cap | evaluates board repos and files **≤ 1** `Todo` task with `--board <slug> --repo <alias>` |
+| `zero-factory-improvement-scanner-{slug}` | on-idle (15m base, exponential backoff up to 24h) | agent (`zf-orchestrator`, `dispatcher/scanner.py`) | `enable_cron_scheduler=false`, `scan_on_idle=false`, `running >= board_mcr`, `todo >= max_todo`, global 1-scanner cap, active PO ideation on board, base cooldown / `noop_backoff` (reset on remote SHA change), global LLM cap | evaluates board repos (`--max-turns 25`, 600s timeout) and files at most remaining `idle_scan_max_todo` `Todo` task(s) or exits cleanly with 0 tasks; reports `last_status`/`last_error`/`suppression_reason` in Cron UI |
 | `zero-factory-po-ideation-{slug}` | 24h (opt-in, `6–168h`) | agent (`zf-orchestrator`, `dispatcher/scanner.py`, `ZEROFACTORY_PO_IDEATION=1`) | disabled (default), `enable_cron_scheduler=false`, active PO/scanner on board or another global PO run, unapproved PO proposal exists, cadence not elapsed, queued `P0–P2` triage/recovery work, global LLM cap | builds synchronous `<= 32 KB` multi-repo pre-digest (goals, architecture, `ROADMAP.md`, `openwiki/quickstart.md`, recent titles, `rejected_proposal` memories) and files **≤ 1** `P3` proposal in `Human: triage` (deduped under `BEGIN IMMEDIATE`) |
-| `zero-factory-openwiki-update-{slug}` | daily | **no-agent** (0 tokens) | docs fresh across all repos / task already queued | exactly **1 job per board** synchronizes OpenWiki workspace (`~/.openwiki/wiki-workspaces.json`), evaluates all repositories on board, files targeted OpenWiki refresh task |
+| `zero-factory-openwiki-update-{slug}` | daily | **no-agent** (0 tokens) | docs fresh across all repos / task already queued | exactly **1 job per board** synchronizes OpenWiki workspace (`~/.openwiki/wiki-workspaces.json`), evaluates all repositories on board, files targeted `docs_only` OpenWiki refresh task (`default` quality mode, dispatcher auto-commit on `move ... done`, docs-only automerge checks) |
 
 Global LLM capacity (`max_concurrent_llm_workers`) counts running tasks, active scanners, active PO ideation workers (capped at 1 globally), and cron LLM jobs together — busy boards suppress background runs automatically. Sibling repositories on a multi-repo board are registered as members of an OpenWiki workspace (`id={board_slug}`), enabling cross-service contract querying via `openwiki_search`.
 

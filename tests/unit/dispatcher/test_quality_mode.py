@@ -680,4 +680,6 @@ def test_idle_scanner_stays_on_default_budget_even_on_thorough_board(tmp_path: P
         assert pid == 3131
         cmd = mock_popen.call_args[0][0]
         assert "--reasoning" not in cmd
-        assert "--max-turns" not in cmd
+        assert "--max-turns" in cmd
+        mt_idx = cmd.index("--max-turns")
+        assert cmd[mt_idx + 1] == "25"

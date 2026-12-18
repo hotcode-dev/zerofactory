@@ -50,8 +50,8 @@ DEFAULT_MAX_CONCURRENT_LLM_WORKERS = 10
 # Defaults to 1; customized per board via boards.max_concurrent_running.
 DEFAULT_MAX_CONCURRENT_WORKERS = 1
 
-# Automatically trigger idle improvement scans when running workers drop below threshold.
-DEFAULT_SCAN_ON_IDLE = True
+# Automatically trigger idle improvement scans when running workers drop below threshold (opt-in).
+DEFAULT_SCAN_ON_IDLE = False
 
 # Number of active running workers on a board below which an idle scan is considered.
 DEFAULT_IDLE_SCAN_ACTIVE_THRESHOLD = 2

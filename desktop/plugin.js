@@ -2927,9 +2927,9 @@ function InstructionsView({ instructionTab, setInstructionTab, setActiveView }) 
 			{
 				id: "zero-factory-improvement-scanner-{slug}",
 				title: "Improvement Scanner (Tech Debt -> Todo)",
-				interval: "On Idle (Active < 2)",
-				tokens: "0 Tokens when Busy / Cooldown",
-				desc: "Evaluated deterministically in dispatcher Step 4 (dispatcher/scanner.py) with 0 LLM tokens when the board is busy, during cooldown, or when todo backlog meets max_todo. When idle, launches zf-orchestrator (up to 15 turns) to audit tech debt, refactoring, or missing tests and file at most 1 actionable Todo task for zf-builder.",
+				interval: "On Idle (15m base, up to 24h backoff)",
+				tokens: "0 Tokens when Busy / Backoff",
+				desc: "Opt-in per board (DEFAULT_SCAN_ON_IDLE = false). Evaluated deterministically in dispatcher Step 4 (evaluate_idle_scan_wake_gate) with a global 1-scanner cap, durable SQLite KV state, composite remote HEAD-SHA reset, and capped exponential no-op backoff up to 24h. When idle and due, launches zf-orchestrator (max 25 turns, 600s timeout) to file up to the remaining max_todo slots or exit cleanly with 0 tasks, surfacing status and suppression reasons in the Cron modal.",
 				badge: "Wake-Gate • zf-orchestrator"
 			},
 			{
@@ -2945,7 +2945,7 @@ function InstructionsView({ instructionTab, setInstructionTab, setActiveView }) 
 				title: "OpenWiki Drift Detector & Refresh Gate",
 				interval: "Daily",
 				tokens: "0 Tokens (No-Agent Mode)",
-				desc: "Runs via scripts/zf_openwiki_gate.py. Synchronizes ~/.openwiki/wiki-workspaces.json across all sibling repositories on a board and checks commit drift against openwiki/ docs. When non-doc code changes accumulate, files a deterministic Todo refresh task for zf-builder.",
+				desc: "Runs via scripts/zf_openwiki_gate.py. Synchronizes ~/.openwiki/wiki-workspaces.json across all sibling repositories on a board and checks commit drift against openwiki/ docs. When non-doc code changes accumulate, files a deterministic docs_only Todo refresh task for zf-builder (default quality mode, dispatcher auto-commit on handoff, docs-only automerge verification).",
 				badge: "No-Agent Mode"
 			}
 		].map((job) => React.createElement("div", {
@@ -4785,10 +4785,28 @@ function CronModal(props) {
 				cls: "bg-rose-950/60 text-rose-300 border-rose-800/60"
 			}
 		};
+		const scannerStatusMap = {
+			filed: {
+				label: "✓ Filed",
+				cls: "bg-emerald-950/60 text-emerald-300 border-emerald-800/60"
+			},
+			no_finding: {
+				label: "✓ No Finding",
+				cls: "bg-sky-950/60 text-sky-300 border-sky-800/60"
+			},
+			timed_out: {
+				label: "⏱ Timed Out",
+				cls: "bg-rose-950/60 text-rose-300 border-rose-800/60"
+			},
+			failed: {
+				label: "✕ Failed",
+				cls: "bg-rose-950/60 text-rose-300 border-rose-800/60"
+			}
+		};
 		const statusPill = !job.enabled ? {
 			label: "⏸ Paused",
 			cls: "bg-amber-950/60 text-amber-300 border-amber-800/60"
-		} : isPoIdeation && poStatusMap[job.last_status] ? poStatusMap[job.last_status] : job.last_status === "ok" ? {
+		} : isPoIdeation && poStatusMap[job.last_status] ? poStatusMap[job.last_status] : isScanner && scannerStatusMap[job.last_status] ? scannerStatusMap[job.last_status] : job.last_status === "ok" ? {
 			label: "✓ OK",
 			cls: "bg-emerald-950/60 text-emerald-300 border-emerald-800/60"
 		} : job.last_status === "error" || job.last_status === "failed" ? {
