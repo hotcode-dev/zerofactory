@@ -2100,7 +2100,15 @@ def recover_task(task_id: str, req: TaskRecoverRequest | None = None):
                 )
             meta["orchestrator_recovery_count"] = recovery_count + 1
 
-        # Clear failure flags and counters
+        # Collect any still-running worker PIDs before clearing metadata so
+        # human recovery terminates lingering workers prior to re-dispatch.
+        prev_worker_pids: list[int] = []
+        for candidate_pid in (task.get("worker_pid"), meta.get("worker_pid")):
+            if isinstance(candidate_pid, int) and candidate_pid > 0:
+                if candidate_pid not in prev_worker_pids:
+                    prev_worker_pids.append(candidate_pid)
+
+        # Clear failure flags, counters, and stale worker/session pointers
         meta.pop("worker_failure_retries", None)
         meta.pop("precommit_retries", None)
         meta.pop("conflict_retries", None)
@@ -2116,6 +2124,23 @@ def recover_task(task_id: str, req: TaskRecoverRequest | None = None):
         meta.pop("commit_review_count", None)
         meta.pop("awaiting_pr", None)
         meta.pop("triage_phase", None)
+        meta.pop("worker_pid", None)
+        meta.pop("session_id", None)
+        meta.pop("started_at", None)
+        sessions = meta.get("sessions")
+        if isinstance(sessions, list):
+            for s in sessions:
+                if isinstance(s, dict) and s.get("status") == "ongoing":
+                    s_pid = s.get("pid")
+                    if (
+                        isinstance(s_pid, int)
+                        and s_pid > 0
+                        and s_pid not in prev_worker_pids
+                    ):
+                        prev_worker_pids.append(s_pid)
+                    s["status"] = "aborted"
+                    if not s.get("ended_at"):
+                        s["ended_at"] = now
         meta["last_recovered_at"] = now
         meta["recovered_by"] = actor
 
@@ -2148,6 +2173,26 @@ def recover_task(task_id: str, req: TaskRecoverRequest | None = None):
             (target_status, assignee, json.dumps(meta), now, task_id),
         )
         conn.commit()
+
+        if not is_agent:
+            try:
+                from ...dispatcher import stop_task_worker
+            except Exception:
+                try:
+                    from dispatcher import stop_task_worker  # type: ignore
+                except Exception:
+                    stop_task_worker = None
+            if stop_task_worker is not None:
+                for wpid in prev_worker_pids or [None]:
+                    try:
+                        stop_task_worker(task_id, cursor=cursor, pid=wpid)
+                    except Exception as _stw_err:
+                        _log.debug(
+                            "stop_task_worker in recover_task failed for %s (pid=%s): %s",
+                            task_id,
+                            wpid,
+                            _stw_err,
+                        )
 
         if not os.environ.get("ZEROFACTORY_SKIP_DISPATCHER") and not os.environ.get(
             "ZEROFACTORY_DISABLE_DISPATCHER"

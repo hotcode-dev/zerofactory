@@ -180,6 +180,105 @@ class TestTaskRecovery(unittest.TestCase):
         self.assertTrue(res["ok"])
         self.assertEqual(res["status"], "todo")
 
+    @patch("dispatcher.stop_task_worker")
+    def test_recover_task_human_stops_lingering_workers_and_aborts_sessions(
+        self, mock_stop
+    ):
+        """Human recovery stops lingering worker PIDs (including ongoing sessions) before re-dispatch."""
+        req = TaskCreate(
+            title="Blocked With Lingering Worker",
+            board_slug="test-board",
+            status="blocked",
+            priority="P1",
+        )
+        task_id = create_task(req)["id"]
+
+        with sqlite3.connect(str(self.db_path)) as conn:
+            meta = {
+                "blocked_reason_type": "human-gate",
+                "worker_pid": 44444,
+                "session_id": "sess-1",
+                "started_at": 1700000000,
+                "sessions": [
+                    {
+                        "agent": "zf-builder",
+                        "status": "finished",
+                        "pid": 33333,
+                        "started_at": 1699999000,
+                        "ended_at": 1699999500,
+                    },
+                    {
+                        "agent": "zf-builder",
+                        "status": "ongoing",
+                        "pid": 55555,
+                        "started_at": 1700000000,
+                        "ended_at": None,
+                    },
+                ],
+            }
+            conn.execute(
+                "UPDATE tasks SET metadata = ? WHERE id = ?",
+                (json.dumps(meta), task_id),
+            )
+            conn.commit()
+
+        res = recover_task(task_id, TaskRecoverRequest(actor="user"))
+        self.assertTrue(res["ok"])
+
+        stopped_pids = [call.kwargs.get("pid") for call in mock_stop.call_args_list]
+        self.assertEqual(stopped_pids, [44444, 55555])
+
+        with sqlite3.connect(str(self.db_path)) as conn:
+            saved_meta = json.loads(
+                conn.execute(
+                    "SELECT metadata FROM tasks WHERE id = ?", (task_id,)
+                ).fetchone()[0]
+            )
+        self.assertNotIn("worker_pid", saved_meta)
+        self.assertNotIn("session_id", saved_meta)
+        self.assertNotIn("started_at", saved_meta)
+        self.assertEqual(saved_meta["sessions"][0]["status"], "finished")
+        self.assertEqual(saved_meta["sessions"][1]["status"], "aborted")
+        self.assertIsNotNone(saved_meta["sessions"][1]["ended_at"])
+
+    @patch("dispatcher.stop_task_worker")
+    def test_recover_task_agent_does_not_stop_own_worker(self, mock_stop):
+        """Agent recovery (zf-orchestrator) must not kill its own active worker process."""
+        req = TaskCreate(
+            title="Orchestrator Recovery Task",
+            board_slug="test-board",
+            status="blocked",
+            priority="P1",
+        )
+        task_id = create_task(req)["id"]
+
+        with sqlite3.connect(str(self.db_path)) as conn:
+            meta = {
+                "blocked_reason_type": "stuck",
+                "worker_pid": 66666,
+                "sessions": [
+                    {
+                        "agent": "zf-orchestrator",
+                        "status": "ongoing",
+                        "pid": 66666,
+                        "started_at": 1700000000,
+                        "ended_at": None,
+                    }
+                ],
+            }
+            conn.execute(
+                "UPDATE tasks SET metadata = ? WHERE id = ?",
+                (json.dumps(meta), task_id),
+            )
+            conn.commit()
+
+        res = recover_task(
+            task_id,
+            TaskRecoverRequest(guidance="Retry with fix", actor="zf-orchestrator"),
+        )
+        self.assertTrue(res["ok"])
+        mock_stop.assert_not_called()
+
     @patch("subprocess.run")
     def test_report_task_bug_duplicate_detection(self, mock_run):
         """Detects existing open issue on hotcode-dev/zerofactory and avoids duplicate creation."""
