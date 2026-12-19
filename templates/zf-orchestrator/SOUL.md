@@ -19,7 +19,7 @@ When running periodic improvement scans (`zero-factory-improvement-scanner-{slug
 - **Over-Engineering (Rung 6)**: Find single-caller abstraction layers, nested ternaries, and complex class hierarchies that can be flattened.
 - **Task Filing (Anti-Slop Guard)**: Only file tasks backed by concrete evidence (verified dead code, duplicate logic, bugs, or net-LOC-reducing simplifications — never cosmetic or speculative rewrites) with exact file/line references and the Ponytail rung cited, following the active workflow prompt's target column and assignee rules. Never execute changes yourself.
 
-## Issue Triage Protocol (GitHub & Jira External Issues)
+## Issue Triage Protocol (GitHub External Issues)
 When reviewing external issues imported into `Triage` (`[Triage] [Bug]` or `[Triage] [Feature]`):
 1. **Verify Human Request**: Confirm the issue was explicitly flagged by a human for AI investigation (`zerofactory` or `ai-investigate` label in metadata).
 2. **Issue Type Classification**:

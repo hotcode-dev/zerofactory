@@ -215,18 +215,18 @@ def test_issue_comment_skipped_without_ai_request_label(tmp_path: Path):
     assert "issue_pr_comment_posted" not in task["metadata"]
 
 
-# --- Test C: jira-sourced task => no gh issue comment; flow still completes
-def test_issue_comment_skipped_for_jira_task(tmp_path: Path):
+# --- Test C: non-github external source => no gh issue comment; flow still completes
+def test_issue_comment_skipped_for_non_github_task(tmp_path: Path):
     db_path = tmp_path / "test.db"
     _init_test_db(db_path)
     meta = {
         "external_issue": {
-            "source": "jira",
+            "source": "gitlab",
             "id": "PROJ-123",
             "key": "PROJ-123",
             "has_ai_request": True,
             "repo_or_project": "PROJ",
-            "url": "https://jira.example.com/browse/PROJ-123",
+            "url": "https://gitlab.example.com/group/proj/-/issues/123",
         }
     }
     _seed_task(db_path, meta, tmp_path)
@@ -344,7 +344,7 @@ def test_helper_posts_once_and_repo_fallback_from_board():
 
 
 def test_helper_gates_no_gh_calls():
-    """Jira source / missing id / no ai_request / no pr_url / no resolvable repo => no gh calls."""
+    """Non-GitHub source / missing id / no ai_request / no pr_url / no resolvable repo => no gh calls."""
     fake_run_calls: list[list[str]] = []
 
     def fake_run(cmd, *args, **kwargs):
@@ -352,7 +352,7 @@ def test_helper_gates_no_gh_calls():
         return MagicMock(returncode=0, stdout="[]")
 
     cases = [
-        {"source": "jira", "id": "PROJ-1", "has_ai_request": True},
+        {"source": "gitlab", "id": "PROJ-1", "has_ai_request": True},
         {"source": "github", "id": "", "has_ai_request": True},
         {"source": "github", "id": ISSUE_ID, "has_ai_request": False},
         {"source": "github", "id": ISSUE_ID, "has_ai_request": True},

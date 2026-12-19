@@ -1,4 +1,4 @@
-"""Unified, deterministic importer for external issues (GitHub & Jira)."""
+"""Unified, deterministic importer for external GitHub issues."""
 
 from __future__ import annotations
 

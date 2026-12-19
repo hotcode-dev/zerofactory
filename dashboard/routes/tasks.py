@@ -518,7 +518,7 @@ def create_task(req: TaskCreate):
         is_external_task = bool(
             meta.get("external_issue")
             or meta.get("external_unverified")
-            or meta.get("source") in ("github_issue", "jira_issue")
+            or meta.get("source") == "github_issue"
         )
         if (
             board_slug

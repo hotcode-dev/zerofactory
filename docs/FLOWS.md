@@ -76,7 +76,6 @@ Zero Factory organizes work into **Project Boards** that contain one or more equ
   - `auto_record_memory`: Automatic convention & gotcha extraction toggle.
   - `auto_egm_enabled`: Opt-in flag (`0`/`1`, default `0`) enabling creation-time Auto EGM routing for new non-external `triage` tasks while board EGM WIP `< 2`.
   - `enabled`: Active/paused flag (`1`/`0`, default `1`). Setting `enabled=0` (via Dashboard or `hermes zerofactory board disable <slug>`) immediately stops running task workers and background scans, skips the board across all dispatcher/cron/OpenWiki cycles, and hides its tasks from the **All Boards** view without deleting tasks, memories, or configuration.
-  - `jira_url`: Linked Jira Cloud project / filter URL.
 - **Equal Peer Repositories (`board_repositories`)**:
   - Each repository is an equal first-class peer (`board_slug`, `repo_alias`, `git_url`, `target_branch`, `additional_reviewer_usernames`).
   - Every repository features independent configuration: custom target branch (default `main`), trusted reviewers, independent precommit verification (`.zerofactory/precommit.sh`), independent OpenWiki machine-readable docs (`openwiki/`), and GitHub issue templates.
@@ -100,7 +99,7 @@ Zero Factory organizes work into **Project Boards** that contain one or more equ
 | `close_pr` | `move_task` by humans when `pr_url` exists | Human closed task; dispatcher must archive the PR + remote branch |
 | `issue_pr_comment_posted` | dispatcher after issue reply | Source-issue reply already sent (extra dedup guard) |
 | `packaged_by` | dispatcher at PR packaging | Assignee that authored the packaged PR (review reroute target) |
-| `external_issue` | issue importer | `{source: github\|jira, id, key, repo_or_project, has_ai_request, url}` |
+| `external_issue` | issue importer | `{source: github, id, key, repo_or_project, has_ai_request, url}` |
 | `worker_pid`, `session_id`, `started_at` | worker spawner | Active worker bookkeeping |
 | `sessions[]` | worker spawner / reaper | Per-handoff session log (`ongoing` → `finished`/`aborted`/`timed_out`/`failed`) |
 | `worker_failure_retries`, `last_worker_failure` | reaper | Crash/timeout retry budget (`DEFAULT_MAX_WORKER_RETRIES = 3`) |
@@ -110,7 +109,7 @@ Zero Factory organizes work into **Project Boards** that contain one or more equ
 | `permanently_blocked`, `blocked_reason` | reaper / dispatcher | Hard-stop marker + human-readable cause (display only) |
 | `blocked_reason_type` | `move_task` (from `block --reason <code>`), dispatcher | Canonical routing code — `changes-requested` / `approved` / `human-gate` / `stuck` (retry budget exhausted), matched exactly, never prose |
 | `awaiting_interview`, `last_interview_reply` | orchestrator grill flow | Human interview state |
-| `source` | `create_task`, `issues/importer.py`, `setup_common.py` | Task provenance (`operator`, `idle_scanner`, `github_issue`, `jira_issue`, `setup`) |
+| `source` | `create_task`, `issues/importer.py`, `setup_common.py` | Task provenance (`operator`, `idle_scanner`, `github_issue`, `setup`) |
 | `auto_egm`, `specification_updated_at` | `create_task`, `triage_task`, `update_task` | Standalone non-interactive Auto EGM flag and Unix timestamp of last non-empty specification save (verified `>= started_at` by `reaper.py`) |
 | `goldfish_audit`, `goldfish_revision_count` | `reaper.py` (`_harvest_goldfish_audit`) | Deterministic audit summary harvested from `zf-goldfish` `state.db` (`{verdict: approved\|revision_requested\|unparseable, has_blockers, blocker_count, summary, audited_at, session_id}`) plus bounded Goldfish→Elephant auto-revision counter (`0..2`; reset on human `reject`) |
 | `target_repos` | task creator, orchestrator, split flow | List of target repo aliases for multi-repo triage tasks |
@@ -150,7 +149,7 @@ Task titles are preserved as provided (titles are never automatically renamed or
 
 ```mermaid
 stateDiagram-v2
-    [*] --> triage: GitHub/Jira issue import<br/>or goal submitted
+    [*] --> triage: GitHub issue import<br/>or goal submitted
     [*] --> todo: atomic task created
 
     triage --> todo: orchestrator decomposes<br/>scope is clear
@@ -238,7 +237,7 @@ Polls tasks matching: `pr_url` set and not `done`, OR `blocked` with a builder a
      `assignee=human` ("Reviewer approved; awaiting human merge"). If late non-actionable comments arrive while already parked, they are forwarded to task comments idempotently without re-parking side effects.
 3. **Packaging fallback** (no PR yet, or `done`/`blocked` handoff): deterministic
    **precommit gate** on the target repository (`repo_alias`) (§6) → conflict checks against the repository's configured `target_branch` → commit (conventional message) → merge latest
-   target branch → push `task/<id>` → `gh pr create` (body carries `Fixes #N` / Jira link, reviewer assigned from repository's trusted list) →
+   target branch → push `task/<id>` → `gh pr create` (body carries `Fixes #N`, reviewer assigned from repository's trusted list) →
    `todo` + `assignee=zf-reviewer` + `metadata.packaged_by` → worktree removed →
    **issue reply** (§10). No diff vs base ("No commits between") → `done` directly.
 
@@ -386,7 +385,7 @@ flowchart TD
     CFB --> PRE
     CF -->|no| CFE["blocked — conflict escalation"]
     MERGE -->|clean| PUSH["git push -u origin task/TASK_ID"]
-    PUSH --> PRC["gh pr create --base TARGET<br/>body: Fixes issue N / Resolves: JIRA"]
+    PUSH --> PRC["gh pr create --base TARGET<br/>body: Fixes issue N"]
     PRC --> RR["todo + zf-reviewer<br/>packaged_by in metadata"]
     PRC --> IRE["post_issue_pr_comment (§10)"]
 ```
@@ -447,13 +446,13 @@ stateDiagram-v2
 
 ---
 
-## 10. Issue Ingestion & Feedback (GitHub / Jira)
+## 10. Issue Ingestion & Feedback (GitHub)
 
 ### Inbound (issue → triage task)
 
 ```mermaid
 flowchart LR
-    ISS["GitHub issue / Jira key"] --> LABEL{"AI-request label?<br/>zerofactory / ai-investigate / ai-triage"}
+    ISS["GitHub issue"] --> LABEL{"AI-request label?<br/>zerofactory / ai-investigate / ai-triage"}
     LABEL -->|no| SKIP["ignored (or force=true)"]
     LABEL -->|yes| DEDUP["dedup: task_id, title,<br/>file fingerprint"]
     DEDUP --> NEW["import_external_issue:<br/>status=triage, assignee=zf-orchestrator,<br/>metadata.external_issue"]
@@ -472,7 +471,7 @@ When packaging successfully opens a PR for a task with `metadata.external_issue`
    via `gh issue view --json comments`; `metadata.issue_pr_comment_posted` as secondary guard.
 3. Post exactly **one** comment:
    `🔀 **PR opened** — task <id> is now under review` + PR URL + `Fixes #<id>` + marker
-   (`gh issue comment`). Jira is not supported for the reply.
+   (`gh issue comment`).
 4. Failures are logged warnings — the pipeline never blocks on the reply.
 
 ---
@@ -585,6 +584,6 @@ On `thorough` boards, workers also receive `--reasoning high` as a floor (omitte
 | `ZEROFACTORY_SKIP_GH_API` | unset | skip GitHub API calls |
 
 - **Storage & Migrations**: Backed by embedded SQLite (`kanban.db` / `zerofactory.db`) in WAL mode. Schema is managed via ordered migrations (`migrations/0001_initial_schema.sql` through `migrations/0003_po_ideation_and_auto_egm.sql`).
-- **Board Settings (`boards`)**: `slug`, `description` (product goals for PO Ideation), `architecture`, `max_concurrent_running`, `auto_record_memory`, `automerge`, `quality_mode`, `auto_egm_enabled`, `enabled`, `jira_url`.
+- **Board Settings (`boards`)**: `slug`, `description` (product goals for PO Ideation), `architecture`, `max_concurrent_running`, `auto_record_memory`, `automerge`, `quality_mode`, `auto_egm_enabled`, `enabled`.
 - **Repository Settings (`board_repositories`)**: `repo_alias`, `git_url`, `target_branch`, `additional_reviewer_usernames`.
 - **Global Settings (dashboard)**: `max_active_tasks`, `max_concurrent_llm_workers`, Langfuse tracing, auto-record toggle.

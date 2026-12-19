@@ -533,8 +533,8 @@ def is_task_automerge_enabled(
     """Resolve whether auto-merge applies to the given task.
 
     Precedence:
-    1. Task tags or Jira labels containing 'hitl' or 'manual-review' -> False (opt-out wins for safety)
-    2. Task tags or Jira labels containing 'automerge' or 'yolo' -> True (opt-in override)
+    1. Task tags or external issue labels containing 'hitl' or 'manual-review' -> False (opt-out wins for safety)
+    2. Task tags containing 'automerge' or 'yolo' -> True (opt-in override)
     3. Board default: board.get('automerge', False) -> bool
     """
     raw_tags = task.get("tags") or []

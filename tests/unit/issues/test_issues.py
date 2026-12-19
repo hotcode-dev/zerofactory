@@ -343,12 +343,11 @@ class TestImporterIdempotencyAndDeterminism:
         ("source", "issue_id", "expected_tag"),
         [
             ("github", "42", "github_issue"),
-            ("jira", "PROJ-1", "jira_issue"),
             # Any other source string falls through to the generic tag
             ("gitlab", "9", "gitlab_issue"),
             # Case and whitespace are normalized before tagging
             ("GitHub", "43", "github_issue"),
-            (" Jira ", "PROJ-2", "jira_issue"),
+            (" GitLab ", "10", "gitlab_issue"),
         ],
     )
     def test_source_tag_metadata_normalized(self, source, issue_id, expected_tag):

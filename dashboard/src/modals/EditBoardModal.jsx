@@ -592,7 +592,7 @@ export function EditBoardModal(props) {
           Boolean(editBoardForm.auto_egm_enabled) && React.createElement(
             "div",
             { className: "p-2 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] leading-relaxed" },
-            "⚠️ Auto EGM runs 2 sessions (Elephant draft + Goldfish audit, pinned to default quality, max 2 concurrent EGM tasks per board) and always parks in Human: spec_approval. Legacy parked cards and synced GitHub/Jira issues are never auto-dispatched."
+            "⚠️ Auto EGM runs 2 sessions (Elephant draft + Goldfish audit, pinned to default quality, max 2 concurrent EGM tasks per board) and always parks in Human: spec_approval. Legacy parked cards and synced GitHub issues are never auto-dispatched."
           )
         ),
 

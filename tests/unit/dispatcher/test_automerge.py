@@ -44,7 +44,7 @@ def test_is_task_automerge_enabled_hitl_override_wins():
     assert is_task_automerge_enabled({"tags": ["yolo", "hitl"]}, board_on) is False
 
 
-def test_is_task_automerge_enabled_jira_labels():
+def test_is_task_automerge_enabled_external_issue_labels():
     """External issue automerge labels are ignored; hitl/manual-review still opt out."""
     board_off = {"automerge": False}
     board_on = {"automerge": True}

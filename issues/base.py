@@ -1,7 +1,7 @@
 """Base abstractions and models for external issue tracker integration.
 
 Provides a unified, deterministic interface for importing issues from external
-trackers (GitHub, Jira, etc.) into Zero Factory Kanban tasks.
+trackers (such as GitHub) into Zero Factory Kanban tasks.
 """
 
 from __future__ import annotations
@@ -63,11 +63,11 @@ _FEATURE_TYPE_KEYWORDS = {
 
 @dataclass
 class ExternalIssue:
-    """Standardized representation of an issue from any tracker (GitHub, Jira)."""
+    """Standardized representation of an issue from an external tracker (e.g. GitHub)."""
 
-    source: Literal["github", "jira"]
-    id: str  # Numeric ID or issue key (e.g. "42", "PROJ-123")
-    key: str  # Display key (e.g. "#42", "PROJ-123")
+    source: str
+    id: str  # Numeric ID or issue key (e.g. "42")
+    key: str  # Display key (e.g. "#42")
     title: str
     issue_type: Literal["bug", "feature", "task"] = "bug"
     body: str = ""
@@ -94,7 +94,6 @@ class ExternalIssue:
 
         Example:
         - Board "hotcode-dev-zerofactory" + GitHub #42 -> "zf-hdz-gh42"
-        - Board "my-proj" + Jira "PROJ-123" -> "zf-mp-proj123"
         - No board + GitHub #42 -> "zf-gh42"
         """
         # Derive up to 3 chars board code
@@ -115,7 +114,7 @@ class ExternalIssue:
         """Deterministically infer issue type ('bug' or 'feature') from labels, title, or raw metadata."""
         normalized_labels = {lbl.strip().lower() for lbl in self.labels if lbl}
 
-        # 1. Check raw fields (e.g. Jira issue type)
+        # 1. Check raw fields (e.g. tracker-provided issue type)
         if self.raw:
             raw_type = ""
             if "fields" in self.raw and isinstance(self.raw["fields"], dict):
