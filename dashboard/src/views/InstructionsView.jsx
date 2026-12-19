@@ -876,7 +876,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
                 badge: "Self-Cleaning",
                 badgeColor: "text-sky-300 bg-sky-950/80 border-sky-800/60",
                 icon: "🪞",
-                desc: "Merges near-duplicate lessons into crisp rules, supersedes contradictions (status='superseded'), and archives stale or truncated fragments."
+                desc: "Run from Agents -> Repository Memory (🪞 Reflect) or CLI to merge near-duplicate lessons, supersede contradictions, archive stale fragments, and inspect deterministic vs. LLM results."
               }
             ].map((item, idx) =>
               React.createElement(

@@ -49,6 +49,9 @@ export function SessionsView(props) {
     loadBoards = () => {}
   } = props;
 
+  const [reflecting, setReflecting] = useState(false);
+  const [reflectResult, setReflectResult] = useState(null);
+
       // Filter sessions by selected board first (if not 'all')
       const boardFilteredSessions = sessionsList.filter((s) => {
         if (!selectedBoard || selectedBoard === "all") return true;
@@ -777,6 +780,53 @@ export function SessionsView(props) {
                     "button",
                     {
                       type: "button",
+                      disabled: reflecting || !currentBoard,
+                      title: currentBoard
+                        ? "Run Hindsight-style Reflect consolidation (Git staleness + deterministic dedup + LLM consolidation) for " + currentBoard.slug
+                        : "Select a specific board to run Reflect consolidation",
+                      className: "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all shrink-0 " +
+                        (!currentBoard
+                          ? "bg-slate-800/50 border-slate-700/60 text-slate-500 cursor-not-allowed"
+                          : "bg-sky-500/15 hover:bg-sky-500/25 border-sky-500/40 text-sky-200 hover:text-white shadow-xs cursor-pointer disabled:opacity-60"),
+                      onClick: async () => {
+                        if (!currentBoard || reflecting) return;
+                        setReflecting(true);
+                        try {
+                          const res = await fetchJSON(
+                            API_BASE + "/boards/" + encodeURIComponent(currentBoard.slug) + "/memories/reflect",
+                            {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ use_llm: true, dry_run: false })
+                            }
+                          );
+                          setReflectResult({ board: currentBoard.slug, res, error: null, ts: Date.now() });
+                          await loadMemories(currentBoard.slug);
+                          const detCount = (res && res.deterministic && Array.isArray(res.deterministic.applied)) ? res.deterministic.applied.length : 0;
+                          const llmCount = (res && res.llm && Array.isArray(res.llm.applied)) ? res.llm.applied.length : 0;
+                          const staleCount = (res && res.staleness && typeof res.staleness.flagged_stale === "number") ? res.staleness.flagged_stale : 0;
+                          const llmErr = res && res.llm ? res.llm.error : null;
+                          if (llmErr) {
+                            showToast(`Reflect (${currentBoard.slug}): ${detCount} deterministic applied, ${staleCount} stale flagged — LLM error: ${llmErr}`, "error");
+                          } else {
+                            showToast(`Reflect (${currentBoard.slug}): ${detCount} deterministic, ${llmCount} LLM applied, ${staleCount} stale flagged`, "success");
+                          }
+                        } catch (err) {
+                          const msg = err && err.message ? err.message : String(err);
+                          setReflectResult({ board: currentBoard.slug, res: null, error: msg, ts: Date.now() });
+                          showToast("Reflect failed: " + msg, "error");
+                        } finally {
+                          setReflecting(false);
+                        }
+                      }
+                    },
+                    reflecting && React.createElement("span", { className: "zfk-spinning" }, "⏳"),
+                    reflecting ? "Reflecting..." : "🪞 Reflect"
+                  ),
+                  React.createElement(
+                    "button",
+                    {
+                      type: "button",
                       className: "inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-xs shadow-indigo-600/30 transition-all cursor-pointer shrink-0",
                       onClick: () => setShowAddMemoryModal(true)
                     },
@@ -785,6 +835,59 @@ export function SessionsView(props) {
                 );
               })()
             ),
+
+            // Reflect Result Banner
+            reflectResult && (!selectedBoard || selectedBoard === "all" || reflectResult.board === selectedBoard) && (() => {
+              const r = reflectResult.res;
+              const reqErr = reflectResult.error;
+              const llmErr = r && r.llm ? r.llm.error : null;
+              const staleChecked = r && r.staleness ? (r.staleness.checked || 0) : 0;
+              const staleFlagged = r && r.staleness ? (r.staleness.flagged_stale || 0) : 0;
+              const detApplied = r && r.deterministic && Array.isArray(r.deterministic.applied) ? r.deterministic.applied.length : 0;
+              const llmApplied = r && r.llm && Array.isArray(r.llm.applied) ? r.llm.applied.length : 0;
+              const toneClass = reqErr
+                ? "bg-rose-950/50 border-rose-500/40 text-rose-200"
+                : llmErr
+                  ? "bg-amber-950/50 border-amber-500/40 text-amber-200"
+                  : "bg-emerald-950/40 border-emerald-500/30 text-emerald-200";
+              return React.createElement(
+                "div",
+                { className: "flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border text-xs " + toneClass },
+                React.createElement(
+                  "div",
+                  { className: "flex flex-wrap items-center gap-2 min-w-0" },
+                  React.createElement(
+                    "span",
+                    { className: "font-semibold" },
+                    reqErr
+                      ? "✕ Reflect failed (" + reflectResult.board + ")"
+                      : llmErr
+                        ? "⚠️ Reflect deterministic pass done — LLM pass failed (" + reflectResult.board + ")"
+                        : "✓ Reflect completed (" + reflectResult.board + ")"
+                  ),
+                  !reqErr && React.createElement(
+                    "span",
+                    { className: "font-mono text-[11px] opacity-90" },
+                    `stale: ${staleFlagged}/${staleChecked} · deterministic: ${detApplied} · llm: ${llmApplied}`
+                  ),
+                  (reqErr || llmErr) && React.createElement(
+                    "span",
+                    { className: "font-mono text-[11px] break-all opacity-90" },
+                    reqErr || llmErr
+                  )
+                ),
+                React.createElement(
+                  "button",
+                  {
+                    type: "button",
+                    className: "text-xs opacity-70 hover:opacity-100 cursor-pointer self-end sm:self-center shrink-0 px-1.5 py-0.5 rounded hover:bg-white/10",
+                    title: "Dismiss",
+                    onClick: () => setReflectResult(null)
+                  },
+                  "✕"
+                )
+              );
+            })(),
 
             // Memory Cards Grid
             filteredMemories.length === 0

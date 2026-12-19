@@ -523,7 +523,7 @@ flowchart LR
 - Lifecycle & scoping: `status` (`active`, `superseded`, `needs_reverify`), `role_scope` (`all`, `zf-builder`, `zf-reviewer`, `zf-orchestrator`, `zf-goldfish`), `scope_paths`, and `evidence_sha` (checked via zero-token `git diff` staleness sweeps).
 - `rejected_proposal` isolation: written unconditionally to SQLite `board_memories` by `POST /tasks/{id}/dismiss`, `hermes zerofactory dismiss <task_id> [--reason "..."]`, or deleting an unapproved PO proposal (`DELETE /tasks/{id}`). Excluded from `search_board_memories()` and `digest_board_memories_context()` so dismissed ideas are injected strictly into `build_po_ideation_digest()` for deduplication and never into builder/reviewer/triage prompts.
 - Noise protection: only line-anchored or ALL-CAPS prefixed lines are extracted; code fragments and routine approvals are ignored.
-- Consolidation: `hermes zerofactory memory reflect --board <slug>` (and `POST /boards/{slug}/memories/reflect`) runs a Hindsight-style Reflect pass to check Git staleness, merge duplicates, supersede contradictions, and archive stale entries.
+- Consolidation: Agents → Repository Memory (**🪞 Reflect** button with inline deterministic/LLM status banner), `hermes zerofactory memory reflect --board <slug>`, or `POST /boards/{slug}/memories/reflect` runs a Hindsight-style Reflect pass to check Git staleness, merge duplicates, supersede contradictions, and archive stale entries.
 - Controls: global setting + per-board `auto_record_memory` toggle (Settings modal / board edit /
   ⚡ button in Agents → Repository Memory).
 - CLI: `hermes zerofactory memory list|add|delete|reflect|check-staleness` and `hermes zerofactory dismiss <task_id> [--reason "..."]`.
