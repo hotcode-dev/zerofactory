@@ -348,6 +348,7 @@ function fetchJSON(url, options) {
 			}
 			else restOpts.body = options.body;
 		}
+		if (options && typeof options.timeoutMs === "number") restOpts.timeoutMs = options.timeoutMs;
 		return desktopRestClient(relPath, restOpts);
 	}
 	return SDK.fetchJSON(url, options);
@@ -1999,7 +2000,8 @@ function SessionsView(props) {
 						body: JSON.stringify({
 							use_llm: true,
 							dry_run: false
-						})
+						}),
+						timeoutMs: 135e3
 					});
 					setReflectResult({
 						board: currentBoard.slug,

@@ -115,6 +115,9 @@ export function fetchJSON(url, options) {
         restOpts.body = options.body;
       }
     }
+    if (options && typeof options.timeoutMs === "number") {
+      restOpts.timeoutMs = options.timeoutMs;
+    }
     return desktopRestClient(relPath, restOpts);
   }
   return SDK.fetchJSON(url, options);

@@ -797,7 +797,8 @@ export function SessionsView(props) {
                             {
                               method: "POST",
                               headers: { "Content-Type": "application/json" },
-                              body: JSON.stringify({ use_llm: true, dry_run: false })
+                              body: JSON.stringify({ use_llm: true, dry_run: false }),
+                              timeoutMs: 135000
                             }
                           );
                           setReflectResult({ board: currentBoard.slug, res, error: null, ts: Date.now() });
