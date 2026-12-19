@@ -375,10 +375,25 @@ def test_record_rejected_proposal_memory_unconditional_and_ordered():
     assert "proposal:add dark mode toggle" in raw_tags
 
 
-def test_custom_model_endpoint_uses_profile_scoped_cred_and_never_openai_key(
+def _install_fake_secret_scope(monkeypatch, secrets_map: dict[str, str]):
+    """Install a fake ``agent.secret_scope`` module backed strictly by ``secrets_map``."""
+    import sys
+    import types
+
+    agent_mod = sys.modules.get("agent")
+    if agent_mod is None:
+        agent_mod = types.ModuleType("agent")
+        monkeypatch.setitem(sys.modules, "agent", agent_mod)
+    scope_mod = types.ModuleType("agent.secret_scope")
+    scope_mod.get_secret = lambda name, default=None: secrets_map.get(name, default)  # type: ignore[attr-defined]
+    monkeypatch.setattr(agent_mod, "secret_scope", scope_mod, raising=False)
+    monkeypatch.setitem(sys.modules, "agent.secret_scope", scope_mod)
+
+
+def test_custom_model_endpoint_uses_scoped_secret_only_and_never_dotenv_or_env(
     tmp_path: Path, monkeypatch
 ):
-    """Non-OpenAI endpoints must never select OPENAI_API_KEY; isolated profiles resolve credentials in their own scope."""
+    """Reflect must use agent.secret_scope.get_secret only — never reading .env or os.environ — and never forward OPENAI_API_KEY to non-OpenAI endpoints."""
     import yaml
 
     from dashboard.memory_service import get_hermes_model_defaults
@@ -407,28 +422,32 @@ def test_custom_model_endpoint_uses_profile_scoped_cred_and_never_openai_key(
         ),
         encoding="utf-8",
     )
-    (worker_profile / ".env").write_text("# empty worker env\n", encoding="utf-8")
+    # Put keys in BOTH profile .env and launch os.environ — neither may be read directly.
+    (worker_profile / ".env").write_text(
+        "SPARK_API_KEY=sk-from-dotenv-must-not-be-read\n", encoding="utf-8"
+    )
 
     monkeypatch.setenv("HERMES_HOME", str(worker_profile))
-    monkeypatch.setenv("OPENAI_API_KEY", "sk-openai-root-never-forward")
-    monkeypatch.setenv("SPARK_API_KEY", "sk-parent-spark-should-not-leak")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-openai-launch-env-never-read")
+    monkeypatch.setenv("SPARK_API_KEY", "sk-spark-launch-env-never-read")
     monkeypatch.delenv("ZEROFACTORY_REFLECT_API_KEY", raising=False)
 
-    # 1. Worker without credentials in its own scope gets empty api_key (no OPENAI_API_KEY, no dummy-key)
+    scoped: dict[str, str] = {}
+    _install_fake_secret_scope(monkeypatch, scoped)
+
+    # 1. Empty secret scope -> empty api_key even though .env and os.environ both have SPARK_API_KEY
     model, base_url, api_key = get_hermes_model_defaults()
     assert model == "Qwen4-35B"
     assert base_url == "https://spark.example.com/v1"
     assert api_key == ""
 
-    # 2. Worker with profile-scoped credential in its own .env resolves that credential
-    (worker_profile / ".env").write_text(
-        "SPARK_API_KEY=sk-spark-profile-scoped\n", encoding="utf-8"
-    )
+    # 2. Secret present in Hermes secret scope -> resolved cleanly
+    scoped["SPARK_API_KEY"] = "sk-spark-scoped-secret"
     model2, base_url2, api_key2 = get_hermes_model_defaults()
     assert (model2, base_url2, api_key2) == (
         "Qwen4-35B",
         "https://spark.example.com/v1",
-        "sk-spark-profile-scoped",
+        "sk-spark-scoped-secret",
     )
 
     # 3. Even if key_env points to OPENAI_API_KEY on a non-OpenAI endpoint, refuse to use it
@@ -451,13 +470,11 @@ def test_custom_model_endpoint_uses_profile_scoped_cred_and_never_openai_key(
         ),
         encoding="utf-8",
     )
-    (worker_profile / ".env").write_text(
-        "OPENAI_API_KEY=sk-openai-in-profile-env\n", encoding="utf-8"
-    )
+    scoped["OPENAI_API_KEY"] = "sk-openai-scoped-secret"
     _, _, api_key3 = get_hermes_model_defaults()
     assert api_key3 == ""
 
-    # 4. Official OpenAI endpoint at root home DOES resolve OPENAI_API_KEY
+    # 4. Official OpenAI endpoint resolves OPENAI_API_KEY strictly from secret scope (not os.environ)
     (hermes_root / "config.yaml").write_text(
         yaml.dump({"model": {"default": "gpt-4o"}}, sort_keys=False),
         encoding="utf-8",
@@ -466,31 +483,171 @@ def test_custom_model_endpoint_uses_profile_scoped_cred_and_never_openai_key(
     model4, base_url4, api_key4 = get_hermes_model_defaults()
     assert model4 == "gpt-4o"
     assert base_url4 == ""
-    assert api_key4 == "sk-openai-root-never-forward"
+    assert api_key4 == "sk-openai-scoped-secret"
+
+    # 5. If OPENAI_API_KEY is removed from secret scope, launch os.environ is NOT used
+    scoped.pop("OPENAI_API_KEY", None)
+    _, _, api_key5 = get_hermes_model_defaults()
+    assert api_key5 == ""
 
 
-def test_read_profile_dotenv_unified_parsing(tmp_path: Path):
-    """_read_profile_dotenv shares _iter_env_pairs: export prefix, quote strip, empty values kept."""
-    from dashboard.memory_service import _read_profile_dotenv
+def test_key_selection_binds_to_actual_endpoint_not_provider_name(
+    tmp_path: Path, monkeypatch
+):
+    """Provider credential selection must bind to the configured endpoint URL rather than matching model.provider first."""
+    import yaml
 
-    env_p = tmp_path / ".env"
-    env_p.write_text(
-        "# comment\n"
-        "export EXPORTED=exported-value\n"
-        "EMPTY_VALUE=\n"
-        "QUOTED='sq'\n"
-        'DOUBLE="dq"\n'
-        "NO_EQUALS\n",
+    from dashboard.memory_service import get_hermes_model_defaults
+
+    profile = tmp_path / "hermes"
+    profile.mkdir(parents=True)
+    monkeypatch.setenv("HERMES_HOME", str(profile))
+
+    scoped = {
+        "SPARK_API_KEY": "sk-spark-key",
+        "OTHER_API_KEY": "sk-other-key",
+        "TEAM_A_KEY": "sk-team-a",
+        "TEAM_B_KEY": "sk-team-b",
+    }
+    _install_fake_secret_scope(monkeypatch, scoped)
+
+    # Case A: model.provider is "spark", but model.base_url points to another host with no matching provider entry.
+    # Must NOT select spark's key for other.example.com.
+    (profile / "config.yaml").write_text(
+        yaml.dump(
+            {
+                "model": {
+                    "default": "my-model",
+                    "provider": "spark",
+                    "base_url": "https://other.example.com/v1",
+                },
+                "providers": {
+                    "spark": {
+                        "base_url": "https://spark.example.com/v1",
+                        "key_env": "SPARK_API_KEY",
+                    }
+                },
+            },
+            sort_keys=False,
+        ),
         encoding="utf-8",
     )
-    assert _read_profile_dotenv(env_p) == {
-        "EXPORTED": "exported-value",
-        "EMPTY_VALUE": "",
-        "QUOTED": "sq",
-        "DOUBLE": "dq",
-    }
-    # Missing file yields an empty dict instead of raising
-    assert _read_profile_dotenv(tmp_path / "missing.env") == {}
+    model, base_url, api_key = get_hermes_model_defaults()
+    assert model == "my-model"
+    assert base_url == "https://other.example.com/v1"
+    assert api_key == ""
+
+    # Case B: model.provider is "spark", model.base_url points to other.example.com, and providers.other owns other.example.com.
+    # Must select OTHER_API_KEY (endpoint match), NOT SPARK_API_KEY (provider name match).
+    (profile / "config.yaml").write_text(
+        yaml.dump(
+            {
+                "model": {
+                    "default": "my-model",
+                    "provider": "spark",
+                    "base_url": "https://other.example.com/v1/",
+                },
+                "providers": {
+                    "spark": {
+                        "base_url": "https://spark.example.com/v1",
+                        "key_env": "SPARK_API_KEY",
+                    },
+                    "other": {
+                        "base_url": "https://other.example.com:443/v1",
+                        "key_env": "OTHER_API_KEY",
+                    },
+                },
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+    _, base_url_b, api_key_b = get_hermes_model_defaults()
+    assert base_url_b == "https://other.example.com/v1/"
+    assert api_key_b == "sk-other-key"
+
+    # Case C: Two providers share the exact same endpoint URL; model.provider disambiguates between them.
+    (profile / "config.yaml").write_text(
+        yaml.dump(
+            {
+                "model": {
+                    "default": "shared-model",
+                    "provider": "team_b",
+                    "base_url": "https://shared.example.com/v1",
+                },
+                "providers": {
+                    "team_a": {
+                        "base_url": "https://shared.example.com/v1",
+                        "key_env": "TEAM_A_KEY",
+                    },
+                    "team_b": {
+                        "base_url": "https://shared.example.com/v1",
+                        "key_env": "TEAM_B_KEY",
+                    },
+                },
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+    _, _, api_key_c = get_hermes_model_defaults()
+    assert api_key_c == "sk-team-b"
+
+    # Case D: model.base_url omitted, model.provider supplies the endpoint URL from providers.spark -> endpoint matches spark.
+    (profile / "config.yaml").write_text(
+        yaml.dump(
+            {
+                "model": {
+                    "default": "spark-model",
+                    "provider": "spark",
+                },
+                "providers": {
+                    "spark": {
+                        "base_url": "https://spark.example.com/v1",
+                        "key_env": "SPARK_API_KEY",
+                    }
+                },
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+    _, base_url_d, api_key_d = get_hermes_model_defaults()
+    assert base_url_d == "https://spark.example.com/v1"
+    assert api_key_d == "sk-spark-key"
+
+
+def test_lookup_scoped_secret_fails_closed_and_propagates_unscoped_error(monkeypatch):
+    """_lookup_scoped_secret returns '' when secret_scope is unavailable and propagates scope errors."""
+    import sys
+    import types
+
+    import pytest
+
+    from dashboard.memory_service import _lookup_scoped_secret
+
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-ambient-never-returned")
+
+    # 1. Missing agent.secret_scope -> fails closed (never falls back to os.environ)
+    monkeypatch.setitem(sys.modules, "agent.secret_scope", None)
+    assert _lookup_scoped_secret("OPENAI_API_KEY") == ""
+
+    # 2. UnscopedSecretError (or any RuntimeError from get_secret) propagates
+    class _FakeUnscopedSecretError(RuntimeError):
+        pass
+
+    def _boom(_name, _default=None):
+        raise _FakeUnscopedSecretError("no active profile secret scope")
+
+    agent_mod = sys.modules.get("agent") or types.ModuleType("agent")
+    monkeypatch.setitem(sys.modules, "agent", agent_mod)
+    scope_mod = types.ModuleType("agent.secret_scope")
+    scope_mod.get_secret = _boom  # type: ignore[attr-defined]
+    monkeypatch.setattr(agent_mod, "secret_scope", scope_mod, raising=False)
+    monkeypatch.setitem(sys.modules, "agent.secret_scope", scope_mod)
+
+    with pytest.raises(_FakeUnscopedSecretError):
+        _lookup_scoped_secret("OPENAI_API_KEY")
 
 
 def test_call_reflect_llm_custom_endpoint_and_cross_origin_redirect_blocked(
@@ -589,6 +746,9 @@ def test_call_reflect_llm_custom_endpoint_and_cross_origin_redirect_blocked(
         monkeypatch.setenv("OPENAI_API_KEY", "sk-openai-must-not-leak")
         monkeypatch.delenv("ZEROFACTORY_REFLECT_API_KEY", raising=False)
 
+        scoped_secrets: dict[str, str] = {}
+        _install_fake_secret_scope(monkeypatch, scoped_secrets)
+
         sample_memories = [
             {
                 "id": "mem-1",
@@ -606,10 +766,8 @@ def test_call_reflect_llm_custom_endpoint_and_cross_origin_redirect_blocked(
         assert len(received_primary) == 1
         assert received_primary[-1]["auth"] is None
 
-        # 2. Worker with profile-scoped key sends ONLY its own endpoint-specific key
-        (worker_profile / ".env").write_text(
-            "LOCAL_LLM_KEY=sk-local-worker-only\n", encoding="utf-8"
-        )
+        # 2. Worker with scoped secret sends ONLY its own endpoint-specific key
+        scoped_secrets["LOCAL_LLM_KEY"] = "sk-local-worker-only"
         actions2 = _call_reflect_llm("b1", sample_memories)
         assert actions2 == []
         assert received_primary[-1]["auth"] == "Bearer sk-local-worker-only"

@@ -42,11 +42,6 @@ try:
 except (ImportError, ValueError):
     from db import get_db_conn, insert_board_memory, log_activity  # type: ignore
 
-try:
-    from ..profile_manager import _iter_env_pairs  # type: ignore
-except (ImportError, ValueError):
-    from profile_manager import _iter_env_pairs  # type: ignore
-
 _log = logging.getLogger(__name__)
 
 VALID_MEMORY_STATUSES = {"active", "superseded", "needs_reverify"}
@@ -1018,9 +1013,23 @@ class _SameOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, target_url)
 
 
-def _read_profile_dotenv(env_path: Path) -> dict[str, str]:
-    """Parse KEY=VALUE pairs from a profile's ``.env`` file without mutating ``os.environ``."""
-    return dict(_iter_env_pairs(env_path))
+def _normalize_endpoint_url(url: str) -> str:
+    """Normalize an API endpoint URL for exact endpoint matching (scheme, host, port, path)."""
+    cleaned = (url or "").strip()
+    if not cleaned:
+        return ""
+    parsed = urlparse(cleaned)
+    scheme = (parsed.scheme or "").lower()
+    host = (parsed.hostname or "").lower()
+    if not scheme or not host:
+        return cleaned.rstrip("/").lower()
+    port = parsed.port
+    default_port = (scheme == "https" and port == 443) or (
+        scheme == "http" and port == 80
+    )
+    netloc = host if (port is None or default_port) else f"{host}:{port}"
+    path = (parsed.path or "").rstrip("/")
+    return f"{scheme}://{netloc}{path}"
 
 
 def _provider_entry_base_url(entry: dict[str, Any]) -> str:
@@ -1031,75 +1040,101 @@ def _provider_entry_base_url(entry: dict[str, Any]) -> str:
     return ""
 
 
-def _match_provider_entry(
-    data: dict[str, Any], provider_name: str, base_url: str
-) -> dict[str, Any] | None:
-    """Find the matching provider config entry in the active profile's ``config.yaml``."""
-    want_provider = provider_name.strip().lower()
-    want_url = base_url.strip().rstrip("/").lower()
-
+def _iter_provider_entries(data: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    """Return ``(normalized_name, entry)`` pairs from ``providers`` and ``custom_providers``."""
+    entries: list[tuple[str, dict[str, Any]]] = []
     providers = data.get("providers")
     if isinstance(providers, dict):
-        if want_provider:
-            for k, v in providers.items():
-                if isinstance(v, dict) and str(k).strip().lower() == want_provider:
-                    return v
-        if want_url:
-            for v in providers.values():
-                if not isinstance(v, dict):
-                    continue
-                entry_url = _provider_entry_base_url(v).rstrip("/").lower()
-                if entry_url and entry_url == want_url:
-                    return v
-
+        for k, v in providers.items():
+            if isinstance(v, dict):
+                entries.append((str(k).strip().lower(), v))
     custom_providers = data.get("custom_providers")
     if isinstance(custom_providers, list):
-        if want_provider:
-            for v in custom_providers:
-                if (
-                    isinstance(v, dict)
-                    and str(v.get("name") or "").strip().lower() == want_provider
-                ):
-                    return v
-        if want_url:
-            for v in custom_providers:
-                if not isinstance(v, dict):
-                    continue
-                entry_url = _provider_entry_base_url(v).rstrip("/").lower()
-                if entry_url and entry_url == want_url:
-                    return v
+        for v in custom_providers:
+            if isinstance(v, dict):
+                entries.append((str(v.get("name") or "").strip().lower(), v))
+    return entries
 
+
+def _find_provider_by_name(
+    data: dict[str, Any], provider_name: str
+) -> dict[str, Any] | None:
+    """Look up a provider entry by name (used only to resolve an unset ``base_url``/``model``)."""
+    want = provider_name.strip().lower()
+    if not want:
+        return None
+    for name, entry in _iter_provider_entries(data):
+        if name == want:
+            return entry
     return None
 
 
-def _resolve_scoped_env(
-    var_name: str, profile_env: dict[str, str], *, is_isolated_profile: bool
-) -> str:
-    """Resolve an env var from the active profile's ``.env`` (falling back to ``os.environ`` only outside isolated profiles)."""
+def _match_provider_by_endpoint(
+    data: dict[str, Any], base_url: str, preferred_provider: str = ""
+) -> dict[str, Any] | None:
+    """Bind provider lookup strictly to the actual configured endpoint URL.
+
+    Matches by normalized endpoint URL first and only uses ``preferred_provider``
+    to disambiguate when multiple entries declare the exact same endpoint.
+    """
+    want_url = _normalize_endpoint_url(base_url)
+    want_provider = preferred_provider.strip().lower()
+    matches: list[tuple[str, dict[str, Any]]] = []
+
+    for name, entry in _iter_provider_entries(data):
+        raw_entry_url = _provider_entry_base_url(entry)
+        entry_url = _normalize_endpoint_url(raw_entry_url)
+        if want_url:
+            if entry_url and entry_url == want_url:
+                matches.append((name, entry))
+        else:
+            # Effective endpoint is official OpenAI; only match official OpenAI entries.
+            if (entry_url and _is_openai_official_url(raw_entry_url)) or (
+                not entry_url and name == "openai"
+            ):
+                matches.append((name, entry))
+
+    if not matches:
+        return None
+    if want_provider:
+        for name, entry in matches:
+            if name == want_provider:
+                return entry
+    return matches[0][1]
+
+
+def _lookup_scoped_secret(var_name: str) -> str:
+    """Resolve a secret strictly via Hermes's ``agent.secret_scope.get_secret``.
+
+    Never reads profile ``.env`` files directly and never falls back to ``os.environ``.
+    Fails closed (returns ``""``) if ``agent.secret_scope`` is unavailable outside Hermes,
+    and propagates ``UnscopedSecretError`` under multiplexing.
+    """
     name = var_name.strip()
     if not name:
         return ""
-    val = profile_env.get(name, "").strip()
-    if val:
-        return val
-    if is_isolated_profile:
+    try:
+        from agent.secret_scope import get_secret
+    except ImportError:
         return ""
-    return os.environ.get(name, "").strip()
+    val = get_secret(name)
+    return val.strip() if isinstance(val, str) else ""
 
 
 def get_hermes_model_defaults() -> tuple[str, str, str]:
     """Retrieve profile-scoped (model, base_url, api_key) for the active Hermes home.
 
-    Never selects ``OPENAI_API_KEY`` for non-OpenAI model endpoints.
+    Uses Hermes's scoped secret lookup exclusively (never reading ``.env`` files or
+    falling back to ``os.environ``), binds credential selection to the actual
+    configured endpoint URL, and never selects ``OPENAI_API_KEY`` for non-OpenAI
+    endpoints.
     """
     hermes_model = ""
     hermes_base_url = ""
     provider_name = ""
     model_api_key = ""
     model_key_env = ""
-    matched_provider: dict[str, Any] | None = None
-    profile_env: dict[str, str] = {}
-    is_isolated_profile = False
+    config_data: dict[str, Any] = {}
 
     try:
         import yaml
@@ -1110,14 +1145,12 @@ def get_hermes_model_defaults() -> tuple[str, str, str]:
             from paths import get_hermes_home  # type: ignore
 
         hermes_home = get_hermes_home()
-        is_isolated_profile = hermes_home.parent.name == "profiles"
-        profile_env = _read_profile_dotenv(hermes_home / ".env")
-
         hermes_cfg_file = hermes_home / "config.yaml"
         if hermes_cfg_file.exists():
-            data = yaml.safe_load(hermes_cfg_file.read_text(encoding="utf-8")) or {}
-            if isinstance(data, dict):
-                m = data.get("model")
+            loaded = yaml.safe_load(hermes_cfg_file.read_text(encoding="utf-8")) or {}
+            if isinstance(loaded, dict):
+                config_data = loaded
+                m = config_data.get("model")
                 if isinstance(m, dict):
                     hermes_model = str(m.get("default") or "").strip()
                     provider_name = str(m.get("provider") or "").strip()
@@ -1129,27 +1162,24 @@ def get_hermes_model_defaults() -> tuple[str, str, str]:
                 elif isinstance(m, str):
                     hermes_model = m.strip()
 
-                matched_provider = _match_provider_entry(
-                    data, provider_name, hermes_base_url
-                )
-                if isinstance(matched_provider, dict):
-                    if not hermes_base_url:
-                        hermes_base_url = _provider_entry_base_url(matched_provider)
-                    if not hermes_model:
-                        hermes_model = str(
-                            matched_provider.get("default_model")
-                            or matched_provider.get("model")
-                            or ""
-                        ).strip()
+                # Only consult the named provider to supply an unset base_url/default_model.
+                if not hermes_base_url and provider_name:
+                    named_provider = _find_provider_by_name(config_data, provider_name)
+                    if isinstance(named_provider, dict):
+                        hermes_base_url = _provider_entry_base_url(named_provider)
     except Exception as e:
         _log.debug("Could not inspect Hermes model config: %s", e)
 
-    model = hermes_model or _resolve_scoped_env(
-        "OPENAI_MODEL", profile_env, is_isolated_profile=is_isolated_profile
+    base_url = hermes_base_url or _lookup_scoped_secret("OPENAI_BASE_URL")
+    matched_provider = _match_provider_by_endpoint(
+        config_data, base_url, preferred_provider=provider_name
     )
-    base_url = hermes_base_url or _resolve_scoped_env(
-        "OPENAI_BASE_URL", profile_env, is_isolated_profile=is_isolated_profile
-    )
+
+    if not hermes_model and isinstance(matched_provider, dict):
+        hermes_model = str(
+            matched_provider.get("default_model") or matched_provider.get("model") or ""
+        ).strip()
+    model = hermes_model or _lookup_scoped_secret("OPENAI_MODEL")
 
     is_openai_official = _is_openai_official_url(base_url)
 
@@ -1161,11 +1191,7 @@ def get_hermes_model_defaults() -> tuple[str, str, str]:
             return False
         return True
 
-    api_key = _resolve_scoped_env(
-        "ZEROFACTORY_REFLECT_API_KEY",
-        profile_env,
-        is_isolated_profile=is_isolated_profile,
-    )
+    api_key = _lookup_scoped_secret("ZEROFACTORY_REFLECT_API_KEY")
 
     if not api_key and isinstance(matched_provider, dict):
         inline_key = str(matched_provider.get("api_key") or "").strip()
@@ -1178,28 +1204,18 @@ def get_hermes_model_defaults() -> tuple[str, str, str]:
                 or ""
             ).strip()
             if _allow_env_var(prov_key_env):
-                api_key = _resolve_scoped_env(
-                    prov_key_env,
-                    profile_env,
-                    is_isolated_profile=is_isolated_profile,
-                )
+                api_key = _lookup_scoped_secret(prov_key_env)
 
-    if not api_key:
+    # Model-level credentials apply only when bound to the active endpoint (explicit
+    # model.base_url or official OpenAI when no custom base_url overrides it).
+    if not api_key and (bool(hermes_base_url) or is_openai_official):
         if model_api_key:
             api_key = model_api_key
         elif _allow_env_var(model_key_env):
-            api_key = _resolve_scoped_env(
-                model_key_env,
-                profile_env,
-                is_isolated_profile=is_isolated_profile,
-            )
+            api_key = _lookup_scoped_secret(model_key_env)
 
     if not api_key and is_openai_official:
-        api_key = _resolve_scoped_env(
-            "OPENAI_API_KEY",
-            profile_env,
-            is_isolated_profile=is_isolated_profile,
-        )
+        api_key = _lookup_scoped_secret("OPENAI_API_KEY")
 
     return model, base_url, api_key
 
@@ -1261,13 +1277,13 @@ def _call_reflect_llm(
         "Content-Type": "application/json",
         "Accept": "application/json",
     }
-    ambient_openai_key = os.environ.get("OPENAI_API_KEY", "").strip()
-    if api_key and (
-        _is_openai_official_url(endpoint)
-        or not ambient_openai_key
-        or api_key != ambient_openai_key
-    ):
-        headers["Authorization"] = f"Bearer {api_key}"
+    if api_key:
+        if _is_openai_official_url(endpoint):
+            headers["Authorization"] = f"Bearer {api_key}"
+        else:
+            scoped_openai_key = _lookup_scoped_secret("OPENAI_API_KEY")
+            if not scoped_openai_key or api_key != scoped_openai_key:
+                headers["Authorization"] = f"Bearer {api_key}"
 
     timeout = float(os.environ.get("ZEROFACTORY_REFLECT_TIMEOUT_SECONDS", "120"))
     req = urllib.request.Request(endpoint, data=payload, headers=headers, method="POST")
