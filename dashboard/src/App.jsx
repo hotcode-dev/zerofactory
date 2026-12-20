@@ -95,9 +95,19 @@ export function ZeroFactoryKanbanApp() {
     const [agentsSubTab, setAgentsSubTab] = useState("sessions"); // "sessions" | "memory"
     const [boardMemories, setBoardMemories] = useState([]);
     const [memoriesLoading, setMemoriesLoading] = useState(false);
+    const [memoriesLoadingMore, setMemoriesLoadingMore] = useState(false);
     const [memoriesTotal, setMemoriesTotal] = useState(0);
+    const [memoryCategoryCounts, setMemoryCategoryCounts] = useState(null);
+    const [memoryStatusCounts, setMemoryStatusCounts] = useState(null);
+    const [memoryStatusFilter, setMemoryStatusFilter] = useState("active");
     const [memoryCategoryFilter, setMemoryCategoryFilter] = useState("all");
     const [memorySearchQuery, setMemorySearchQuery] = useState("");
+    const memoryStatusFilterRef = useRef("active");
+    memoryStatusFilterRef.current = memoryStatusFilter;
+    const memoryCategoryFilterRef = useRef("all");
+    memoryCategoryFilterRef.current = memoryCategoryFilter;
+    const memorySearchQueryRef = useRef("");
+    memorySearchQueryRef.current = memorySearchQuery;
     const [showAddMemoryModal, setShowAddMemoryModal] = useState(false);
     const [newMemoryForm, setNewMemoryForm] = useState({ category: "general", content: "", tags: "", author: "user", task_id: "" });
     const [submittingMemory, setSubmittingMemory] = useState(false);
@@ -939,72 +949,76 @@ export function ZeroFactoryKanbanApp() {
       }
     }, [fetchJSON]);
 
-    // Load Board Memories
-    const loadMemories = useCallback(async (slug) => {
+    // Load Board Memories (paginated + server-side filtered)
+    const MEMORY_PAGE_SIZE = 60;
+    const loadMemories = useCallback(async (slug, opts = {}) => {
       const bSlug = (typeof slug === "string" && slug) ? slug : selectedBoardRef.current;
       if (!bSlug) return;
-      try {
-        setMemoriesLoading(true);
-        if (bSlug === "all") {
-          let allMems = [];
-          let totalCount = 0;
-          let fetchedViaAll = false;
-          try {
-            const res = await fetchJSON(API_BASE + "/boards/all/memories?limit=100");
-            if (res && res.ok && Array.isArray(res.memories)) {
-              allMems = res.memories;
-              totalCount = res.total || allMems.length;
-              fetchedViaAll = true;
-            }
-          } catch (_) { }
+      const limit = opts.limit || MEMORY_PAGE_SIZE;
+      const offset = opts.offset || 0;
+      const append = Boolean(opts.append);
+      const status = opts.status !== undefined ? opts.status : memoryStatusFilterRef.current;
+      const category = opts.category !== undefined ? opts.category : memoryCategoryFilterRef.current;
+      const q = opts.q !== undefined ? opts.q : memorySearchQueryRef.current;
 
-          if (!fetchedViaAll) {
-            let activeBoards = boardsRef.current;
-            if (!activeBoards || activeBoards.length === 0) {
-              try {
-                const bData = await fetchJSON(API_BASE + "/boards");
-                if (bData && bData.boards) activeBoards = bData.boards;
-              } catch (_) { }
-            }
-            if (activeBoards && activeBoards.length > 0) {
-              const results = await Promise.all(
-                activeBoards.map((b) =>
-                  fetchJSON(API_BASE + "/boards/" + encodeURIComponent(b.slug) + "/memories?limit=100")
-                    .catch(() => null)
-                )
-              );
-              const combined = [];
-              const seen = new Set();
-              results.forEach((r) => {
-                if (r && r.memories) {
-                  r.memories.forEach((m) => {
-                    if (!seen.has(m.id)) {
-                      seen.add(m.id);
-                      combined.push(m);
-                    }
-                  });
+      const params = new URLSearchParams();
+      params.set("limit", String(limit));
+      if (offset > 0) params.set("offset", String(offset));
+      if (status && status !== "all") params.set("status", status);
+      if (category && category !== "all") params.set("category", category);
+      if (q && q.trim()) params.set("q", q.trim());
+      const qs = "?" + params.toString();
+
+      try {
+        if (append) {
+          setMemoriesLoadingMore(true);
+        } else {
+          setMemoriesLoading(true);
+        }
+        const endpoint = bSlug === "all"
+          ? API_BASE + "/boards/all/memories" + qs
+          : API_BASE + "/boards/" + encodeURIComponent(bSlug) + "/memories" + qs;
+        const res = await fetchJSON(endpoint);
+        if (res && res.ok && Array.isArray(res.memories)) {
+          if (append) {
+            setBoardMemories((prev) => {
+              const seen = new Set(prev.map((m) => m.id));
+              const next = [...prev];
+              res.memories.forEach((m) => {
+                if (!seen.has(m.id)) {
+                  seen.add(m.id);
+                  next.push(m);
                 }
               });
-              combined.sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
-              allMems = combined;
-              totalCount = combined.length;
-            }
-          }
-          setBoardMemories(allMems);
-          setMemoriesTotal(totalCount);
-        } else {
-          const res = await fetchJSON(API_BASE + "/boards/" + encodeURIComponent(bSlug) + "/memories?limit=100");
-          if (res && res.ok && res.memories) {
+              return next;
+            });
+          } else {
             setBoardMemories(res.memories);
-            setMemoriesTotal(res.total || res.memories.length);
+          }
+          setMemoriesTotal(typeof res.total === "number" ? res.total : res.memories.length);
+          if (res.category_counts && typeof res.category_counts === "object") {
+            setMemoryCategoryCounts(res.category_counts);
+          }
+          if (res.status_counts && typeof res.status_counts === "object") {
+            setMemoryStatusCounts(res.status_counts);
           }
         }
       } catch (err) {
         console.error("Failed to load board memories:", err);
       } finally {
-        setMemoriesLoading(false);
+        if (append) {
+          setMemoriesLoadingMore(false);
+        } else {
+          setMemoriesLoading(false);
+        }
       }
     }, [fetchJSON]);
+
+    const loadMoreMemories = useCallback(() => {
+      if (memoriesLoading || memoriesLoadingMore) return;
+      if (boardMemories.length >= memoriesTotal) return;
+      loadMemories(selectedBoardRef.current, { offset: boardMemories.length, append: true });
+    }, [boardMemories.length, memoriesTotal, memoriesLoading, memoriesLoadingMore, loadMemories]);
 
     const handleDeleteMemory = useCallback(async (memId) => {
       const ok = await confirmAction({
@@ -1019,13 +1033,39 @@ export function ZeroFactoryKanbanApp() {
         if (res && res.ok) {
           setBoardMemories(prev => prev.filter(m => m.id !== memId));
           setMemoriesTotal(prev => Math.max(0, prev - 1));
+          loadMemories(selectedBoardRef.current);
           showToast("Repository memory deleted", "info");
         }
       } catch (err) {
         console.error("Failed to delete memory:", err);
         showToast("Failed to delete memory: " + (err.message || err), "error");
       }
-    }, [fetchJSON, confirmAction, showToast]);
+    }, [fetchJSON, confirmAction, showToast, loadMemories]);
+
+    const handlePurgeSupersededMemories = useCallback(async () => {
+      const bSlug = selectedBoardRef.current || "all";
+      const scopeLabel = bSlug === "all" ? "all boards" : `board '${bSlug}'`;
+      const ok = await confirmAction({
+        title: "Purge Superseded Memories",
+        message: `Permanently delete all superseded/archived memories for ${scopeLabel}? Active memories will not be affected.`,
+        confirmLabel: "Purge Superseded",
+        variant: "danger"
+      });
+      if (!ok) return;
+      try {
+        const res = await fetchJSON(
+          API_BASE + "/boards/" + encodeURIComponent(bSlug) + "/memories/superseded",
+          { method: "DELETE" }
+        );
+        if (res && res.ok) {
+          await loadMemories(bSlug);
+          showToast(`Purged ${res.deleted_count || 0} superseded memories`, "success");
+        }
+      } catch (err) {
+        console.error("Failed to purge superseded memories:", err);
+        showToast("Failed to purge superseded memories: " + (err.message || err), "error");
+      }
+    }, [fetchJSON, confirmAction, showToast, loadMemories]);
 
     const handleCreateMemorySubmit = useCallback(async (e) => {
       if (e && e.preventDefault) e.preventDefault();
@@ -1112,6 +1152,31 @@ export function ZeroFactoryKanbanApp() {
         return () => clearInterval(sTimer);
       }
     }, [activeView, activityActorFilter, activityActionFilter, activityBoardFilter, activityPage, loadActivities, loadSessions, loadAgents, loadMemories, loadCronJobs, selectedBoard]);
+
+    // Reload memories server-side when status, category, or search query changes
+    const prevMemoryFilters = useRef({ status: memoryStatusFilter, category: memoryCategoryFilter, q: memorySearchQuery });
+    useEffect(() => {
+      if (
+        prevMemoryFilters.current.status === memoryStatusFilter &&
+        prevMemoryFilters.current.category === memoryCategoryFilter &&
+        prevMemoryFilters.current.q === memorySearchQuery
+      ) {
+        return;
+      }
+      const qChanged = prevMemoryFilters.current.q !== memorySearchQuery;
+      prevMemoryFilters.current = { status: memoryStatusFilter, category: memoryCategoryFilter, q: memorySearchQuery };
+      const delay = qChanged && memorySearchQuery.trim() ? 200 : 0;
+      const timer = setTimeout(() => {
+        loadMemories(selectedBoardRef.current, {
+          status: memoryStatusFilter,
+          category: memoryCategoryFilter,
+          q: memorySearchQuery,
+          offset: 0,
+          append: false
+        });
+      }, delay);
+      return () => clearTimeout(timer);
+    }, [memoryStatusFilter, memoryCategoryFilter, memorySearchQuery, loadMemories]);
 
     // Auto-refresh interval
     useEffect(() => {
@@ -2086,8 +2151,15 @@ export function ZeroFactoryKanbanApp() {
                 setAgentsSubTab,
                 boardMemories,
                 memoriesLoading,
+                memoriesLoadingMore,
                 memoriesTotal,
+                memoryCategoryCounts,
+                memoryStatusCounts,
+                memoryStatusFilter,
+                setMemoryStatusFilter,
                 loadMemories,
+                loadMoreMemories,
+                handlePurgeSupersededMemories,
                 memoryCategoryFilter,
                 setMemoryCategoryFilter,
                 memorySearchQuery,

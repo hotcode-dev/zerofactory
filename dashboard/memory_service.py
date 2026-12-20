@@ -18,6 +18,7 @@ import secrets
 import sqlite3
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -1228,7 +1229,9 @@ def _call_reflect_llm(
     """Ask the configured Hermes LLM to propose Reflect consolidation actions as JSON."""
     model, base_url, api_key = get_hermes_model_defaults()
     if not model:
-        return []
+        raise RuntimeError(
+            "No Hermes model configured for Reflect LLM pass (check ~/.hermes/config.yaml)"
+        )
     endpoint = (base_url or "https://api.openai.com/v1").rstrip(
         "/"
     ) + "/chat/completions"
@@ -1519,3 +1522,264 @@ def reflect_board_memories(
         "llm": llm_res,
         "total_applied": len(det_res["applied"]) + len(llm_res["applied"]),
     }
+
+
+# ---------------------------------------------------------------------------
+# Auto-Reflect Wake-Gate & Background Runner (0 tokens when suppressed)
+# ---------------------------------------------------------------------------
+
+AUTO_REFLECT_DEFAULT_COOLDOWN_HOURS = 24
+AUTO_REFLECT_MIN_ACTIVE_MEMORIES = 40
+AUTO_REFLECT_MIN_NEW_MEMORIES = 10
+
+_active_reflect_lock = threading.Lock()
+_active_reflect_boards: set[str] = set()
+
+
+def get_active_reflect_boards() -> set[str]:
+    """Return a snapshot of board slugs currently running background auto-reflect."""
+    with _active_reflect_lock:
+        return set(_active_reflect_boards)
+
+
+def get_auto_reflect_config(
+    board_slug: str,
+    *,
+    cursor: sqlite3.Cursor | None = None,
+) -> dict[str, Any]:
+    """Read durable per-board auto-reflect settings and last-run metadata from SQLite."""
+    enabled = True
+    cooldown_hours = AUTO_REFLECT_DEFAULT_COOLDOWN_HOURS
+    last_run_at = 0
+    last_status = ""
+    last_error = ""
+    last_applied = 0
+
+    def _read(cur: sqlite3.Cursor) -> None:
+        nonlocal \
+            enabled, \
+            cooldown_hours, \
+            last_run_at, \
+            last_status, \
+            last_error, \
+            last_applied
+        keys = (
+            f"cron_enabled_zero-factory-memory-reflect-{board_slug}",
+            f"memory_reflect_cooldown_hours_{board_slug}",
+            f"memory_reflect_last_run_at_{board_slug}",
+            f"memory_reflect_last_status_{board_slug}",
+            f"memory_reflect_last_error_{board_slug}",
+            f"memory_reflect_last_applied_{board_slug}",
+        )
+        placeholders = ",".join("?" for _ in keys)
+        try:
+            rows = cur.execute(
+                f"SELECT key, value FROM settings WHERE key IN ({placeholders})",
+                keys,
+            ).fetchall()
+        except Exception:
+            rows = []
+        kv = {str(r[0]): str(r[1]) for r in rows}
+
+        raw_en = kv.get(f"cron_enabled_zero-factory-memory-reflect-{board_slug}")
+        if raw_en is not None:
+            enabled = raw_en.strip().lower() in ("1", "true", "yes")
+        raw_cd = kv.get(f"memory_reflect_cooldown_hours_{board_slug}")
+        if raw_cd is not None:
+            try:
+                cooldown_hours = max(1, min(168, int(raw_cd)))
+            except ValueError:
+                pass
+        raw_lr = kv.get(f"memory_reflect_last_run_at_{board_slug}")
+        if raw_lr is not None:
+            try:
+                last_run_at = max(0, int(raw_lr))
+            except ValueError:
+                pass
+        last_status = kv.get(f"memory_reflect_last_status_{board_slug}", "")
+        last_error = kv.get(f"memory_reflect_last_error_{board_slug}", "")
+        raw_ap = kv.get(f"memory_reflect_last_applied_{board_slug}")
+        if raw_ap is not None:
+            try:
+                last_applied = max(0, int(raw_ap))
+            except ValueError:
+                pass
+
+    if cursor is not None:
+        _read(cursor)
+    else:
+        try:
+            with get_db_conn() as conn:
+                _read(conn.cursor())
+        except Exception:
+            pass
+
+    return {
+        "enabled": enabled,
+        "cooldown_hours": cooldown_hours,
+        "last_run_at": last_run_at,
+        "last_status": last_status,
+        "last_error": last_error,
+        "last_applied": last_applied,
+    }
+
+
+def record_reflect_run_status(
+    conn: sqlite3.Connection,
+    board_slug: str,
+    res: dict[str, Any],
+    *,
+    now: int | None = None,
+) -> None:
+    """Persist durable auto-reflect run metadata into SQLite ``settings`` KV."""
+    ts = int(time.time()) if now is None else int(now)
+    llm_err = str((res.get("llm") or {}).get("error") or "")
+    total_applied = int(res.get("total_applied") or 0)
+    status = "error" if llm_err else "ok"
+    rows = [
+        (f"memory_reflect_last_run_at_{board_slug}", str(ts), ts),
+        (f"memory_reflect_last_status_{board_slug}", status, ts),
+        (f"memory_reflect_last_error_{board_slug}", llm_err[:500], ts),
+        (f"memory_reflect_last_applied_{board_slug}", str(total_applied), ts),
+    ]
+    conn.executemany(
+        "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
+        rows,
+    )
+
+
+def evaluate_auto_reflect_wake_gate(
+    cursor: sqlite3.Cursor,
+    board_slug: str,
+    now: int,
+    *,
+    min_active: int = AUTO_REFLECT_MIN_ACTIVE_MEMORIES,
+    min_new: int = AUTO_REFLECT_MIN_NEW_MEMORIES,
+) -> tuple[bool, str]:
+    """Zero-token wake-gate deciding whether ``board_slug`` should run Auto-Reflect."""
+    try:
+        b_row = cursor.execute(
+            "SELECT COALESCE(enabled, 1) FROM boards WHERE slug = ?",
+            (board_slug,),
+        ).fetchone()
+        if b_row is not None and not bool(b_row[0]):
+            return False, "board_disabled"
+    except Exception:
+        pass
+
+    cfg = get_auto_reflect_config(board_slug, cursor=cursor)
+    if not cfg["enabled"]:
+        return False, "disabled"
+
+    with _active_reflect_lock:
+        if board_slug in _active_reflect_boards:
+            return False, "reflect_active"
+
+    last_run_at = int(cfg["last_run_at"] or 0)
+    cooldown_sec = int(cfg["cooldown_hours"]) * 3600
+    if last_run_at > 0 and (now - last_run_at) < cooldown_sec:
+        return False, "cooldown"
+
+    try:
+        row = cursor.execute(
+            """
+            SELECT
+                COUNT(*) AS total_eligible,
+                SUM(CASE WHEN created_at > ? THEN 1 ELSE 0 END) AS new_since_last
+            FROM board_memories
+            WHERE board_slug = ?
+              AND category != 'rejected_proposal'
+              AND status IN ('active', 'needs_reverify')
+            """,
+            (last_run_at, board_slug),
+        ).fetchone()
+        eligible_count = int(row[0] or 0) if row else 0
+        new_since_last = int(row[1] or 0) if row else 0
+    except Exception:
+        return False, "query_error"
+
+    if eligible_count < 2:
+        return False, "too_few_memories"
+
+    if eligible_count >= min_active:
+        return True, ""
+    if last_run_at > 0 and new_since_last >= min_new:
+        return True, ""
+
+    return False, "below_threshold"
+
+
+def run_auto_reflect_for_board(
+    board_slug: str,
+    *,
+    db_path: str | Path | None = None,
+    repo_path: str | Path | None = None,
+    use_llm: bool = True,
+) -> dict[str, Any]:
+    """Run Reflect for a board using its own SQLite connection and record durable status."""
+    with _active_reflect_lock:
+        if board_slug in _active_reflect_boards:
+            return {"ok": False, "skipped": True, "reason": "reflect_active"}
+        _active_reflect_boards.add(board_slug)
+
+    try:
+        if db_path is not None:
+            conn = sqlite3.connect(str(db_path), timeout=30.0)
+            conn.row_factory = sqlite3.Row
+            try:
+                res = reflect_board_memories(
+                    conn, board_slug, repo_path=repo_path, use_llm=use_llm
+                )
+                record_reflect_run_status(conn, board_slug, res)
+                conn.commit()
+                return res
+            finally:
+                conn.close()
+        else:
+            with get_db_conn() as conn:
+                res = reflect_board_memories(
+                    conn, board_slug, repo_path=repo_path, use_llm=use_llm
+                )
+                record_reflect_run_status(conn, board_slug, res)
+                conn.commit()
+                return res
+    except Exception as e:
+        _log.warning("Auto-reflect failed for board '%s': %s", board_slug, e)
+        return {"ok": False, "error": str(e)}
+    finally:
+        with _active_reflect_lock:
+            _active_reflect_boards.discard(board_slug)
+
+
+def spawn_board_auto_reflect(
+    board_slug: str,
+    *,
+    db_path: str | Path | None = None,
+    repo_path: str | Path | None = None,
+    use_llm: bool = True,
+) -> bool:
+    """Launch ``run_auto_reflect_for_board`` in a non-blocking daemon thread."""
+    with _active_reflect_lock:
+        if board_slug in _active_reflect_boards:
+            return False
+
+    def _worker() -> None:
+        res = run_auto_reflect_for_board(
+            board_slug, db_path=db_path, repo_path=repo_path, use_llm=use_llm
+        )
+        if res.get("ok"):
+            _log.info(
+                "Auto-reflect completed for board '%s' (applied=%d, stale=%d, llm_err=%s)",
+                board_slug,
+                int(res.get("total_applied") or 0),
+                int((res.get("staleness") or {}).get("flagged_stale") or 0),
+                (res.get("llm") or {}).get("error") or "none",
+            )
+
+    t = threading.Thread(
+        target=_worker,
+        name=f"zf-auto-reflect-{board_slug}",
+        daemon=True,
+    )
+    t.start()
+    return True

@@ -34,6 +34,7 @@ export function CronView(props) {
     if (jid.startsWith("zero-factory-po-ideation-")) return "po_ideation";
     if (jid.startsWith("zero-factory-improvement-scanner-")) return "scanner";
     if (jid.startsWith("zero-factory-openwiki-update-")) return "openwiki";
+    if (jid.startsWith("zero-factory-memory-reflect-")) return "memory";
     return "core";
   };
 
@@ -44,6 +45,7 @@ export function CronView(props) {
       if (cronFilterTab === "scanners" && cat !== "scanner") return false;
       if (cronFilterTab === "po_ideation" && cat !== "po_ideation") return false;
       if (cronFilterTab === "openwiki" && cat !== "openwiki") return false;
+      if (cronFilterTab === "memory" && cat !== "memory") return false;
       if (cronSearchQuery && cronSearchQuery.trim()) {
         const q = cronSearchQuery.toLowerCase().trim();
         const matchesName = (job.name || "").toLowerCase().includes(q);
@@ -214,6 +216,14 @@ export function CronView(props) {
             onClick: () => setCronFilterTab("openwiki")
           },
           "OpenWiki (" + cronJobs.filter(j => getJobCategory(j) === "openwiki").length + ")"
+        ),
+        React.createElement(
+          "button",
+          {
+            className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "memory" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
+            onClick: () => setCronFilterTab("memory")
+          },
+          "Memory (" + cronJobs.filter(j => getJobCategory(j) === "memory").length + ")"
         )
       ),
       React.createElement(
@@ -239,6 +249,7 @@ export function CronView(props) {
                   const isScanner = cat === "scanner";
                   const isPoIdeation = cat === "po_ideation";
                   const isOpenWiki = cat === "openwiki";
+                  const isMemory = cat === "memory";
                   const boardSlug = job.board_slug || (
                     isScanner
                       ? job.id.replace("zero-factory-improvement-scanner-", "")
@@ -246,7 +257,9 @@ export function CronView(props) {
                         ? job.id.replace("zero-factory-po-ideation-", "")
                         : isOpenWiki
                           ? job.id.replace("zero-factory-openwiki-update-", "")
-                          : null
+                          : isMemory
+                            ? job.id.replace("zero-factory-memory-reflect-", "")
+                            : null
                   );
                   const isRunning = runningCronId === job.id;
                   const poStatusMap = {
@@ -306,9 +319,11 @@ export function CronView(props) {
                                   ? "bg-purple-950/80 text-purple-300 border border-purple-800/60"
                                   : isOpenWiki
                                     ? "bg-sky-950/80 text-sky-300 border border-sky-800/60"
-                                    : "bg-indigo-950/80 text-indigo-300 border border-indigo-800/60")
+                                    : isMemory
+                                      ? "bg-emerald-950/80 text-emerald-300 border border-emerald-800/60"
+                                      : "bg-indigo-950/80 text-indigo-300 border border-indigo-800/60")
                           },
-                          isPoIdeation ? "PO Ideation" : isScanner ? "Scanner" : isOpenWiki ? "OpenWiki" : "Core"
+                          isPoIdeation ? "PO Ideation" : isScanner ? "Scanner" : isOpenWiki ? "OpenWiki" : isMemory ? "Memory" : "Core"
                         ),
                         React.createElement(
                           "div",

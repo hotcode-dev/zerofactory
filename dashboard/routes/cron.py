@@ -27,9 +27,23 @@ from fastapi import APIRouter, HTTPException
 
 try:
     from ..db import get_db_conn, init_db, row_to_dict
+    from ..memory_service import (
+        AUTO_REFLECT_DEFAULT_COOLDOWN_HOURS,
+        evaluate_auto_reflect_wake_gate,
+        get_active_reflect_boards,
+        get_auto_reflect_config,
+        spawn_board_auto_reflect,
+    )
     from ..models import CronJobUpdate, CronToggleRequest
 except (ImportError, ValueError):
     from db import get_db_conn, init_db, row_to_dict  # type: ignore
+    from memory_service import (  # type: ignore
+        AUTO_REFLECT_DEFAULT_COOLDOWN_HOURS,
+        evaluate_auto_reflect_wake_gate,
+        get_active_reflect_boards,
+        get_auto_reflect_config,
+        spawn_board_auto_reflect,
+    )
     from models import CronJobUpdate, CronToggleRequest  # type: ignore
 
 try:
@@ -440,6 +454,63 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
             }
         )
 
+        # Auto-Reflect Memory job (wake-gated, 0 tokens when below threshold or in cooldown)
+        reflect_job_id = f"zero-factory-memory-reflect-{slug}"
+        reflect_cfg = get_auto_reflect_config(slug, cursor=cursor)
+        reflect_running = slug in get_active_reflect_boards()
+        reflect_enabled = bool(reflect_cfg.get("enabled", True))
+        reflect_cooldown_h = int(
+            reflect_cfg.get("cooldown_hours", AUTO_REFLECT_DEFAULT_COOLDOWN_HOURS)
+        )
+        reflect_last_ts = int(reflect_cfg.get("last_run_at") or 0)
+        reflect_last_iso = (
+            datetime.fromtimestamp(reflect_last_ts, tz=timezone.utc).isoformat()
+            if reflect_last_ts > 0
+            else None
+        )
+        reflect_last_status = (
+            "running" if reflect_running else (reflect_cfg.get("last_status") or "idle")
+        )
+        reflect_last_error = reflect_cfg.get("last_error") or None
+        reflect_suppression_reason: str | None = None
+        if not reflect_running:
+            try:
+                gate_ok, skip_reason = evaluate_auto_reflect_wake_gate(
+                    cursor, slug, now_ts
+                )
+                if not gate_ok and skip_reason:
+                    reflect_suppression_reason = skip_reason
+            except Exception:
+                reflect_suppression_reason = None
+
+        jobs.append(
+            {
+                "id": reflect_job_id,
+                "name": f"{slug}: Memory Reflect",
+                "category": "memory",
+                "description": (
+                    f"Consolidates repository memories for {slug} (Git staleness + dedup + LLM merge) "
+                    "when >= 40 active or >= 10 new memories accumulate"
+                ),
+                "schedule": {
+                    "kind": "interval",
+                    "hours": reflect_cooldown_h,
+                    "minutes": reflect_cooldown_h * 60,
+                },
+                "schedule_display": f"Every {reflect_cooldown_h}h (wake-gated)",
+                "enabled": reflect_enabled,
+                "state": "running"
+                if reflect_running
+                else ("scheduled" if reflect_enabled else "paused"),
+                "status": "running" if reflect_running else "idle",
+                "last_status": reflect_last_status,
+                "last_error": reflect_last_error,
+                "last_run_at": reflect_last_iso,
+                "suppression_reason": reflect_suppression_reason,
+                "workdir": slug,
+            }
+        )
+
     return jobs
 
 
@@ -559,6 +630,29 @@ def trigger_builtin_job(job_id: str) -> Dict[str, Any]:
         if disabled_err is not None:
             return disabled_err
         return {"ok": True, "message": f"OpenWiki sync triggered for board '{slug}'"}
+
+    if job_id.startswith("zero-factory-memory-reflect-"):
+        slug = job_id.replace("zero-factory-memory-reflect-", "")
+        disabled_err = _check_board_enabled_for_job(slug)
+        if disabled_err is not None:
+            return disabled_err
+        with get_db_conn() as conn:
+            repo_path = (
+                resolve_task_repo_path(conn.cursor(), slug, None)
+                if resolve_task_repo_path
+                else None
+            )
+        started = spawn_board_auto_reflect(slug, repo_path=repo_path)
+        if started:
+            return {
+                "ok": True,
+                "message": f"Memory Reflect started in background for board '{slug}'",
+            }
+        return {
+            "ok": True,
+            "skipped": True,
+            "message": f"Memory Reflect is already running for board '{slug}'",
+        }
 
     return {"ok": False, "error": f"Unknown job '{job_id}'"}
 

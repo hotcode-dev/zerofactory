@@ -800,3 +800,234 @@ def test_call_reflect_llm_custom_endpoint_and_cross_origin_redirect_blocked(
         target_srv.shutdown()
         primary_srv.server_close()
         target_srv.server_close()
+
+
+def test_list_board_memories_pagination_category_counts_and_search(
+    api_client, test_db_path
+):
+    """GET /boards/{slug}/memories supports pagination, category_counts, and author/task_id search."""
+    with sqlite3.connect(str(test_db_path)) as conn:
+        conn.execute(
+            "INSERT INTO boards (slug, description, created_at, updated_at) "
+            "VALUES ('mem-page-board', 'Memory pagination board', 1700000000, 1700000000)"
+        )
+        rows = [
+            (
+                "mem-p1",
+                "mem-page-board",
+                "convention",
+                "Always run ruff before commit",
+                "[]",
+                "zf-reviewer",
+                "zf-101",
+                1700000001,
+                1700000001,
+            ),
+            (
+                "mem-p2",
+                "mem-page-board",
+                "gotcha",
+                "SQLite WAL mode requires clean shutdown",
+                "[]",
+                "zf-builder",
+                "zf-102",
+                1700000002,
+                1700000002,
+            ),
+            (
+                "mem-p3",
+                "mem-page-board",
+                "convention",
+                "Prefer stdlib over third-party deps",
+                "[]",
+                "alice",
+                "zf-103",
+                1700000003,
+                1700000003,
+            ),
+        ]
+        conn.executemany(
+            "INSERT INTO board_memories "
+            "(id, board_slug, category, content, tags, author, task_id, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            rows,
+        )
+        conn.commit()
+
+    # Page 1 (limit=2, offset=0)
+    r1 = api_client.get(
+        "/api/plugins/zerofactory/boards/mem-page-board/memories?limit=2&offset=0"
+    )
+    assert r1.status_code == 200
+    d1 = r1.json()
+    assert d1["total"] == 3
+    assert d1["category_counts"] == {"convention": 2, "gotcha": 1}
+    assert [m["id"] for m in d1["memories"]] == ["mem-p3", "mem-p2"]
+
+    # Page 2 (limit=2, offset=2)
+    r2 = api_client.get(
+        "/api/plugins/zerofactory/boards/mem-page-board/memories?limit=2&offset=2"
+    )
+    assert r2.status_code == 200
+    d2 = r2.json()
+    assert d2["total"] == 3
+    assert [m["id"] for m in d2["memories"]] == ["mem-p1"]
+
+    # Category filter preserves full category_counts while scoping total/memories
+    r_cat = api_client.get(
+        "/api/plugins/zerofactory/boards/mem-page-board/memories?category=gotcha"
+    )
+    assert r_cat.status_code == 200
+    d_cat = r_cat.json()
+    assert d_cat["total"] == 1
+    assert d_cat["category_counts"] == {"convention": 2, "gotcha": 1}
+    assert [m["id"] for m in d_cat["memories"]] == ["mem-p2"]
+
+    # Search by author and task_id
+    r_author = api_client.get(
+        "/api/plugins/zerofactory/boards/mem-page-board/memories?q=alice"
+    )
+    assert r_author.status_code == 200
+    assert [m["id"] for m in r_author.json()["memories"]] == ["mem-p3"]
+
+    r_task = api_client.get(
+        "/api/plugins/zerofactory/boards/mem-page-board/memories?q=zf-101"
+    )
+    assert r_task.status_code == 200
+    assert [m["id"] for m in r_task.json()["memories"]] == ["mem-p1"]
+
+    # Mark one memory superseded and verify status_counts + purge endpoint
+    with sqlite3.connect(str(test_db_path)) as conn:
+        conn.execute(
+            "UPDATE board_memories SET status = 'superseded', superseded_by = 'mem-p3' WHERE id = 'mem-p1'"
+        )
+        conn.commit()
+
+    r_active = api_client.get(
+        "/api/plugins/zerofactory/boards/mem-page-board/memories?status=active"
+    )
+    assert r_active.status_code == 200
+    d_active = r_active.json()
+    assert d_active["total"] == 2
+    assert d_active["status_counts"] == {
+        "active": 2,
+        "needs_reverify": 0,
+        "superseded": 1,
+    }
+    assert [m["id"] for m in d_active["memories"]] == ["mem-p3", "mem-p2"]
+
+    r_purge = api_client.delete(
+        "/api/plugins/zerofactory/boards/mem-page-board/memories/superseded"
+    )
+    assert r_purge.status_code == 200
+    assert r_purge.json()["deleted_count"] == 1
+
+    r_after = api_client.get(
+        "/api/plugins/zerofactory/boards/mem-page-board/memories?status=all"
+    )
+    assert r_after.status_code == 200
+    assert r_after.json()["total"] == 2
+    assert r_after.json()["status_counts"]["superseded"] == 0
+
+
+def test_auto_reflect_wake_gate_and_runner(api_client, test_db_path):
+    """Auto-reflect wake-gate enforces board enabled, toggle, cooldown, and thresholds; runner records status."""
+    from dashboard.memory_service import (
+        evaluate_auto_reflect_wake_gate,
+        get_auto_reflect_config,
+        run_auto_reflect_for_board,
+    )
+
+    now = 1700100000
+    with sqlite3.connect(str(test_db_path)) as conn:
+        conn.row_factory = sqlite3.Row
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO boards (slug, description, enabled, created_at, updated_at) "
+            "VALUES ('ar-board', 'Auto reflect board', 1, ?, ?)",
+            (now - 1000, now - 1000),
+        )
+        # 1. Too few memories (< 2) -> suppressed
+        ok, reason = evaluate_auto_reflect_wake_gate(
+            cur, "ar-board", now, min_active=3, min_new=2
+        )
+        assert ok is False
+        assert reason == "too_few_memories"
+
+        # 2. Below threshold (2 memories < min_active=3) -> suppressed
+        for i in range(2):
+            cur.execute(
+                "INSERT INTO board_memories "
+                "(id, board_slug, category, content, tags, author, status, created_at, updated_at) "
+                "VALUES (?, 'ar-board', 'convention', ?, '[]', 'tester', 'active', ?, ?)",
+                (
+                    f"ar-m{i}",
+                    f"Rule number {i} for testing",
+                    now - 500 + i,
+                    now - 500 + i,
+                ),
+            )
+        conn.commit()
+        ok, reason = evaluate_auto_reflect_wake_gate(
+            cur, "ar-board", now, min_active=3, min_new=2
+        )
+        assert ok is False
+        assert reason == "below_threshold"
+
+        # 3. Reaches min_active=3 -> wakes up
+        cur.execute(
+            "INSERT INTO board_memories "
+            "(id, board_slug, category, content, tags, author, status, created_at, updated_at) "
+            "VALUES ('ar-m2', 'ar-board', 'convention', 'Rule number 1 for testing', '[]', 'tester', 'active', ?, ?)",
+            (now - 100, now - 100),
+        )
+        conn.commit()
+        ok, reason = evaluate_auto_reflect_wake_gate(
+            cur, "ar-board", now, min_active=3, min_new=2
+        )
+        assert ok is True
+        assert reason == ""
+
+        # 4. Disabled board -> board_disabled
+        cur.execute("UPDATE boards SET enabled = 0 WHERE slug = 'ar-board'")
+        conn.commit()
+        ok, reason = evaluate_auto_reflect_wake_gate(
+            cur, "ar-board", now, min_active=3, min_new=2
+        )
+        assert ok is False
+        assert reason == "board_disabled"
+
+        # Re-enable board and run deterministic auto-reflect
+        cur.execute("UPDATE boards SET enabled = 1 WHERE slug = 'ar-board'")
+        conn.commit()
+
+    res = run_auto_reflect_for_board("ar-board", db_path=test_db_path, use_llm=False)
+    assert res["ok"] is True
+    assert res["total_applied"] == 1  # deduplicated ar-m1 / ar-m2
+
+    with sqlite3.connect(str(test_db_path)) as conn:
+        conn.row_factory = sqlite3.Row
+        cur = conn.cursor()
+        cfg = get_auto_reflect_config("ar-board", cursor=cur)
+        assert cfg["last_status"] == "ok"
+        assert cfg["last_applied"] == 1
+        assert cfg["last_run_at"] > 0
+
+        # 5. Cooldown suppresses immediate re-run
+        ok, reason = evaluate_auto_reflect_wake_gate(
+            cur, "ar-board", cfg["last_run_at"] + 60, min_active=1, min_new=1
+        )
+        assert ok is False
+        assert reason == "cooldown"
+
+        # 6. Disabled via cron toggle -> disabled
+        cur.execute(
+            "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, 'false', ?)",
+            ("cron_enabled_zero-factory-memory-reflect-ar-board", now),
+        )
+        conn.commit()
+        ok, reason = evaluate_auto_reflect_wake_gate(
+            cur, "ar-board", cfg["last_run_at"] + 200000, min_active=1, min_new=1
+        )
+        assert ok is False
+        assert reason == "disabled"

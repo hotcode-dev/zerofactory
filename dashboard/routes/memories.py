@@ -26,6 +26,7 @@ try:
         normalize_memory_status,
         normalize_role_scope,
         normalize_scope_paths,
+        record_reflect_run_status,
         reflect_board_memories,
     )
     from ..models import (
@@ -41,6 +42,7 @@ except (ImportError, ValueError):
         normalize_memory_status,
         normalize_role_scope,
         normalize_scope_paths,
+        record_reflect_run_status,
         reflect_board_memories,
     )
     from models import (  # type: ignore
@@ -111,42 +113,77 @@ def list_board_memories(
                 raise HTTPException(status_code=404, detail=f"Board '{slug}' not found")
 
         if slug == "all":
-            query = f"SELECT {_MEMORY_SELECT_COLS} FROM board_memories WHERE 1=1"
-            params: list[Any] = []
+            scope_where = "WHERE 1=1"
+            scope_params: list[Any] = []
         else:
-            query = (
-                f"SELECT {_MEMORY_SELECT_COLS} FROM board_memories WHERE board_slug = ?"
-            )
-            params = [slug]
-
-        if category and category != "all":
-            query += " AND category = ?"
-            params.append(category)
-
-        if status and status != "all":
-            query += " AND status = ?"
-            params.append(normalize_memory_status(status))
+            scope_where = "WHERE board_slug = ?"
+            scope_params = [slug]
 
         if role_scope and role_scope != "all":
-            query += " AND role_scope = ?"
-            params.append(normalize_role_scope(role_scope))
+            scope_where += " AND role_scope = ?"
+            scope_params.append(normalize_role_scope(role_scope))
 
         if q and q.strip():
-            query += " AND (content LIKE ? OR tags LIKE ? OR scope_paths LIKE ?)"
+            scope_where += (
+                " AND (content LIKE ? OR tags LIKE ? OR scope_paths LIKE ?"
+                " OR author LIKE ? OR task_id LIKE ?)"
+            )
             pat = f"%{q.strip()}%"
-            params.extend([pat, pat, pat])
+            scope_params.extend([pat, pat, pat, pat, pat])
 
-        count_query = query.replace(f"SELECT {_MEMORY_SELECT_COLS}", "SELECT COUNT(*)")
-        cursor.execute(count_query, params)
+        cursor.execute(
+            f"SELECT COALESCE(status, 'active'), COUNT(*) FROM board_memories {scope_where} GROUP BY COALESCE(status, 'active')",
+            scope_params,
+        )
+        status_counts: dict[str, int] = {
+            "active": 0,
+            "needs_reverify": 0,
+            "superseded": 0,
+        }
+        for r in cursor.fetchall():
+            st_key = normalize_memory_status(str(r[0] or "active"))
+            status_counts[st_key] = status_counts.get(st_key, 0) + int(r[1])
+
+        base_where = scope_where
+        base_params = list(scope_params)
+        if status and status != "all":
+            base_where += " AND status = ?"
+            base_params.append(normalize_memory_status(status))
+
+        cursor.execute(
+            f"SELECT category, COUNT(*) FROM board_memories {base_where} GROUP BY category",
+            base_params,
+        )
+        category_counts: dict[str, int] = {
+            str(r[0] or "general"): int(r[1]) for r in cursor.fetchall()
+        }
+
+        where_clause = base_where
+        params = list(base_params)
+        if category and category != "all":
+            where_clause += " AND category = ?"
+            params.append(category)
+
+        cursor.execute(f"SELECT COUNT(*) FROM board_memories {where_clause}", params)
         total = cursor.fetchone()[0]
 
-        query += " ORDER BY created_at DESC LIMIT ? OFFSET ?"
+        query = (
+            f"SELECT {_MEMORY_SELECT_COLS} FROM board_memories {where_clause}"
+            " ORDER BY created_at DESC LIMIT ? OFFSET ?"
+        )
         params.extend([max(1, min(limit, 200)), max(0, offset)])
         cursor.execute(query, params)
         rows = cursor.fetchall()
 
         memories = [_serialize_memory_row(r) for r in rows]
-        return {"ok": True, "board_slug": slug, "total": total, "memories": memories}
+        return {
+            "ok": True,
+            "board_slug": slug,
+            "total": total,
+            "status_counts": status_counts,
+            "category_counts": category_counts,
+            "memories": memories,
+        }
 
 
 @router.post("/boards/{slug}/memories")
@@ -310,6 +347,27 @@ def update_board_memory(memory_id: str, req: MemoryUpdate):
         return {"ok": True, "memory": _serialize_memory_row(r)}
 
 
+@router.delete("/boards/{slug}/memories/superseded")
+def purge_superseded_memories(slug: str):
+    """Permanently delete all superseded memories for a board (or across all boards)."""
+    init_db()
+    with get_db_conn() as conn:
+        cursor = conn.cursor()
+        if slug != "all":
+            cursor.execute("SELECT slug FROM boards WHERE slug = ?", (slug,))
+            if not cursor.fetchone():
+                raise HTTPException(status_code=404, detail=f"Board '{slug}' not found")
+            cursor.execute(
+                "DELETE FROM board_memories WHERE board_slug = ? AND status = 'superseded'",
+                (slug,),
+            )
+        else:
+            cursor.execute("DELETE FROM board_memories WHERE status = 'superseded'")
+        deleted_count = cursor.rowcount
+        conn.commit()
+    return {"ok": True, "board_slug": slug, "deleted_count": deleted_count}
+
+
 @router.delete("/memories/{memory_id}")
 def delete_board_memory(memory_id: str):
     """Delete a memory entry."""
@@ -356,6 +414,7 @@ def reflect_board_memories_route(slug: str, req: MemoryReflectRequest | None = N
             dry_run=payload.dry_run,
         )
         if not payload.dry_run:
+            record_reflect_run_status(conn, slug, res)
             conn.commit()
     return res
 

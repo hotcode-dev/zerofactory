@@ -57,6 +57,7 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
     reaped = 0
     scans_triggered = 0
     po_ideations_triggered = 0
+    reflects_triggered = 0
     now = int(time.time())
 
     with _dispatcher_lock:
@@ -995,12 +996,47 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                                 )
                                 break
 
+                    # 4c. Wake-gated Auto-Reflect Memory (0 tokens when suppressed, at most 1 board per cycle)
+                    try:
+                        from dashboard.memory_service import (
+                            evaluate_auto_reflect_wake_gate,
+                            spawn_board_auto_reflect,
+                        )
+                    except Exception:
+                        evaluate_auto_reflect_wake_gate = None  # type: ignore
+                        spawn_board_auto_reflect = None  # type: ignore
+
+                    if evaluate_auto_reflect_wake_gate and spawn_board_auto_reflect:
+                        for b_row in b_rows:
+                            board_slug = str(b_row["slug"] or "")
+                            if not board_slug:
+                                continue
+                            gate_ok, _skip_reason = evaluate_auto_reflect_wake_gate(
+                                cursor, board_slug, now
+                            )
+                            if not gate_ok:
+                                continue
+                            repo_for_task = _disp.resolve_task_repo_path(
+                                cursor, board_slug, None
+                            )
+                            if spawn_board_auto_reflect(
+                                board_slug,
+                                db_path=db_path,
+                                repo_path=repo_for_task,
+                            ):
+                                reflects_triggered += 1
+                                _log.info(
+                                    "Triggered background auto-reflect for board '%s'",
+                                    board_slug,
+                                )
+                                break
+
                 conn.commit()
 
             cycle_summary = (
                 f"{unblocked} unblocked, {promoted} promoted, {dispatched} dispatched, "
                 f"{reaped} reaped, {prs_opened} PRs, {scans_triggered} scans, "
-                f"{po_ideations_triggered} po_ideations"
+                f"{po_ideations_triggered} po_ideations, {reflects_triggered} reflects"
             )
             # Rate-limited heartbeat: repeats of an identical outcome log at most
             # once per interval; any change logs immediately.
@@ -1015,6 +1051,7 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                 "prs_opened": prs_opened,
                 "scans_triggered": scans_triggered,
                 "po_ideations_triggered": po_ideations_triggered,
+                "reflects_triggered": reflects_triggered,
                 "message": f"Dispatch cycle complete: {cycle_summary}.",
             }
         except Exception as e:

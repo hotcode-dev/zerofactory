@@ -21,11 +21,18 @@ export function SessionsView(props) {
     tasks = [],
     agentsSubTab,
     setAgentsSubTab,
-    boardMemories,
+    boardMemories = [],
     memoriesLoading,
-    memoriesTotal,
+    memoriesLoadingMore = false,
+    memoriesTotal = 0,
+    memoryCategoryCounts = null,
+    memoryStatusCounts = null,
+    memoryStatusFilter = "active",
+    setMemoryStatusFilter = () => {},
     loadBoardMemories,
     loadMemories = loadBoardMemories || (() => {}),
+    loadMoreMemories = () => {},
+    handlePurgeSupersededMemories = () => {},
     memoryCategoryFilter,
     setMemoryCategoryFilter,
     memorySearchQuery,
@@ -86,19 +93,25 @@ export function SessionsView(props) {
         return true;
       });
 
-      // Filter memories
-      const filteredMemories = boardMemories.filter((m) => {
-        if (memoryCategoryFilter !== "all" && m.category !== memoryCategoryFilter) return false;
-        if (memorySearchQuery.trim()) {
-          const q = memorySearchQuery.toLowerCase();
-          const matchContent = (m.content || "").toLowerCase().includes(q);
-          const matchTags = (m.tags || []).some(t => String(t).toLowerCase().includes(q));
-          const matchAuthor = (m.author || "").toLowerCase().includes(q);
-          const matchTask = (m.task_id || "").toLowerCase().includes(q);
-          if (!matchContent && !matchTags && !matchAuthor && !matchTask) return false;
-        }
-        return true;
-      });
+      // Server-side filtered memories (paginated via loadMoreMemories)
+      const filteredMemories = boardMemories;
+      const hasCategoryCounts = memoryCategoryCounts && typeof memoryCategoryCounts === "object";
+      const allCategoryTotal = hasCategoryCounts
+        ? Object.values(memoryCategoryCounts).reduce((acc, n) => acc + (Number(n) || 0), 0)
+        : (memoriesTotal || boardMemories.length);
+      const hasStatusCounts = memoryStatusCounts && typeof memoryStatusCounts === "object";
+      const activeStatusCount = hasStatusCounts ? (Number(memoryStatusCounts.active) || 0) : allCategoryTotal;
+      const reverifyStatusCount = hasStatusCounts ? (Number(memoryStatusCounts.needs_reverify) || 0) : 0;
+      const supersededStatusCount = hasStatusCounts ? (Number(memoryStatusCounts.superseded) || 0) : 0;
+      const totalAllStatusCount = activeStatusCount + reverifyStatusCount + supersededStatusCount;
+      const memoryStatusTabs = [
+        { id: "active", label: "Active", count: activeStatusCount },
+        { id: "needs_reverify", label: "Needs Reverify", count: reverifyStatusCount },
+        { id: "superseded", label: "Superseded", count: supersededStatusCount },
+        { id: "all", label: "All", count: totalAllStatusCount },
+      ];
+      const effectiveMemoriesTotal = memoriesTotal || filteredMemories.length;
+      const hasMoreMemories = filteredMemories.length < effectiveMemoriesTotal;
 
       const totalCount = boardFilteredSessions.length;
       const ongoingCount = boardFilteredSessions.filter(s => s.status === "ongoing" || s.is_active).length;
@@ -114,13 +127,13 @@ export function SessionsView(props) {
       ];
 
       const memoryCategories = [
-        { id: "all", label: "All", icon: "📚", count: boardMemories.length },
-        { id: "convention", label: "Convention", icon: "📐", count: boardMemories.filter(m => m.category === "convention").length },
-        { id: "gotcha", label: "Gotcha", icon: "⚠️", count: boardMemories.filter(m => m.category === "gotcha").length },
-        { id: "decision", label: "Decision", icon: "💡", count: boardMemories.filter(m => m.category === "decision").length },
-        { id: "rejected_path", label: "Rejected Path", icon: "🚫", count: boardMemories.filter(m => m.category === "rejected_path").length },
-        { id: "rejected_proposal", label: "Rejected Proposal", icon: "🙅", count: boardMemories.filter(m => m.category === "rejected_proposal").length },
-        { id: "general", label: "General", icon: "📝", count: boardMemories.filter(m => m.category === "general").length },
+        { id: "all", label: "All", icon: "📚", count: allCategoryTotal },
+        { id: "convention", label: "Convention", icon: "📐", count: hasCategoryCounts ? (memoryCategoryCounts.convention || 0) : boardMemories.filter(m => m.category === "convention").length },
+        { id: "gotcha", label: "Gotcha", icon: "⚠️", count: hasCategoryCounts ? (memoryCategoryCounts.gotcha || 0) : boardMemories.filter(m => m.category === "gotcha").length },
+        { id: "decision", label: "Decision", icon: "💡", count: hasCategoryCounts ? (memoryCategoryCounts.decision || 0) : boardMemories.filter(m => m.category === "decision").length },
+        { id: "rejected_path", label: "Rejected Path", icon: "🚫", count: hasCategoryCounts ? (memoryCategoryCounts.rejected_path || 0) : boardMemories.filter(m => m.category === "rejected_path").length },
+        { id: "rejected_proposal", label: "Rejected Proposal", icon: "🙅", count: hasCategoryCounts ? (memoryCategoryCounts.rejected_proposal || 0) : boardMemories.filter(m => m.category === "rejected_proposal").length },
+        { id: "general", label: "General", icon: "📝", count: hasCategoryCounts ? (memoryCategoryCounts.general || 0) : boardMemories.filter(m => m.category === "general").length },
       ];
 
       const agentMetas = [
@@ -354,7 +367,7 @@ export function SessionsView(props) {
             React.createElement("span", {
               className: "px-2 py-0.5 rounded-full text-[10px] " +
                 (agentsSubTab === "memory" ? "bg-indigo-700 text-indigo-100" : "bg-slate-800 text-slate-400")
-            }, boardMemories.length)
+            }, allCategoryTotal)
           )
         ),
 
@@ -700,7 +713,50 @@ export function SessionsView(props) {
           )
           : React.createElement(
             "div",
-            { className: "space-y-6" },
+            { className: "space-y-4" },
+            // Memory Status Filter Bar (Active default, Needs Reverify, Superseded, All + Purge Superseded)
+            React.createElement(
+              "div",
+              { className: "flex flex-wrap items-center justify-between gap-2 bg-slate-900/40 px-3 py-2 rounded-xl border border-slate-800/80" },
+              React.createElement(
+                "div",
+                { className: "flex items-center gap-1.5 overflow-x-auto zfk-scrollbar" },
+                React.createElement("span", { className: "text-[11px] font-semibold text-slate-500 uppercase tracking-wider mr-1" }, "Status:"),
+                memoryStatusTabs.map((st) =>
+                  React.createElement(
+                    "button",
+                    {
+                      key: st.id,
+                      type: "button",
+                      className: "px-2.5 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 " +
+                        (memoryStatusFilter === st.id
+                          ? (st.id === "superseded"
+                            ? "bg-slate-700 text-white shadow-xs"
+                            : st.id === "needs_reverify"
+                              ? "bg-amber-600/80 text-white shadow-xs"
+                              : "bg-emerald-600/80 text-white shadow-xs")
+                          : "bg-slate-800/60 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-700/60"),
+                      onClick: () => setMemoryStatusFilter(st.id)
+                    },
+                    st.label,
+                    React.createElement("span", {
+                      className: "text-[0.625rem] px-1.5 py-0.5 rounded-full " +
+                        (memoryStatusFilter === st.id ? "bg-black/25 text-white" : "bg-slate-700 text-slate-400")
+                    }, st.count)
+                  )
+                )
+              ),
+              supersededStatusCount > 0 && React.createElement(
+                "button",
+                {
+                  type: "button",
+                  className: "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 transition-colors cursor-pointer shrink-0",
+                  title: "Permanently delete superseded/archived memories",
+                  onClick: handlePurgeSupersededMemories
+                },
+                "🧹 Purge Superseded (" + supersededStatusCount + ")"
+              )
+            ),
             // Memory Action Bar: Category Filter Pills, Search, Add Memory
             React.createElement(
               "div",
@@ -925,24 +981,49 @@ export function SessionsView(props) {
                     general: { icon: "📝", label: "General", bg: "bg-slate-700/40 text-slate-300 border-slate-600/50" }
                   };
                   const badge = catBadges[m.category] || catBadges.general;
+                  const memStatus = m.status || "active";
+                  const isSuperseded = memStatus === "superseded";
+                  const isReverify = memStatus === "needs_reverify";
 
                   return React.createElement(
                     "div",
                     {
                       key: m.id,
-                      className: "bg-slate-900/70 backdrop-blur-md border border-slate-800/90 hover:border-slate-700/80 rounded-xl p-4 transition-all duration-150 shadow-sm flex flex-col justify-between space-y-3"
+                      className: "bg-slate-900/70 backdrop-blur-md border rounded-xl p-4 transition-all duration-150 shadow-sm flex flex-col justify-between space-y-3 " +
+                        (isSuperseded
+                          ? "border-slate-800/60 opacity-65 hover:opacity-90"
+                          : isReverify
+                            ? "border-amber-500/40 hover:border-amber-500/60"
+                            : "border-slate-800/90 hover:border-slate-700/80")
                     },
                     React.createElement(
                       "div",
                       { className: "space-y-2.5" },
-                      // Card Top Row: Badge, Created At, Delete Button
+                      // Card Top Row: Category Badge, Status Badge, Created At, Delete Button
                       React.createElement(
                         "div",
                         { className: "flex items-center justify-between gap-2" },
                         React.createElement(
-                          "span",
-                          { className: "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-semibold border " + badge.bg },
-                          badge.icon + " " + badge.label
+                          "div",
+                          { className: "flex flex-wrap items-center gap-1.5" },
+                          React.createElement(
+                            "span",
+                            { className: "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-semibold border " + badge.bg },
+                            badge.icon + " " + badge.label
+                          ),
+                          isReverify && React.createElement(
+                            "span",
+                            { className: "inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30" },
+                            "⚠ Needs Reverify"
+                          ),
+                          isSuperseded && React.createElement(
+                            "span",
+                            {
+                              className: "inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-slate-800 text-slate-400 border border-slate-700",
+                              title: m.superseded_by ? "Superseded by " + m.superseded_by : "Archived / Superseded"
+                            },
+                            m.superseded_by ? ("Superseded → " + m.superseded_by) : "Superseded"
+                          )
                         ),
                         React.createElement(
                           "div",
@@ -1015,7 +1096,30 @@ export function SessionsView(props) {
                     )
                   );
                 })
+              ),
+            // Pagination Footer
+            filteredMemories.length > 0 && React.createElement(
+              "div",
+              { className: "flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-slate-800/60" },
+              React.createElement(
+                "span",
+                { className: "text-xs text-slate-400 font-mono" },
+                `Showing ${filteredMemories.length} of ${effectiveMemoriesTotal} memories`
+              ),
+              hasMoreMemories && React.createElement(
+                "button",
+                {
+                  type: "button",
+                  disabled: memoriesLoadingMore || memoriesLoading,
+                  className: "inline-flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors cursor-pointer disabled:opacity-50",
+                  onClick: loadMoreMemories
+                },
+                memoriesLoadingMore && React.createElement("span", { className: "zfk-spinning" }, "⏳"),
+                memoriesLoadingMore
+                  ? "Loading more..."
+                  : `Load More (${effectiveMemoriesTotal - filteredMemories.length} remaining)`
               )
+            )
           )
       );
 }
