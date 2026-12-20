@@ -285,7 +285,7 @@ def test_dispatcher_and_po_wake_gate_skip_disabled_board(
 def test_cron_and_openwiki_gate_reject_disabled_board(
     api_client: TestClient, tmp_path: Path
 ):
-    """Cron jobs report paused and return HTTP 409 on manual trigger; OpenWiki gate skips disabled boards."""
+    """Cron jobs hide disabled boards and return HTTP 409 on manual trigger; OpenWiki gate skips disabled boards."""
     slug = _create_board(api_client, "cron-paused")
     api_client.patch(
         f"/api/plugins/zerofactory/boards/{slug}",
@@ -294,10 +294,7 @@ def test_cron_and_openwiki_gate_reject_disabled_board(
 
     jobs = api_client.get("/api/plugins/zerofactory/cron").json()["jobs"]
     board_jobs = [j for j in jobs if j.get("workdir") == slug]
-    assert len(board_jobs) == 3
-    for j in board_jobs:
-        assert j["enabled"] is False
-        assert j["state"] == "paused"
+    assert board_jobs == []
 
     for job_id in (
         f"zero-factory-improvement-scanner-{slug}",
@@ -315,6 +312,14 @@ def test_cron_and_openwiki_gate_reject_disabled_board(
     )
     assert wake is False
     assert "disabled" in reason.lower()
+
+    # Re-enabling the board restores its cron jobs in GET /cron
+    api_client.patch(
+        f"/api/plugins/zerofactory/boards/{slug}",
+        json={"enabled": True},
+    )
+    restored_jobs = api_client.get("/api/plugins/zerofactory/cron").json()["jobs"]
+    assert len([j for j in restored_jobs if j.get("workdir") == slug]) == 3
 
 
 def test_cli_board_disable_enable_and_list(api_client: TestClient, capsys):

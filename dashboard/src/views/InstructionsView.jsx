@@ -1084,7 +1084,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
             { cmd: "hermes zerofactory board list", desc: "List all registered project boards" },
             { cmd: "hermes zerofactory board create <git_url> [--quality-mode default|thorough] [--auto-egm on|off]", desc: "Register a new codebase board (configure quality mode or opt in to creation-time Auto EGM for new non-external triage tasks)" },
             { cmd: "hermes zerofactory board update <slug> [--quality-mode thorough] [--auto-egm on|off]", desc: "Update board quality mode or creation-time Auto EGM routing" },
-            { cmd: "hermes zerofactory board disable <slug>", desc: "Pause a board: stop active workers/scans and skip all automation without deleting data" },
+            { cmd: "hermes zerofactory board disable <slug>", desc: "Pause a board: stop active workers/scans, skip all automation, and hide from All Boards & Cron without deleting data" },
             { cmd: "hermes zerofactory board enable <slug>", desc: "Re-enable a paused board and resume autonomous dispatch" },
             { cmd: "hermes zerofactory board delete <slug>", desc: "Delete a board and clear its scheduled scanner job" },
             { cmd: "hermes zerofactory setup-repo --board <slug>", desc: "Create P0 setup task to generate .zerofactory/precommit.sh" },

@@ -167,11 +167,12 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
         }
     )
 
-    # 3. Per-board improvement scanners and openwiki sync
+    # 3. Per-board improvement scanners and openwiki sync (active boards only)
     try:
         try:
             cursor.execute(
-                "SELECT slug, description, COALESCE(enabled, 1) AS enabled FROM boards ORDER BY slug ASC"
+                "SELECT slug, description, COALESCE(enabled, 1) AS enabled "
+                "FROM boards WHERE COALESCE(enabled, 1) != 0 ORDER BY slug ASC"
             )
         except Exception:
             cursor.execute("SELECT slug, description FROM boards ORDER BY slug ASC")
@@ -194,7 +195,8 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
         slug = b_dict.get("slug")
         if not slug:
             continue
-        board_enabled = bool(b_dict.get("enabled", 1))
+        if not bool(b_dict.get("enabled", 1)):
+            continue
 
         if get_scanner_cron_config:
             try:
@@ -217,10 +219,8 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
             }
 
         is_running = slug in active_pids or slug in _active_scanners
-        is_enabled = (
-            board_enabled
-            and scanner_cfg.get("enabled", False)
-            and scanner_cfg.get("scan_on_idle", False)
+        is_enabled = scanner_cfg.get("enabled", False) and scanner_cfg.get(
+            "scan_on_idle", False
         )
         last_run = scanner_cfg.get("last_run_timestamp") or None
         cooldown = scanner_cfg.get(
@@ -306,7 +306,7 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
                 "last_error": "",
             }
         po_running = slug in active_po_pids or slug in _active_po_ideations
-        po_enabled = board_enabled and bool(po_cfg.get("enabled", False))
+        po_enabled = bool(po_cfg.get("enabled", False))
         po_interval = int(
             po_cfg.get("interval_hours", PO_IDEATION_DEFAULT_INTERVAL_HOURS)
         )
@@ -358,17 +358,13 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
         )
 
         openwiki_job_id = f"zero-factory-openwiki-update-{slug}"
-        openwiki_enabled = board_enabled and _is_job_enabled(
-            openwiki_job_id, default=True
-        )
+        openwiki_enabled = _is_job_enabled(openwiki_job_id, default=True)
         ow_status = "idle"
         ow_last_status = "idle"
         ow_last_error: str | None = None
         ow_last_iso: str | None = None
         ow_suppression_reason: str | None = None
-        if not board_enabled:
-            ow_suppression_reason = "board_disabled"
-        elif not openwiki_enabled:
+        if not openwiki_enabled:
             ow_suppression_reason = "disabled"
 
         try:

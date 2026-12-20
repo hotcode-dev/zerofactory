@@ -75,7 +75,7 @@ Zero Factory organizes work into **Project Boards** that contain one or more equ
   - `max_concurrent_running`: Caps concurrent active tasks for this project (default 1).
   - `auto_record_memory`: Automatic convention & gotcha extraction toggle.
   - `auto_egm_enabled`: Opt-in flag (`0`/`1`, default `0`) enabling creation-time Auto EGM routing for new non-external `triage` tasks while board EGM WIP `< 2`.
-  - `enabled`: Active/paused flag (`1`/`0`, default `1`). Setting `enabled=0` (via Dashboard or `hermes zerofactory board disable <slug>`) immediately stops running task workers and background scans, skips the board across all dispatcher/cron/OpenWiki cycles, and hides its tasks from the **All Boards** view without deleting tasks, memories, or configuration.
+  - `enabled`: Active/paused flag (`1`/`0`, default `1`). Setting `enabled=0` (via Dashboard or `hermes zerofactory board disable <slug>`) immediately stops running task workers and background scans, skips the board across all dispatcher/cron/OpenWiki cycles, and hides its tasks from the **All Boards** view and its per-board jobs from **Cron** without deleting tasks, memories, or configuration.
 - **Equal Peer Repositories (`board_repositories`)**:
   - Each repository is an equal first-class peer (`board_slug`, `repo_alias`, `git_url`, `target_branch`, `additional_reviewer_usernames`).
   - Every repository features independent configuration: custom target branch (default `main`), trusted reviewers, independent precommit verification (`.zerofactory/precommit.sh`), independent OpenWiki machine-readable docs (`openwiki/`), and GitHub issue templates.

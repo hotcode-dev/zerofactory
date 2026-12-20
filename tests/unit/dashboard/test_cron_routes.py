@@ -348,3 +348,32 @@ def test_cron_list_exposes_openwiki_and_scanner_status(api_client, test_db_path)
     assert sc_job["last_status"] == "no_finding"
     assert sc_job["noop_streak"] == 2
     assert sc_job["suppression_reason"] == "disabled"
+
+
+def test_cron_list_and_sync_exclude_disabled_boards(api_client, test_db_path):
+    """GET /cron and POST /cron/sync omit per-board jobs for disabled boards."""
+    import sqlite3
+
+    with sqlite3.connect(str(test_db_path)) as conn:
+        conn.execute(
+            "INSERT INTO boards (slug, description, enabled, created_at, updated_at) "
+            "VALUES ('active-cron-board', 'Active board', 1, 1700000000, 1700000000)"
+        )
+        conn.execute(
+            "INSERT INTO boards (slug, description, enabled, created_at, updated_at) "
+            "VALUES ('disabled-cron-board', 'Disabled board', 0, 1700000000, 1700000000)"
+        )
+        conn.commit()
+
+    res = api_client.get("/api/plugins/zerofactory/cron")
+    assert res.status_code == 200
+    jobs = res.json()["jobs"]
+    workdirs = {j.get("workdir") for j in jobs}
+    assert "active-cron-board" in workdirs
+    assert "disabled-cron-board" not in workdirs
+
+    sync_res = api_client.post("/api/plugins/zerofactory/cron/sync")
+    assert sync_res.status_code == 200
+    targets = sync_res.json()["synced_targets"]
+    assert any("active-cron-board" in t for t in targets)
+    assert all("disabled-cron-board" not in t for t in targets)

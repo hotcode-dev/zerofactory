@@ -2890,7 +2890,7 @@ var ZeroFactoryDashboard = (function(exports) {
 						},
 						{
 							cmd: "hermes zerofactory board disable <slug>",
-							desc: "Pause a board: stop active workers/scans and skip all automation without deleting data"
+							desc: "Pause a board: stop active workers/scans, skip all automation, and hide from All Boards & Cron without deleting data"
 						},
 						{
 							cmd: "hermes zerofactory board enable <slug>",
