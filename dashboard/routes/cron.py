@@ -139,6 +139,12 @@ except Exception:
             return {"copied": []}
 
 
+try:
+    from ...paths import get_hermes_home
+except (ImportError, ValueError):
+    from paths import get_hermes_home  # type: ignore
+
+
 _log = logging.getLogger(__name__)
 
 router = APIRouter()
@@ -1129,7 +1135,11 @@ def _builtin_cron_families(
 
 
 def cron_registry_summary() -> Dict[str, Any]:
-    """Registry totals for the CLI `cron list` footer."""
+    """Registry totals for the CLI `cron list` footer.
+
+    Returns every key the footer print wrapper reads (a missing key would
+    render as "None" — the CLI block in __init__.py is the only consumer).
+    """
     init_db()
     try:
         with get_db_conn() as conn:
@@ -1138,10 +1148,18 @@ def cron_registry_summary() -> Dict[str, Any]:
             ).fetchone()
     except Exception:
         total, live = 0, 0
+    # Mirror hermes core's `-p` resolution (profile_layout_root): a HERMES_HOME
+    # pointing at a profile dir (<base>/profiles/<name>) anchors at <base>, so
+    # the zf-orchestrator cron store always lives at
+    # <base>/profiles/zf-orchestrator (cf. paths.get_zerofactory_db_path).
+    home = get_hermes_home()
+    if home.parent.name == "profiles":
+        home = home.parent.parent
     return {
         "profile": ZF_CRON_PROFILE,
         "registry_rows": int(total or 0),
         "registered_jobs": int(live or 0),
+        "hermes_home": str(home / "profiles" / ZF_CRON_PROFILE),
     }
 
 

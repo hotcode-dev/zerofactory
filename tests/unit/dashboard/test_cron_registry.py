@@ -670,3 +670,66 @@ def test_no_private_hermes_cron_imports():
             if pattern.search(path.read_text(encoding="utf-8")):
                 offenders.append(str(path.relative_to(_REPO_ROOT)))
     assert offenders == [], f"private hermes cron imports found: {offenders}"
+
+
+# --- CLI footer contract (Round-1 DEFECT 1 + print-wrapper gotcha) -------------
+
+
+def test_cron_registry_summary_pins_footer_keys_and_store_home(
+    initialized_db, monkeypatch, tmp_path
+):
+    """The `cron list` footer reads summary.get('profile') and
+    summary.get('hermes_home') with NO defaults — a missing key renders as
+    "None". Pin every key the wrapper reads, and the store home it names:
+    hermes core resolves `-p zf-orchestrator` to <base>/profiles/
+    zf-orchestrator even when HERMES_HOME points at a profile dir
+    (profile_layout_root unwrapping — the store never nests under a profile)."""
+    base = (tmp_path / "hermes").resolve()  # get_hermes_home() resolves too
+    monkeypatch.setenv("HERMES_HOME", str(base))
+    summary = cron_mod.cron_registry_summary()
+    assert {
+        "profile",
+        "registry_rows",
+        "registered_jobs",
+        "hermes_home",
+    } <= set(summary)
+    assert summary["hermes_home"] == str(base / "profiles" / "zf-orchestrator")
+    # A HERMES_HOME inside a profile dir anchors at its base (never nests).
+    monkeypatch.setenv("HERMES_HOME", str(base / "profiles" / "zf-builder"))
+    assert cron_mod.cron_registry_summary()["hermes_home"] == str(
+        base / "profiles" / "zf-orchestrator"
+    )
+
+
+def test_cli_print_wrappers_reference_only_returned_keys(hermes):
+    """GOTCHA guard: the thin CLI print wrappers in __init__.py must not read
+    keys their dict-returning helpers never return — a defaultless missing key
+    renders as "None" (DEFECT 1) and a phantom key ships dead output (the
+    removed 'paused' loop). Pins both the cron list/sync blocks against the
+    live helpers."""
+    src = (_REPO_ROOT / "__init__.py").read_text(encoding="utf-8")
+    list_block = src.split('if cron_act == "list":', 1)[1].split(
+        'elif cron_act == "sync":', 1
+    )[0]
+    summary_keys = set(cron_mod.cron_registry_summary())
+    summary_refs = set(re.findall(r"summary\.get\(\s*['\"](\w+)['\"]", list_block))
+    assert summary_refs <= summary_keys, (
+        f"cron list footer reads unknown summary keys: {summary_refs - summary_keys}"
+    )
+    sync_block = src.split('elif cron_act == "sync":', 1)[1].split(
+        'elif cron_act == "add":', 1
+    )[0]
+    res_keys = set(cron_mod.sync_builtin_cron_jobs())
+    res_refs = set(re.findall(r"res\.get\(\s*['\"](\w+)['\"]", sync_block))
+    # 'error' is conditionally present (failure path) and printed with a default.
+    assert res_refs - {"error"} <= res_keys, (
+        f"cron sync wrapper reads unknown result keys: {res_refs - {'error'} - res_keys}"
+    )
+
+
+def test_cli_fallback_summary_stub_includes_hermes_home():
+    """The degraded-mode fallback stub in __init__.py must keep the same shape
+    as the real cron_registry_summary() — the footer prints hermes_home too."""
+    src = (_REPO_ROOT / "__init__.py").read_text(encoding="utf-8")
+    stub = src.split("def cron_registry_summary", 1)[1][:400]
+    assert '"hermes_home"' in stub

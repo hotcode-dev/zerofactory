@@ -251,6 +251,11 @@ except ImportError:
                 "profile": "zf-orchestrator",
                 "registry_rows": 0,
                 "registered_jobs": 0,
+                # Default-root answer for the degraded mode; the real summary
+                # resolves HERMES_HOME (incl. profile-dir unwrapping).
+                "hermes_home": str(
+                    Path.home() / ".hermes" / "profiles" / "zf-orchestrator"
+                ),
             }
 
 
@@ -1886,11 +1891,9 @@ def register(ctx: Any):
                 for t in res.get("skipped", []):
                     print(f"  • skipped {t} (already registered or paused)")
                 for t in res.get("removed", []):
-                    print(f"  ✓ removed {t} (board deleted)")
+                    print(f"  ✓ removed {t} (board deleted or paused)")
                 for t in res.get("abandoned", []):
                     print(f"  ✓ cleared abandoned reservation {t}")
-                for t in res.get("paused", []):
-                    print(f"  ⏸ paused {t} in Hermes (cron_enabled=false)")
                 for f in res.get("failed", []):
                     if isinstance(f, dict):
                         print(f"  ✗ failed {f.get('id')}: {f.get('error')}")

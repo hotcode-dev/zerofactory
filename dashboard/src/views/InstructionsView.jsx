@@ -1174,7 +1174,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
           title: "Daily Activity Statistics (Hermes cron)",
           interval: "Daily 09:00",
           tokens: "Agent synthesis (script pre-computes metrics)",
-          desc: "Registered into the Hermes cron store by 'cron sync' as an AGENT job: scripts/zf_daily_stats.py pre-computes 24h velocity, column distribution, blockers, and in-flight tasks deterministically (0 sqlite/cli tool loops), and the agent synthesizes the executive briefing and files the daily report task. Pause via the cron_enabled setting is honored at the next sync (the Hermes job is paused/resumed to match).",
+          desc: "Registered into the Hermes cron store by 'cron sync' as an AGENT job: scripts/zf_daily_stats.py pre-computes 24h velocity, column distribution, blockers, and in-flight tasks deterministically (0 sqlite/cli tool loops), and the agent synthesizes the executive briefing and files the daily report task. Pause via the cron_enabled setting is honored at the next sync: the Hermes job is unregistered and its registry row dropped (re-enabling re-creates it on the next sync).",
           badge: "Hermes cron • agent"
         },
         {
@@ -1194,7 +1194,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
           "div",
           { className: "bg-indigo-950/40 border border-indigo-800/60 rounded-2xl p-4 text-xs text-indigo-100 space-y-1.5" },
           React.createElement("p", { className: "m-0 font-semibold" }, "ℹ️ Hermes cron registration"),
-          React.createElement("p", { className: "m-0" }, "The executor-less families (daily stats, openwiki sync) have no in-process daemon: run 'hermes zerofactory cron sync' (or the Cron tab's Sync All button) to register them into the real Hermes cron store of the zf-orchestrator profile. Sync is idempotent and reconciles drift: stale Hermes ids are re-registered, jobs of deleted boards are removed, and paused families (cron_enabled=false) are paused/resumed in Hermes to match."),
+          React.createElement("p", { className: "m-0" }, "The executor-less families (daily stats, openwiki sync) have no in-process daemon: run 'hermes zerofactory cron sync' (or the Cron tab's Sync All button) to register them into the real Hermes cron store of the zf-orchestrator profile. Sync is idempotent and reconciles drift: stale Hermes ids are re-registered, jobs of deleted boards are removed, and paused families (cron_enabled=false) are unregistered in Hermes (re-enabling re-creates them on the next sync)."),
           React.createElement("p", { className: "m-0 text-indigo-300" }, "Note: 'Run Now' on a built-in job triggers its in-process path and is NOT a real Hermes fire. To fire a registered Hermes job for real, use 'hermes cron run <hermes_job_id>' inside the zf-orchestrator profile.")
         ),
         crons.map((job) =>
