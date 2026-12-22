@@ -688,6 +688,16 @@ def test_run_dispatch_cycle_per_board_idle_scanning(tmp_path: Path):
             "get_scanner_cron_config",
             side_effect=mock_get_scanner_cron_config,
         ),
+        # Isolate the idle-scan wake gate from live factory state: the gate
+        # refuses to fire ("scanner_active") while ANY scanner/PO-ideation
+        # PID is tracked (~/.hermes/logs/*.pid files or the in-memory
+        # registries), so a host-side scanner mid-run would make this suite
+        # run race against the live dispatcher. Same pattern as
+        # tests/unit/dispatcher/test_scanner.py wake-gate tests.
+        patch.object(dispatcher.scanner, "get_active_scanner_pids", return_value={}),
+        patch.object(
+            dispatcher.scanner, "get_active_po_ideation_pids", return_value={}
+        ),
     ):
         res = run_dispatch_cycle(db_path)
         assert res["ok"] is True

@@ -30,6 +30,24 @@ os.environ.setdefault("ZEROFACTORY_SKIP_PO_IDEATION", "1")
 os.environ.setdefault("ZEROFACTORY_SKIP_UPDATE_CHECK", "1")
 
 
+@pytest.fixture(autouse=True)
+def hermetic_dispatcher_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Point the cross-process dispatch lock at a per-test path for every test.
+
+    A live dispatcher cycle on the host flocks the real
+    ``~/.hermes/zerofactory_dispatcher.lock``; an in-process
+    ``run_dispatch_cycle`` call that loses the race returns
+    ``{"skipped": True}`` — a dict without the cycle counters — which makes
+    suite runs flaky against the live factory (``KeyError: 'unblocked'``,
+    empty spawn lists). Tests exercising the flock-skip path (e2e
+    concurrency tests, unit flock tests) set or patch their own lock path,
+    which takes precedence over this default.
+    """
+    monkeypatch.setenv(
+        "ZEROFACTORY_LOCK_PATH", str(tmp_path / "zerofactory_dispatcher.lock")
+    )
+
+
 @pytest.fixture
 def isolated_env() -> Iterator[dict]:
     """Preserve and restore os.environ around a test."""

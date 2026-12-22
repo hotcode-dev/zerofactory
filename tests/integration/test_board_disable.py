@@ -211,9 +211,16 @@ def test_all_boards_tasks_and_stats_hide_disabled_board(
 
 
 def test_dispatcher_and_po_wake_gate_skip_disabled_board(
-    api_client: TestClient, test_db_path: Path
+    api_client: TestClient, test_db_path: Path, monkeypatch
 ):
     """Dispatcher skips disabled boards in unblock & dispatch; PO wake-gate rejects disabled board and ignores its queued triage."""
+    # Isolate the cross-process dispatch lock (same pattern as
+    # tests/unit/dispatcher/test_egm_triage.py): a live dispatcher cycle
+    # holding the real ~/.hermes lock would make run_dispatch_cycle return
+    # {"skipped": True} — a dict without the "unblocked" key — mid-suite.
+    monkeypatch.setenv(
+        "ZEROFACTORY_LOCK_PATH", str(test_db_path.parent / "dispatcher.lock")
+    )
     import dispatcher
 
     active_slug = _create_board(api_client, "disp-active")

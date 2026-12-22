@@ -2997,15 +2997,23 @@ var ZeroFactoryDashboard = (function(exports) {
 					cmds: [
 						{
 							cmd: "hermes zerofactory cron list",
-							desc: "View active periodic health & scanner jobs"
+							desc: "View active periodic health & scanner jobs plus the Hermes cron registry footer (zf-orchestrator profile)"
 						},
 						{
 							cmd: "hermes zerofactory cron sync",
-							desc: "Sync cron definitions with Hermes scheduler"
+							desc: "Register the executor-less built-in families (daily stats, openwiki sync) into the real Hermes cron store and reconcile drift (stale ids, deleted boards, paused jobs)"
+						},
+						{
+							cmd: "hermes zerofactory cron add --name <id> --schedule <s> [--prompt <p> | --script <s>] [--no-agent] [--workdir <dir>] [--deliver <target>] [--repeat <n>]",
+							desc: "Register a custom cron job into the Hermes cron store (the 'zero-factory-' prefix is reserved for built-ins)"
+						},
+						{
+							cmd: "hermes zerofactory cron remove <zf_job_id>",
+							desc: "Remove a registered custom cron job (registry row + Hermes job)"
 						},
 						{
 							cmd: "hermes zerofactory cron run <job_id>",
-							desc: "Execute a scheduled scanner or watchdog immediately"
+							desc: "Trigger the in-process path of a built-in job immediately (note: for Hermes-registered built-ins this is NOT a real Hermes fire — use 'hermes cron run <hermes_job_id>' for that)"
 						},
 						{
 							cmd: "hermes zerofactory migrate [--status]",
@@ -3022,7 +3030,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			}, React.createElement("span", { className: "text-xs font-mono text-emerald-300 font-bold bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-700 break-all select-all shadow-xs" }, item.cmd), React.createElement("span", { className: "text-xs text-slate-200 font-medium md:text-right" }, item.desc)))))));
 		};
 		const renderCronsSection = () => {
-			return React.createElement("div", { className: "space-y-5" }, [
+			return React.createElement("div", { className: "space-y-5" }, React.createElement("div", { className: "bg-indigo-950/40 border border-indigo-800/60 rounded-2xl p-4 text-xs text-indigo-100 space-y-1.5" }, React.createElement("p", { className: "m-0 font-semibold" }, "ℹ️ Hermes cron registration"), React.createElement("p", { className: "m-0" }, "The executor-less families (daily stats, openwiki sync) have no in-process daemon: run 'hermes zerofactory cron sync' (or the Cron tab's Sync All button) to register them into the real Hermes cron store of the zf-orchestrator profile. Sync is idempotent and reconciles drift: stale Hermes ids are re-registered, jobs of deleted boards are removed, and paused families (cron_enabled=false) are unregistered in Hermes (re-enabling re-creates them on the next sync)."), React.createElement("p", { className: "m-0 text-indigo-300" }, "Note: 'Run Now' on a built-in job triggers its in-process path and is NOT a real Hermes fire. To fire a registered Hermes job for real, use 'hermes cron run <hermes_job_id>' inside the zf-orchestrator profile.")), [
 				{
 					id: "dispatcher-loop (built-in)",
 					title: "Dispatcher Loop, Process Reaper & Recovery Router",
@@ -3048,12 +3056,20 @@ var ZeroFactoryDashboard = (function(exports) {
 					badge: "Opt-In • zf-orchestrator"
 				},
 				{
+					id: "zero-factory-daily-stats",
+					title: "Daily Activity Statistics (Hermes cron)",
+					interval: "Daily 09:00",
+					tokens: "Agent synthesis (script pre-computes metrics)",
+					desc: "Registered into the Hermes cron store by 'cron sync' as an AGENT job: scripts/zf_daily_stats.py pre-computes 24h velocity, column distribution, blockers, and in-flight tasks deterministically (0 sqlite/cli tool loops), and the agent synthesizes the executive briefing and files the daily report task. Pause via the cron_enabled setting is honored at the next sync: the Hermes job is unregistered and its registry row dropped (re-enabling re-creates it on the next sync).",
+					badge: "Hermes cron • agent"
+				},
+				{
 					id: "zero-factory-openwiki-update-{slug}",
 					title: "OpenWiki Drift Detector & Refresh Gate",
-					interval: "Daily",
+					interval: "Daily 04:00 (operator-chosen default)",
 					tokens: "0 Tokens (No-Agent Mode)",
-					desc: "Runs via scripts/zf_openwiki_gate.py. Synchronizes ~/.openwiki/wiki-workspaces.json across all sibling repositories on a board and checks commit drift against openwiki/ docs. When non-doc code changes accumulate, files a deterministic docs_only Todo refresh task for zf-builder (default quality mode, dispatcher auto-commit on handoff, docs-only automerge verification) and surfaces synced/queued/running/blocked status in the Cron tab.",
-					badge: "No-Agent Mode"
+					desc: "Runs via scripts/zf_openwiki_gate.py, registered into the Hermes cron store by 'cron sync' as a NO-AGENT job (the script IS the job). Synchronizes ~/.openwiki/wiki-workspaces.json across all sibling repositories on a board and checks commit drift against openwiki/ docs. When non-doc code changes accumulate, files a deterministic docs_only Todo refresh task for zf-builder (default quality mode, dispatcher auto-commit on handoff, docs-only automerge verification) and surfaces synced/queued/running/blocked status in the Cron tab. wakeAgent=false keeps quiet runs at zero tokens.",
+					badge: "No-Agent Mode • Hermes cron"
 				}
 			].map((job) => React.createElement("div", {
 				key: job.id,
@@ -4871,6 +4887,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			const cat = getJobCategory(job);
 			const isScanner = cat === "scanner";
 			const isPoIdeation = cat === "po_ideation";
+			const isCustom = cat === "custom";
 			const isOpenWiki = cat === "openwiki";
 			const isMemory = cat === "memory";
 			const boardSlug = job.board_slug || (isScanner ? job.id.replace("zero-factory-improvement-scanner-", "") : isPoIdeation ? job.id.replace("zero-factory-po-ideation-", "") : isOpenWiki ? job.id.replace("zero-factory-openwiki-update-", "") : isMemory ? job.id.replace("zero-factory-memory-reflect-", "") : null);
@@ -4948,13 +4965,13 @@ var ZeroFactoryDashboard = (function(exports) {
 			return React.createElement("div", {
 				key: job.id,
 				className: "bg-slate-900/90 border " + (job.enabled ? "border-slate-700/80 shadow-sm" : "border-slate-800/50 opacity-75") + " rounded-xl p-4 transition-all duration-150"
-			}, React.createElement("div", { className: "flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800/80" }, React.createElement("div", { className: "flex items-start gap-2.5" }, React.createElement("span", { className: "px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider shrink-0 mt-0.5 " + (isPoIdeation ? "bg-fuchsia-950/80 text-fuchsia-300 border border-fuchsia-800/60" : isScanner ? "bg-purple-950/80 text-purple-300 border border-purple-800/60" : isOpenWiki ? "bg-sky-950/80 text-sky-300 border border-sky-800/60" : isMemory ? "bg-emerald-950/80 text-emerald-300 border border-emerald-800/60" : "bg-indigo-950/80 text-indigo-300 border border-indigo-800/60") }, isPoIdeation ? "PO Ideation" : isScanner ? "Scanner" : isOpenWiki ? "OpenWiki" : isMemory ? "Memory" : "Core"), React.createElement("div", null, React.createElement("h3", { className: "text-sm font-semibold text-white m-0" }, job.name), (isPoIdeation || isScanner) && React.createElement("p", { className: "text-[11px] text-slate-400 m-0 mt-0.5" }, isPoIdeation ? "PO Ideation (Product Proposals -> Human: triage)" : "Improvement Scanner (Tech Debt -> Todo)"), React.createElement("div", { className: "flex flex-wrap items-center gap-2 mt-1 text-[11px] text-slate-400" }, React.createElement("span", { className: "text-[10px] text-slate-400 bg-slate-950/80 px-1.5 py-0.5 rounded border border-slate-800" }, job.id), boardSlug && React.createElement("span", { className: "text-amber-400/90 font-medium" }, "Board: " + boardSlug), job.workdir && React.createElement("span", { className: "truncate max-w-xs text-slate-400 font-mono text-[10px]" }, "📁 " + job.workdir)))), React.createElement("div", { className: "flex items-center gap-2.5 shrink-0 self-end sm:self-auto" }, React.createElement("span", { className: "text-xs font-semibold " + (job.enabled ? "text-emerald-400" : "text-slate-500") }, job.enabled ? "Active" : "Paused"), React.createElement("button", {
+			}, React.createElement("div", { className: "flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800/80" }, React.createElement("div", { className: "flex items-start gap-2.5" }, React.createElement("span", { className: "px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider shrink-0 mt-0.5 " + (isPoIdeation ? "bg-fuchsia-950/80 text-fuchsia-300 border border-fuchsia-800/60" : isScanner ? "bg-purple-950/80 text-purple-300 border border-purple-800/60" : isOpenWiki ? "bg-sky-950/80 text-sky-300 border border-sky-800/60" : isCustom ? "bg-teal-950/80 text-teal-300 border border-teal-800/60" : isMemory ? "bg-emerald-950/80 text-emerald-300 border border-emerald-800/60" : "bg-indigo-950/80 text-indigo-300 border border-indigo-800/60") }, isPoIdeation ? "PO Ideation" : isScanner ? "Scanner" : isOpenWiki ? "OpenWiki" : isCustom ? "Custom" : isMemory ? "Memory" : "Core"), React.createElement("div", null, React.createElement("h3", { className: "text-sm font-semibold text-white m-0" }, job.name), (isPoIdeation || isScanner) && React.createElement("p", { className: "text-[11px] text-slate-400 m-0 mt-0.5" }, isPoIdeation ? "PO Ideation (Product Proposals -> Human: triage)" : "Improvement Scanner (Tech Debt -> Todo)"), React.createElement("div", { className: "flex flex-wrap items-center gap-2 mt-1 text-[11px] text-slate-400" }, React.createElement("span", { className: "text-[10px] text-slate-400 bg-slate-950/80 px-1.5 py-0.5 rounded border border-slate-800" }, job.id), boardSlug && React.createElement("span", { className: "text-amber-400/90 font-medium" }, "Board: " + boardSlug), job.workdir && React.createElement("span", { className: "truncate max-w-xs text-slate-400 font-mono text-[10px]" }, "📁 " + job.workdir)))), React.createElement("div", { className: "flex items-center gap-2.5 shrink-0 self-end sm:self-auto" }, React.createElement("span", { className: "text-xs font-semibold " + (job.enabled ? "text-emerald-400" : "text-slate-500") }, job.enabled ? "Active" : "Paused"), !isCustom && React.createElement("button", {
 				type: "button",
 				role: "switch",
 				"aria-checked": job.enabled,
 				onClick: () => handleToggleCronJob(job.id, job.enabled),
 				className: "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none " + (job.enabled ? "bg-emerald-600" : "bg-slate-700")
-			}, React.createElement("span", { className: "pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out " + (job.enabled ? "translate-x-4" : "translate-x-0") })))), React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 pt-3 text-xs" }, React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, React.createElement("span", { className: "px-2 py-0.5 rounded-md bg-slate-950 border border-slate-800 font-mono text-[11px] text-indigo-300 font-medium" }, "⏱️ " + (isPoIdeation ? job.schedule_display || "every " + (job.po_ideation_interval_hours || 24) + "h" : isScanner && (job.scan_on_idle || job.schedule_display === "every 10080m" || job.schedule && job.schedule.minutes === 10080) ? "on idle" : job.schedule_display || "on idle")), React.createElement("span", { className: "px-2 py-0.5 rounded-md text-[11px] font-medium border " + statusPill.cls }, statusPill.label), job.last_run_at && React.createElement("span", { className: "text-slate-400 text-[11px]" }, "Last: " + timeAgo(new Date(job.last_run_at).getTime() / 1e3)), job.custom_config && React.createElement("span", { className: "px-1.5 py-0.5 rounded text-[10px] font-semibold bg-sky-950 text-sky-300 border border-sky-800/60" }, "Customized")), React.createElement("div", { className: "flex items-center gap-2 shrink-0 ml-auto" }, React.createElement("button", {
+			}, React.createElement("span", { className: "pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out " + (job.enabled ? "translate-x-4" : "translate-x-0") })))), React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 pt-3 text-xs" }, React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, React.createElement("span", { className: "px-2 py-0.5 rounded-md bg-slate-950 border border-slate-800 font-mono text-[11px] text-indigo-300 font-medium" }, "⏱️ " + (isPoIdeation ? job.schedule_display || "every " + (job.po_ideation_interval_hours || 24) + "h" : isScanner && (job.scan_on_idle || job.schedule_display === "every 10080m" || job.schedule && job.schedule.minutes === 10080) ? "on idle" : job.schedule_display || "on idle")), React.createElement("span", { className: "px-2 py-0.5 rounded-md text-[11px] font-medium border " + statusPill.cls }, statusPill.label), job.last_run_at && React.createElement("span", { className: "text-slate-400 text-[11px]" }, "Last: " + timeAgo(new Date(job.last_run_at).getTime() / 1e3)), job.custom_config && React.createElement("span", { className: "px-1.5 py-0.5 rounded text-[10px] font-semibold bg-sky-950 text-sky-300 border border-sky-800/60" }, "Customized")), !isCustom && React.createElement("div", { className: "flex items-center gap-2 shrink-0 ml-auto" }, React.createElement("button", {
 				className: "inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-600/90 hover:bg-emerald-600 text-white shadow-xs transition-colors cursor-pointer disabled:opacity-50",
 				disabled: isRunning,
 				onClick: () => handleRunCronJob(job.id),
@@ -6098,10 +6115,13 @@ var ZeroFactoryDashboard = (function(exports) {
 		}, [loadCronJobs, showToast]);
 		const handleSyncAllCron = useCallback(async () => {
 			try {
-				showToast("Synchronizing cron jobs across all stores...", "info");
-				const res = await fetchJSON(API_BASE + "/cron/sync", { method: "POST" });
+				showToast("Registering cron jobs in the Hermes cron store...", "info");
+				const res = await fetchJSON(API_BASE + `/cron/sync`, { method: "POST" });
 				if (res && res.ok) {
-					showToast("Cron jobs synchronized successfully", "success");
+					const created = (res.created || []).length;
+					const skipped = (res.skipped || []).length;
+					const failed = (res.failed || []).length;
+					showToast(`Cron sync (${res.profile || "zf-orchestrator"}): ${created} created, ${skipped} skipped, ${failed} failed`, failed > 0 ? "error" : "success");
 					loadCronJobs();
 				} else showToast("Failed to sync cron jobs: " + (res.error || "Unknown error"), "error");
 			} catch (err) {

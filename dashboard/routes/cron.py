@@ -9,7 +9,11 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import re
+import shutil
 import sqlite3
+import subprocess
 import sys
 import time
 from datetime import datetime, timezone
@@ -34,7 +38,12 @@ try:
         get_auto_reflect_config,
         spawn_board_auto_reflect,
     )
-    from ..models import CronJobUpdate, CronToggleRequest
+    from ..models import (
+        CronAddRequest,
+        CronJobUpdate,
+        CronRemoveRequest,
+        CronToggleRequest,
+    )
 except (ImportError, ValueError):
     from db import get_db_conn, init_db, row_to_dict  # type: ignore
     from memory_service import (  # type: ignore
@@ -44,7 +53,12 @@ except (ImportError, ValueError):
         get_auto_reflect_config,
         spawn_board_auto_reflect,
     )
-    from models import CronJobUpdate, CronToggleRequest  # type: ignore
+    from models import (  # type: ignore
+        CronAddRequest,
+        CronJobUpdate,
+        CronRemoveRequest,
+        CronToggleRequest,
+    )
 
 try:
     from dispatcher.scanner import (
@@ -114,6 +128,23 @@ except Exception:
         run_dispatch_cycle = None  # type: ignore
         load_settings = None  # type: ignore
 
+try:
+    from profile_manager import ensure_script_files
+except Exception:
+    try:
+        from ..profile_manager import ensure_script_files  # type: ignore
+    except Exception:
+
+        def ensure_script_files(*args, **kwargs):  # type: ignore
+            return {"copied": []}
+
+
+try:
+    from ...paths import get_hermes_home
+except (ImportError, ValueError):
+    from paths import get_hermes_home  # type: ignore
+
+
 _log = logging.getLogger(__name__)
 
 router = APIRouter()
@@ -122,12 +153,18 @@ router = APIRouter()
 def list_builtin_jobs(
     conn: Optional[sqlite3.Connection] = None,
 ) -> List[Dict[str, Any]]:
-    """List all periodic automation / cron jobs across Zero Factory."""
+    """List all periodic automation / cron jobs across Zero Factory.
+
+    Registry-merged: builtins registered in the Hermes cron store are augmented
+    by id and custom registry jobs are appended (see _merge_cron_registry).
+    """
     init_db()
     if conn is None:
         with get_db_conn() as c:
-            return _list_builtin_jobs_with_conn(c)
-    return _list_builtin_jobs_with_conn(conn)
+            jobs = _list_builtin_jobs_with_conn(c)
+    else:
+        jobs = _list_builtin_jobs_with_conn(conn)
+    return _merge_cron_registry(jobs)
 
 
 def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
@@ -439,8 +476,8 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
                 "name": f"{slug}: OpenWiki Sync",
                 "category": "openwiki",
                 "description": f"Synchronizes architectural documentation in openwiki/ for board {slug}",
-                "schedule": {"kind": "interval", "minutes": 60},
-                "schedule_display": "Every 60m",
+                "schedule": {"kind": "cron", "expr": "0 4 * * *"},
+                "schedule_display": "Daily 04:00",
                 "enabled": openwiki_enabled,
                 "state": "running"
                 if ow_status == "running"
@@ -792,6 +829,632 @@ def reset_builtin_job(job_id: str) -> Dict[str, Any]:
     return {"ok": True, "id": job_id, "reset": True}
 
 
+# --- Hermes cron registration (ZF-owned registry) -------------------------------
+#
+# `cron sync` registers the executor-less ZF families (daily stats, openwiki
+# gate) into the real Hermes cron store of the zf-orchestrator profile via the
+# `hermes cron` CLI subprocess. The queue-check / scanner / po-ideation
+# families run in-process (dispatcher loop) and are deliberately never
+# registered here. zf_cron_registry is the concurrency lock: reserve a row
+# (hermes_job_id NULL, UNIQUE(zf_job_id)) -> `hermes cron create` -> record
+# the id. A timed-out/unparseable create KEEPS the reservation so the next
+# sync adopts the job by name instead of creating a duplicate.
+
+ZF_CRON_PROFILE = "zf-orchestrator"
+RESERVED_NAME_PREFIX = "zero-factory-"
+# Operator-chosen defaults (docs pin the daily cadence, not the hour).
+DAILY_STATS_SCHEDULE = "0 9 * * *"
+OPENWIKI_SCHEDULE = "0 4 * * *"
+_DAILY_STATS_PROMPT = (
+    "Synthesize the ZeroFactory daily metrics above into a concise executive "
+    "briefing, then create the daily report task exactly as the metrics "
+    "footer instructs."
+)
+_HERMES_CRON_TIMEOUT = 30
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+# `hermes cron list --all` shapes: 2-space-indent id + state badge; 4-space Name rows.
+_JOB_LINE_RE = re.compile(r"^  (\S+) \[(active|paused|disabled|completed)\]\s*$")
+_NAME_LINE_RE = re.compile(r"^    Name:\s+(.+?)\s*$")
+_CREATED_RE = re.compile(r"Created job:\s*(\S+)")
+_FAILED_RE = re.compile(r"Failed to create job:\s*(.*)")
+_EMPTY_STORE_MARKER = "No scheduled jobs in profile"
+
+
+def _strip_ansi(text: str) -> str:
+    return _ANSI_RE.sub("", text or "")
+
+
+def _resolve_hermes_bin() -> str:
+    """hermes binary: HERMES_BIN -> PATH -> ~/.local/bin/hermes -> 'hermes'."""
+    local = Path.home() / ".local" / "bin" / "hermes"
+    return (
+        os.environ.get("HERMES_BIN")
+        or shutil.which("hermes")
+        or (str(local) if local.exists() else "hermes")
+    )
+
+
+def _run_hermes_cron(args: List[str], timeout: int = _HERMES_CRON_TIMEOUT):
+    """Run `hermes -p zf-orchestrator <args>`; stdout/stderr piped (no TTY).
+    Never raises on non-zero exit — the caller interprets the result."""
+    return subprocess.run(
+        [_resolve_hermes_bin(), "-p", ZF_CRON_PROFILE, *args],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=False,
+    )
+
+
+class _CronStoreProbe:
+    """`hermes cron list --all` result: ok, jobs {id: {"name", "badge"}}, error."""
+
+    def __init__(
+        self, ok: bool, jobs: Optional[Dict] = None, error: Optional[str] = None
+    ):
+        self.ok = ok
+        self.jobs = jobs or {}
+        self.error = error
+
+
+def _hermes_cron_list_all() -> _CronStoreProbe:
+    """Three-way contract: job lines -> parsed store; empty-store marker ->
+    well-formed empty success; anything else -> probe failure (zero creates)."""
+    try:
+        proc = _run_hermes_cron(["cron", "list", "--all"])
+    except subprocess.TimeoutExpired:
+        return _CronStoreProbe(False, error="cron list probe timed out")
+    except Exception as e:  # defensive: missing binary etc.
+        return _CronStoreProbe(False, error=f"cron list probe error: {e}")
+    text = _strip_ansi(proc.stdout or "")
+    if proc.returncode != 0:
+        detail = _strip_ansi(proc.stderr or proc.stdout or "").strip()
+        return _CronStoreProbe(
+            False,
+            error=detail.splitlines()[0] if detail else f"exit {proc.returncode}",
+        )
+    jobs: Dict[str, Dict[str, Any]] = {}
+    current_id: Optional[str] = None
+    for line in text.splitlines():
+        m = _JOB_LINE_RE.match(line)
+        if m:
+            current_id = m.group(1)
+            jobs[current_id] = {"name": None, "badge": m.group(2)}
+            continue
+        dm = _NAME_LINE_RE.match(line)
+        if dm and current_id:
+            jobs[current_id]["name"] = dm.group(1)
+    if jobs:
+        return _CronStoreProbe(True, jobs=jobs)
+    if _EMPTY_STORE_MARKER in text:
+        return _CronStoreProbe(True)
+    return _CronStoreProbe(
+        False,
+        error="unrecognized cron list output (no job lines, no empty-store marker)",
+    )
+
+
+def _job_setting_enabled(conn: sqlite3.Connection, zf_job_id: str) -> bool:
+    """Read the cron_enabled_<zf_job_id> pause setting (default: enabled)."""
+    row = conn.execute(
+        "SELECT value FROM settings WHERE key = ?", (f"cron_enabled_{zf_job_id}",)
+    ).fetchone()
+    return row is None or str(row[0]).strip().lower() in ("1", "true", "yes")
+
+
+def _registry_rows(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
+    return [dict(r) for r in conn.execute("SELECT * FROM zf_cron_registry ORDER BY id")]
+
+
+def _reserve_registry_row(
+    conn: sqlite3.Connection, family: Dict[str, Any]
+) -> tuple[str, Optional[int]]:
+    """Committed INSERT of the reserved row — the UNIQUE(zf_job_id) lock.
+
+    Returns ("reserved", row_id) | ("conflict", None) when another process
+    reserved/registered the same name | ("locked", None) when SQLite stays
+    busy (explicit failure result, never a 500)."""
+    now = int(time.time())
+    try:
+        cur = conn.execute(
+            "INSERT INTO zf_cron_registry (zf_job_id, board_slug, hermes_name,"
+            " hermes_job_id, schedule, mode, script, prompt, workdir, deliver,"
+            " repeat_count, registered_at, last_synced_at)"
+            " VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                family["zf_job_id"],
+                family.get("board_slug"),
+                family["hermes_name"],
+                family["schedule"],
+                family.get("mode") or "agent",
+                family.get("script"),
+                family.get("prompt"),
+                family.get("workdir"),
+                family.get("deliver"),
+                family.get("repeat_count"),
+                now,
+                now,
+            ),
+        )
+        # get_db_conn does NOT commit on exit — commit explicitly or the
+        # reservation silently rolls back and defeats the UNIQUE lock (N9).
+        conn.commit()
+        return "reserved", cur.lastrowid
+    except sqlite3.IntegrityError:
+        return "conflict", None
+    except sqlite3.OperationalError as e:
+        _log.warning("cron registry busy for %s: %s", family["zf_job_id"], e)
+        return "locked", None
+
+
+def _mark_registry_registered(
+    conn: sqlite3.Connection, row_id: int, hermes_job_id: str
+) -> None:
+    conn.execute(
+        "UPDATE zf_cron_registry SET hermes_job_id = ?, last_synced_at = ? WHERE id = ?",
+        (hermes_job_id, int(time.time()), row_id),
+    )
+    conn.commit()
+
+
+def _release_registry_reservation(conn: sqlite3.Connection, row_id: int) -> None:
+    """Delete a reservation only while it is still unregistered (defensive)."""
+    conn.execute(
+        "DELETE FROM zf_cron_registry WHERE id = ? AND hermes_job_id IS NULL",
+        (row_id,),
+    )
+    conn.commit()
+
+
+def _hermes_cron_create_argv(family: Dict[str, Any]) -> List[str]:
+    argv = ["cron", "create", family["schedule"]]
+    if family.get("prompt"):
+        argv.append(family["prompt"])
+    argv += ["--name", family["hermes_name"]]
+    if family.get("script"):
+        argv += ["--script", family["script"]]
+    if family.get("mode") == "no_agent":
+        argv.append("--no-agent")
+    if family.get("workdir"):
+        argv += ["--workdir", str(family["workdir"])]
+    if family.get("deliver"):
+        argv += ["--deliver", family["deliver"]]
+    if family.get("repeat_count"):
+        argv += ["--repeat", str(family["repeat_count"])]
+    return argv
+
+
+def _create_hermes_job(
+    family: Dict[str, Any],
+) -> tuple[str, Optional[str], Optional[str]]:
+    """Run `hermes cron create`; returns (status, hermes_job_id, error).
+
+    - created: parsed "Created job: <id>" at exit 0
+    - definitive_failure: hermes refused (exit 1) or binary missing -> the
+      reservation may be deleted
+    - uncertain: timeout / unparseable output -> the create MAY have
+      persisted; the reservation is KEPT so the next sync adopts the job by
+      name instead of creating a duplicate."""
+    try:
+        proc = _run_hermes_cron(_hermes_cron_create_argv(family))
+    except subprocess.TimeoutExpired:
+        return "uncertain", None, "hermes cron create timed out"
+    except Exception as e:
+        return "definitive_failure", None, f"hermes cron create error: {e}"
+    text = _strip_ansi(proc.stdout or "") + "\n" + _strip_ansi(proc.stderr or "")
+    if proc.returncode == 0:
+        m = _CREATED_RE.search(text)
+        if m:
+            return "created", m.group(1), None
+    elif proc.returncode == 1:
+        m = _FAILED_RE.search(text)
+        if m:
+            return "definitive_failure", None, m.group(1).strip() or "unknown error"
+    return (
+        "uncertain",
+        None,
+        f"unparseable create output (exit {proc.returncode}): {' '.join(text.split())[:200]}",
+    )
+
+
+def _hermes_cron_action(job_id: str, action: str) -> tuple[bool, Optional[str]]:
+    """Run `hermes cron <action> <job_id>`; returns (ok, error)."""
+    try:
+        proc = _run_hermes_cron(["cron", action, job_id])
+    except subprocess.TimeoutExpired:
+        return False, f"hermes cron {action} timed out"
+    except Exception as e:
+        return False, f"hermes cron {action} error: {e}"
+    if proc.returncode == 0:
+        return True, None
+    detail = _strip_ansi(proc.stderr or proc.stdout or "").strip()
+    return False, (
+        f"hermes cron {action} failed: "
+        f"{detail.splitlines()[0] if detail else 'exit ' + str(proc.returncode)}"
+    )
+
+
+def _builtin_cron_families(
+    conn: sqlite3.Connection,
+) -> tuple[List[Dict[str, Any]], List[str]]:
+    """Families to register + skip reasons.
+
+    Mode contract: zero-factory-daily-stats is an AGENT job (zf_daily_stats.py
+    pre-computes the metrics and prints synthesis instructions; the agent
+    turns them into the daily report task — no --no-agent).
+    zero-factory-openwiki-update-<slug> is a NO-AGENT job (zf_openwiki_gate.py
+    IS the job: deterministic task creation + wakeAgent contract).
+
+    Only enabled boards with a resolvable repo are registered (AC3: skipped
+    with a reason otherwise). Rows for deleted boards are reaped by sync;
+    rows for disabled boards are kept — the gate script suppresses at runtime."""
+    families: List[Dict[str, Any]] = [
+        {
+            "zf_job_id": "zero-factory-daily-stats",
+            "board_slug": None,
+            "hermes_name": "zero-factory-daily-stats",
+            "schedule": DAILY_STATS_SCHEDULE,
+            "mode": "agent",
+            "script": "zf_daily_stats.py",
+            "prompt": _DAILY_STATS_PROMPT,
+        }
+    ]
+    skips: List[str] = []
+    try:
+        board_rows = conn.execute(
+            "SELECT slug FROM boards WHERE COALESCE(enabled, 1) = 1 ORDER BY slug"
+        ).fetchall()
+    except Exception:
+        board_rows = []
+    for b in board_rows:
+        slug = b["slug"] if hasattr(b, "keys") else b[0]
+        workdir: Optional[str] = None
+        if resolve_task_repo_path:
+            try:
+                p = resolve_task_repo_path(conn.cursor(), slug, None)
+                workdir = str(p) if p else None
+            except Exception:
+                workdir = None
+        if not workdir:
+            skips.append(
+                f"zero-factory-openwiki-update-{slug} (no resolvable repo path)"
+            )
+            continue
+        families.append(
+            {
+                "zf_job_id": f"zero-factory-openwiki-update-{slug}",
+                "board_slug": slug,
+                "hermes_name": f"zero-factory-openwiki-update-{slug}",
+                "schedule": OPENWIKI_SCHEDULE,
+                "mode": "no_agent",
+                "script": "zf_openwiki_gate.py",
+                "workdir": workdir,
+            }
+        )
+    return families, skips
+
+
+def cron_registry_summary() -> Dict[str, Any]:
+    """Registry totals for the CLI `cron list` footer.
+
+    Returns every key the footer print wrapper reads (a missing key would
+    render as "None" — the CLI block in __init__.py is the only consumer).
+    """
+    init_db()
+    try:
+        with get_db_conn() as conn:
+            total, live = conn.execute(
+                "SELECT COUNT(*), SUM(hermes_job_id IS NOT NULL) FROM zf_cron_registry"
+            ).fetchone()
+    except Exception:
+        total, live = 0, 0
+    # Mirror hermes core's `-p` resolution (profile_layout_root): a HERMES_HOME
+    # pointing at a profile dir (<base>/profiles/<name>) anchors at <base>, so
+    # the zf-orchestrator cron store always lives at
+    # <base>/profiles/zf-orchestrator (cf. paths.get_zerofactory_db_path).
+    home = get_hermes_home()
+    if home.parent.name == "profiles":
+        home = home.parent.parent
+    return {
+        "profile": ZF_CRON_PROFILE,
+        "registry_rows": int(total or 0),
+        "registered_jobs": int(live or 0),
+        "hermes_home": str(home / "profiles" / ZF_CRON_PROFILE),
+    }
+
+
+def _sync_cron_families() -> Dict[str, Any]:
+    """Register/reconcile the ZF cron families into the Hermes store.
+
+    Idempotent. Per registry row: board-gone -> reap (M6); paused setting ->
+    unregister + delete row (M5/AC14); healthy id -> skip; stale id -> report
+    + re-create this run (AC11c); NULL-id name match -> adopt, first match
+    wins and duplicates are logged (N13); NULL-id no match -> abandoned
+    reservation cleared. Then create absent families (reserve -> create ->
+    record). Response keeps ok/synced for existing consumers."""
+    init_db()
+    result: Dict[str, Any] = {
+        "ok": True,
+        "created": [],
+        "skipped": [],
+        "failed": [],
+        "stale": [],
+        "adopted": [],
+        "removed": [],
+        "abandoned": [],
+        "synced": 0,
+        "profile": ZF_CRON_PROFILE,
+    }
+    try:
+        # Deploy fresh scripts into profiles/zf-*/scripts for the --script
+        # sandbox. Non-fatal: script health is doctor/run-time validated.
+        try:
+            ensure_script_files()
+        except Exception as e:
+            _log.warning("ensure_script_files failed during cron sync: %s", e)
+
+        probe = _hermes_cron_list_all()
+        if not probe.ok:
+            result["ok"] = False
+            result["error"] = probe.error or "cron store probe failed"
+            return result
+
+        by_name: Dict[str, List[str]] = {}
+        for jid, meta in probe.jobs.items():
+            if meta.get("name"):
+                by_name.setdefault(meta["name"], []).append(jid)
+
+        with get_db_conn() as conn:
+            for row in _registry_rows(conn):
+                zf_id = row["zf_job_id"]
+                hermes_id = row.get("hermes_job_id")
+                if (
+                    row.get("board_slug")
+                    and not conn.execute(
+                        "SELECT 1 FROM boards WHERE slug = ?", (row["board_slug"],)
+                    ).fetchone()
+                ):
+                    # Board deleted after registration: reap job + row (M6).
+                    if hermes_id:
+                        _ok, err = _hermes_cron_action(hermes_id, "remove")
+                        if err:
+                            result["failed"].append({"id": zf_id, "error": err})
+                    conn.execute(
+                        "DELETE FROM zf_cron_registry WHERE id = ?", (row["id"],)
+                    )
+                    conn.commit()
+                    result["removed"].append(zf_id)
+                    continue
+                if not _job_setting_enabled(conn, zf_id):
+                    # Pause (AC14): unregister the live job (if any) and drop
+                    # the row; the family is never created while paused.
+                    if hermes_id and hermes_id in probe.jobs:
+                        _ok, err = _hermes_cron_action(hermes_id, "remove")
+                        if err:
+                            result["failed"].append({"id": zf_id, "error": err})
+                            continue  # keep the row; retry at the next sync
+                    conn.execute(
+                        "DELETE FROM zf_cron_registry WHERE id = ?", (row["id"],)
+                    )
+                    conn.commit()
+                    result["removed"].append(zf_id)
+                    continue
+                if hermes_id:
+                    if hermes_id in probe.jobs:
+                        result["skipped"].append(zf_id)
+                        continue
+                    # Stale id (job removed/edited outside ZF): clear it and
+                    # re-create in this same run (AC11c).
+                    result["stale"].append(zf_id)
+                    conn.execute(
+                        "DELETE FROM zf_cron_registry WHERE id = ?", (row["id"],)
+                    )
+                    conn.commit()
+                    continue
+                matches = by_name.get(row.get("hermes_name") or zf_id, [])
+                if matches:
+                    if len(matches) > 1:
+                        _log.warning(
+                            "Duplicate store names for %s: %s (using first)",
+                            zf_id,
+                            matches,
+                        )
+                    _mark_registry_registered(conn, int(row["id"]), matches[0])
+                    result["adopted"].append(zf_id)
+                else:
+                    # Abandoned reservation (crash between reserve and create,
+                    # or a failed create that never released it): clear the
+                    # row so the name is not wedged by a permanent conflict.
+                    conn.execute(
+                        "DELETE FROM zf_cron_registry WHERE id = ?", (row["id"],)
+                    )
+                    conn.commit()
+                    result["abandoned"].append(zf_id)
+
+            existing = {r["zf_job_id"] for r in _registry_rows(conn)}
+            families, skips = _builtin_cron_families(conn)
+            result["skipped"].extend(skips)
+            for family in families:
+                zf_id = family["zf_job_id"]
+                if zf_id in existing:
+                    continue
+                if not _job_setting_enabled(conn, zf_id):
+                    result["skipped"].append(zf_id)
+                    continue
+                state, row_id = _reserve_registry_row(conn, family)
+                if state == "conflict":
+                    # A concurrent add/sync reserved or registered it first.
+                    result["skipped"].append(zf_id)
+                    continue
+                if state == "locked":
+                    result["failed"].append(
+                        {"id": zf_id, "error": "database busy; try again"}
+                    )
+                    continue
+                status, hermes_job_id, err = _create_hermes_job(family)
+                if status == "created":
+                    _mark_registry_registered(
+                        conn, int(row_id or 0), hermes_job_id or ""
+                    )
+                    result["created"].append(zf_id)
+                elif status == "definitive_failure":
+                    _release_registry_reservation(conn, int(row_id or 0))
+                    result["failed"].append(
+                        {"id": zf_id, "error": err or "create failed"}
+                    )
+                else:
+                    # Uncertain: KEEP the reservation so the next sync adopts
+                    # the job by name instead of creating a duplicate.
+                    result["failed"].append(
+                        {
+                            "id": zf_id,
+                            "error": f"{err} (reservation kept; next sync adopts by name)",
+                        }
+                    )
+            result["synced"] = int(
+                conn.execute("SELECT COUNT(*) FROM zf_cron_registry").fetchone()[0]
+            )
+        return result
+    except Exception as e:
+        _log.warning("cron sync failed: %s", e)
+        result["ok"] = False
+        result["error"] = str(e)
+        return result
+
+
+def register_custom_cron_job(spec: Dict[str, Any]) -> Dict[str, Any]:
+    """Register an operator-defined custom job (reserve -> create -> record).
+
+    Validation precedes ANY subprocess call (AC4). Returns {"ok": bool, ...};
+    never raises."""
+    init_db()
+    name = str(spec.get("name") or "")
+    schedule = str(spec.get("schedule") or "").strip()
+    if not name.strip():
+        return {"ok": False, "error": "Job name is required"}
+    if name != name.strip():
+        return {"ok": False, "error": "Job name has leading/trailing whitespace"}
+    if name.startswith(RESERVED_NAME_PREFIX):
+        return {
+            "ok": False,
+            "error": f"Name '{name}' uses the reserved '{RESERVED_NAME_PREFIX}' prefix for built-in jobs",
+        }
+    if not schedule:
+        return {
+            "ok": False,
+            "error": "Schedule is required (e.g. '30m', 'every 2h', or '0 9 * * *')",
+        }
+    script = str(spec.get("script") or "").strip() or None
+    prompt = str(spec.get("prompt") or "").strip() or None
+    no_agent = bool(spec.get("no_agent"))
+    if bool(prompt) == bool(script):
+        return {
+            "ok": False,
+            "error": "Custom jobs need exactly one of --prompt or --script",
+        }
+    if no_agent and not script:
+        return {"ok": False, "error": "--no-agent requires --script"}
+    family = {
+        "zf_job_id": name,
+        "board_slug": None,
+        "hermes_name": name,
+        "schedule": schedule,
+        "mode": "no_agent" if no_agent else "agent",
+        "script": script,
+        "prompt": prompt,
+        "workdir": str(spec.get("workdir") or "").strip() or None,
+        "deliver": str(spec.get("deliver") or "").strip() or None,
+        "repeat_count": spec.get("repeat_count"),
+    }
+    with get_db_conn() as conn:
+        state, row_id = _reserve_registry_row(conn, family)
+        if state == "conflict":
+            return {"ok": False, "error": f"Job '{name}' is already registered"}
+        if state == "locked":
+            return {"ok": False, "error": "Database busy; try again"}
+    status, hermes_job_id, err = _create_hermes_job(family)
+    if status == "created":
+        with get_db_conn() as conn:
+            _mark_registry_registered(conn, int(row_id or 0), hermes_job_id or "")
+        return {"ok": True, "zf_job_id": name, "hermes_job_id": hermes_job_id}
+    if status == "definitive_failure":
+        with get_db_conn() as conn:
+            _release_registry_reservation(conn, int(row_id or 0))
+        return {"ok": False, "error": err or "hermes cron create failed"}
+    return {
+        "ok": False,
+        "error": f"{err} (reservation kept; next sync adopts by name)",
+        "zf_job_id": name,
+    }
+
+
+def unregister_custom_cron_job(zf_job_id: str) -> Dict[str, Any]:
+    """Remove a registry row and its Hermes job.
+
+    N11c: when the Hermes job was already removed externally, the error is
+    surfaced but the row is still deleted so the registry cannot wedge."""
+    init_db()
+    target = str(zf_job_id or "").strip()
+    if not target:
+        return {"ok": False, "error": "Job id is required"}
+    with get_db_conn() as conn:
+        row = conn.execute(
+            "SELECT * FROM zf_cron_registry WHERE zf_job_id = ?", (target,)
+        ).fetchone()
+        if row is None:
+            return {"ok": False, "error": f"Job '{target}' is not registered"}
+        row_dict = dict(row)
+        hermes_id = row_dict.get("hermes_job_id")
+        hermes_error: Optional[str] = None
+        if hermes_id:
+            _ok, hermes_error = _hermes_cron_action(hermes_id, "remove")
+        conn.execute("DELETE FROM zf_cron_registry WHERE id = ?", (row_dict["id"],))
+        conn.commit()
+    result: Dict[str, Any] = {
+        "ok": True,
+        "zf_job_id": target,
+        "removed_from_hermes": bool(hermes_id) and hermes_error is None,
+    }
+    if hermes_error:
+        result["hermes_error"] = hermes_error
+    return result
+
+
+def _merge_cron_registry(jobs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Merge registry state into GET /cron (pinned semantics): registered
+    builtins AUGMENT existing entries by id (registered / hermes_job_id /
+    hermes_schedule); custom jobs APPEND as category "custom" entries
+    (carrying name for the modal title). Ids are never duplicated."""
+    try:
+        with get_db_conn() as conn:
+            rows = _registry_rows(conn)
+    except Exception:
+        return jobs
+    by_id = {str(j.get("id")): j for j in jobs}
+    for row in rows:
+        zf_id = row["zf_job_id"]
+        entry = by_id.get(zf_id)
+        if entry is not None:
+            entry["registered"] = bool(row.get("hermes_job_id"))
+            entry["hermes_job_id"] = row.get("hermes_job_id")
+            entry["hermes_schedule"] = row.get("schedule")
+        else:
+            jobs.append(
+                {
+                    "id": zf_id,
+                    "name": zf_id,
+                    "category": "custom",
+                    "schedule_display": row.get("schedule"),
+                    "enabled": True,
+                    "state": "scheduled",
+                    "last_status": "registered",
+                    "hermes_job_id": row.get("hermes_job_id"),
+                    "registered": bool(row.get("hermes_job_id")),
+                }
+            )
+    return jobs
+
+
 @router.get("/cron")
 def get_builtin_cron_jobs():
     """List all built-in Zero Factory cron jobs and their current runtime status."""
@@ -838,8 +1501,35 @@ def toggle_cron_scheduler(req: CronToggleRequest | None = None):
 
 @router.post("/cron/sync")
 def sync_builtin_cron_jobs():
-    """Ensure all built-in Zero Factory cron jobs are registered and synchronized."""
-    return ensure_builtin_cron_jobs()
+    """Register/reconcile built-in Zero Factory cron jobs in the Hermes cron store.
+
+    Endpoint name is load-bearing: dashboard/plugin_api.py imports
+    ``sync_builtin_cron_jobs`` by name in both fallback import blocks.
+    """
+    return _sync_cron_families()
+
+
+@router.post("/cron/add")
+def add_custom_cron_job(req: CronAddRequest):
+    """Register an operator-defined custom cron job into the Hermes cron store."""
+    data = req.model_dump() if hasattr(req, "model_dump") else req.dict()
+    res = register_custom_cron_job(data)
+    if not res.get("ok"):
+        error = str(res.get("error") or "Failed to register job")
+        status = 409 if "already registered" in error else 400
+        raise HTTPException(status_code=status, detail=error)
+    return res
+
+
+@router.post("/cron/remove")
+def remove_custom_cron_job(req: CronRemoveRequest):
+    """Remove a registered custom cron job (registry row + Hermes job)."""
+    res = unregister_custom_cron_job(req.zf_job_id)
+    if not res.get("ok"):
+        error = str(res.get("error") or "Failed to remove job")
+        status = 404 if "not registered" in error else 400
+        raise HTTPException(status_code=status, detail=error)
+    return res
 
 
 @router.post("/cron/{job_id}/run")
