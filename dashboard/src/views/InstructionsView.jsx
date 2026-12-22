@@ -1063,7 +1063,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
           cmds: [
             { cmd: "hermes zerofactory list", desc: "List all active tickets across all boards" },
             { cmd: "hermes zerofactory list --board <slug> --status running", desc: "Filter tickets by board and status" },
-            { cmd: "hermes zerofactory create \"<title>\" --description \"<desc>\" --board <slug> --priority P1", desc: "Create a new ticket" },
+            { cmd: "hermes zerofactory create \"<title>\" --description \"<desc>\" --board <slug> --priority P1", desc: "Create a new ticket (background workers add --source po_ideation|idle_scanner; po_ideation clamps to triage/human/P3)" },
             { cmd: "hermes zerofactory triage <task_id> --mode grill|egm|auto-egm", desc: "Dispatch a triage task to Grill-with-Docs, Sequential EGM, or Standalone Auto EGM (non-interactive draft + audit -> human approval)" },
             { cmd: "hermes zerofactory approve <task_id> [--split]", desc: "Approve triage specification and promote/split to Todo" },
             { cmd: "hermes zerofactory reject <task_id> --feedback \"...\"", desc: "Request spec revision back to zf-orchestrator" },

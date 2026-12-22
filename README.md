@@ -125,7 +125,7 @@ hermes zerofactory setup-openwiki --board <slug>    # Generate openwiki/ agent d
 
 # Tasks
 hermes zerofactory list [--status running] [--assignee zf-builder]
-hermes zerofactory create "<title>" [--board <slug>] [--target-repos api,web]
+hermes zerofactory create "<title>" [--board <slug>] [--target-repos api,web] [--source po_ideation|idle_scanner]
 hermes zerofactory triage <task_id> --mode grill|egm|auto-egm
 hermes zerofactory import-gh-issue <number> [--board <slug>]
 hermes zerofactory approve <task_id> [--split]

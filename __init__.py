@@ -478,6 +478,12 @@ def register(ctx: Any):
             default=None,
             help="Actor creating the task (defaults to HERMES_PROFILE or 'user')",
         )
+        p_create.add_argument(
+            "--source",
+            choices=["po_ideation", "idle_scanner"],
+            default=None,
+            help="Background-worker provenance (po_ideation clamps to triage/human/P3)",
+        )
 
         # import-gh-issue
         p_import_gh = subparsers.add_parser(
@@ -1281,8 +1287,17 @@ def register(ctx: Any):
                 if tags_arg
                 else None
             )
-            is_po_ideation_env = os.environ.get("ZEROFACTORY_PO_IDEATION") == "1"
-            is_idle_scan_env = os.environ.get("ZEROFACTORY_IDLE_SCAN") == "1"
+            # Explicit --source wins: Hermes >=1.0.8 terminal children no longer inherit
+            # the launcher's ZEROFACTORY_* env, so the env check is only a fallback.
+            source_arg = getattr(args, "source", None)
+            is_po_ideation_env = (
+                source_arg == "po_ideation"
+                or os.environ.get("ZEROFACTORY_PO_IDEATION") == "1"
+            )
+            is_idle_scan_env = (
+                source_arg == "idle_scanner"
+                or os.environ.get("ZEROFACTORY_IDLE_SCAN") == "1"
+            )
             create_status = "triage" if is_po_ideation_env else args.status
             create_priority = "P3" if is_po_ideation_env else args.priority
             create_assignee = "human" if is_po_ideation_env else args.assignee

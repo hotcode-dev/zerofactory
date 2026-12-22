@@ -206,7 +206,19 @@ def _read_log_tail(log_path: Path | None, max_chars: int = 500) -> str:
             if size > 4096:
                 f.seek(size - 4096)
             raw = f.read().decode("utf-8", errors="replace")
-        lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
+        # Drop Hermes session footer (Resume/Session/Duration/Messages) so the tail shows the real cause.
+        footer = (
+            "Resume this session",
+            "hermes --resume",
+            "Session:",
+            "Duration:",
+            "Messages:",
+        )
+        lines = [
+            ln.strip()
+            for ln in raw.splitlines()
+            if ln.strip() and not ln.strip().startswith(footer)
+        ]
         if not lines:
             return ""
         return " | ".join(lines[-3:])[:max_chars]
@@ -231,15 +243,9 @@ def _record_po_ideation_outcome(
     if timed_out:
         status = "timed_out"
         error_msg = f"PO ideation timed out after {PO_IDEATION_TIMEOUT_SECONDS}s"
-    elif exit_code is not None and exit_code != 0:
-        status = "failed"
-        tail = _read_log_tail(log_path, max_chars=420)
-        error_msg = (
-            f"Exited with code {exit_code}: {tail}"
-            if tail
-            else f"PO ideation worker exited with code {exit_code}"
-        )[:500]
     else:
+        # Check for a filed proposal even on non-zero exit: Hermes exits 1 when the
+        # --max-turns budget is exhausted, often after the proposal was already filed.
         filed = False
         if eff_db.exists():
             try:
@@ -265,7 +271,18 @@ def _record_po_ideation_outcome(
                 _log.debug(
                     "Could not inspect filed PO proposal for '%s': %s", board_slug, e
                 )
-        status = "filed" if filed else "no_proposal"
+        if filed:
+            status = "filed"
+        elif exit_code is not None and exit_code != 0:
+            status = "failed"
+            tail = _read_log_tail(log_path, max_chars=420)
+            error_msg = (
+                f"Exited with code {exit_code}: {tail}"
+                if tail
+                else f"PO ideation worker exited with code {exit_code}"
+            )[:500]
+        else:
+            status = "no_proposal"
 
     _write_settings_kv(
         {
@@ -1031,7 +1048,7 @@ def spawn_board_scanner(
         "real bugs, duplicate logic, or net-LOC-reducing simplifications (never cosmetic or "
         "speculative rewrites). (2) Cite exact file/line references and the Ponytail rung. "
         f"(3) File AT MOST {eff_slots} task(s) in `todo` assigned to `zf-builder` "
-        "(`--status todo --assignee zf-builder`) so the dispatcher can pick them up. "
+        "(`--status todo --assignee zf-builder --source idle_scanner`) so the dispatcher can pick them up. "
         "(4) Never file a task that duplicates or overlaps an open PR or non-done task listed below. "
         "(5) If no verified high-signal issue meets the Ponytail bar, exit immediately with 0 tasks filed — "
         "do not invent low-signal work."
@@ -1153,11 +1170,12 @@ def _build_po_ideation_prompt(board_slug: str, digest: str) -> str:
         "or anything overlapping existing/completed tasks or previously dismissed proposals listed below.\n\n"
         "### Filing Protocol\n"
         "- If you identify one clear, non-duplicate, grounded proposal, file it via:\n"
-        f'  hermes zerofactory create "<concise title>" --board {board_slug} --description "<markdown>"\n'
+        f'  hermes zerofactory create "<concise title>" --board {board_slug} --source po_ideation --description "<markdown>"\n'
+        "- `--source po_ideation` is REQUIRED; it makes Zero Factory clamp the proposal to "
+        "`status=triage`, `assignee=human`, `priority=P3`. Do not verify or adjust these fields afterwards.\n"
         "- Your `--description` MUST begin with:\n"
         "  `## Grounding Provenance`\n"
         "  citing the exact tier (Tier 1 or Tier 2), source file/section, user value, and concrete acceptance criteria.\n"
-        "- Zero Factory automatically clamps PO proposals to `status=triage`, `assignee=human`, `priority=P3`, and `source=po_ideation`.\n"
         "- Do NOT run `move`, `approve`, `split`, `memory add`, or mutate repository files.\n"
         "- If no grounded, non-duplicate proposal meets the bar, exit 0 without calling `create`.\n\n"
         f"{digest}"

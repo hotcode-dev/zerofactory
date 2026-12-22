@@ -2862,7 +2862,7 @@ var ZeroFactoryDashboard = (function(exports) {
 						},
 						{
 							cmd: "hermes zerofactory create \"<title>\" --description \"<desc>\" --board <slug> --priority P1",
-							desc: "Create a new ticket"
+							desc: "Create a new ticket (background workers add --source po_ideation|idle_scanner; po_ideation clamps to triage/human/P3)"
 						},
 						{
 							cmd: "hermes zerofactory triage <task_id> --mode grill|egm|auto-egm",

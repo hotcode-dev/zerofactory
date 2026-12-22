@@ -569,7 +569,7 @@ On `thorough` boards, workers also receive `--reasoning high` as a floor (omitte
 | `ZEROFACTORY_SKIP_GIT` | unset | disables all git/PR handling (tests) |
 | `ZEROFACTORY_SKIP_WORKER_SPAWN` | unset | claim tasks but don't spawn LLM workers (also skips scanner & PO ideation spawns) |
 | `ZEROFACTORY_SKIP_PO_IDEATION` | unset | skip spawning Scheduled PO Ideation background workers (tests/maintenance) |
-| `ZEROFACTORY_PO_IDEATION` | unset | set to `1` in PO Ideation child env; restricts CLI to read commands + `create` and clamps created tasks to `P3` `triage` `human` with `source="po_ideation"` |
+| `ZEROFACTORY_PO_IDEATION` | unset | set to `1` in PO Ideation child env; restricts CLI to read commands + `create` and clamps created tasks to `P3` `triage` `human` with `source="po_ideation"`. Hermes >=1.0.8 terminal children may not inherit it, so the PO prompt also passes `create --source po_ideation` (same clamp); the idle scanner prompt passes `--source idle_scanner` |
 | `ZEROFACTORY_WORKFLOW_KIND` | unset | set to `auto_egm` in Auto EGM child env; blocks `approve`, `split`, `move`, `memory add`, and status updates |
 | `ZEROFACTORY_SKIP_DISPATCHER` / `ZEROFACTORY_DISABLE_DISPATCHER` | unset | don't auto-start/trigger dispatch |
 | `ZEROFACTORY_SKIP_PRECOMMIT` | unset | gate returns pass without running |

@@ -437,6 +437,8 @@ def test_spawn_board_po_ideation_env_guards_and_cli_flags(tmp_path):
             assert not captured["exit_path"].endswith(".exit")
             popen_env = mock_popen.call_args.kwargs["env"]
             assert popen_env["ZEROFACTORY_PO_IDEATION"] == "1"
+            # Hermes terminal children don't inherit launcher env; prompt must pass the flag.
+            assert "--source po_ideation" in cmd[cmd.index("-q") + 1]
             assert "po_ideation_board-a" in scanner.get_active_background_pids()
             assert (
                 tmp_path / "logs" / "po_ideation_board-a.pid"
@@ -552,8 +554,18 @@ def test_reap_active_scanners_records_po_outcomes_and_enforces_timeout(tmp_path)
                 == "filed"
             )
 
-        # 4. Non-zero exit -> failed with bounded log tail
-        (logs_dir / "po_ideation_board-a.log").write_text("boom: API 500 error\n")
+        # 4. Non-zero exit (new run, nothing filed) -> failed with footer-free log tail
+        with sqlite3.connect(str(db_path)) as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO settings VALUES ('po_ideation_last_run_at_board-a', ?, ?)",
+                (str(now + 25), now + 25),
+            )
+            conn.commit()
+        (logs_dir / "po_ideation_board-a.log").write_text(
+            "boom: API 500 error\n\nResume this session with:\n"
+            "  hermes --resume local-x -p zf-orchestrator\n\n"
+            "Session:        local-x\nDuration:       7m 7s\nMessages:       58\n"
+        )
         proc_fail = MagicMock(pid=60004)
         proc_fail.poll.return_value = 1
         scanner._active_po_ideations["board-a"] = proc_fail
@@ -578,6 +590,41 @@ def test_reap_active_scanners_records_po_outcomes_and_enforces_timeout(tmp_path)
                 "SELECT value FROM settings WHERE key = 'po_ideation_last_error_board-a'"
             ).fetchone()[0]
             assert "API 500 error" in err_msg
+            assert "Session:" not in err_msg
+
+        # 5. Non-zero exit (e.g. --max-turns exhausted) after filing -> filed, not failed
+        with sqlite3.connect(str(db_path)) as conn:
+            conn.execute(
+                "INSERT INTO tasks VALUES ('zf-po-late', 'board-a', 'Late Idea', 'triage', 'human', 'P3', NULL, ?, ?, ?)",
+                (json.dumps({"source": "po_ideation"}), now + 26, now + 26),
+            )
+            conn.commit()
+        proc_budget = MagicMock(pid=60005)
+        proc_budget.poll.return_value = 1
+        scanner._active_po_ideations["board-a"] = proc_budget
+        with (
+            patch.object(scanner, "get_hermes_home", return_value=tmp_path),
+            patch.object(
+                scanner,
+                "get_process_exit_code",
+                return_value=(ProcessState.COMPLETED, 1),
+            ),
+            patch.object(scanner, "cleanup_process_artifacts"),
+        ):
+            assert scanner.reap_active_scanners(now=now + 40, db_path=db_path) == 1
+        with sqlite3.connect(str(db_path)) as conn:
+            assert (
+                conn.execute(
+                    "SELECT value FROM settings WHERE key = 'po_ideation_last_status_board-a'"
+                ).fetchone()[0]
+                == "filed"
+            )
+            assert (
+                conn.execute(
+                    "SELECT value FROM settings WHERE key = 'po_ideation_last_error_board-a'"
+                ).fetchone()[0]
+                == ""
+            )
     finally:
         _active_scanners.clear()
         scanner._active_po_ideations.clear()

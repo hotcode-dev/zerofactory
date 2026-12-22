@@ -186,6 +186,14 @@ gh pr view task/<task_id> --json state,reviewDecision,mergeable
    `2` review rounds per PR on `default` boards or `3` on `thorough` boards). A task that exhausts one moves to `blocked` — that is the
    system asking for a human, not a hang.
 6. **`thorough` mode timeouts & non-reasoning endpoints.** Enabling `quality_mode: thorough` bumps reasoning effort to at least `high` and raises turn floors (`150/120/80/45`). If a non-reasoning endpoint rejects `--reasoning high` with HTTP 400, set `agent.reasoning_effort: none` (or a per-model entry in `agent.reasoning_overrides`) in `~/.hermes/config.yaml` and run `hermes zerofactory sync-profiles`. If a slow local model hits `inactivity_timeout_seconds` (default 900s) or `task_timeout_seconds` (default 3600s) during long reasoning turns, raise those timeouts in Dashboard Settings. Run `hermes zerofactory doctor` to spot `profile_llm_config` drift between `~/.hermes/config.yaml` and `zf-*/config.yaml`.
+7. **Hermes terminal children don't inherit the launcher's `ZEROFACTORY_*` env (Hermes >=1.0.8).**
+   The agent's `terminal` tool builds its env from a shell snapshot, so `ZEROFACTORY_PO_IDEATION=1` /
+   `ZEROFACTORY_IDLE_SCAN=1` set on the worker process never reach `hermes zerofactory create`. Symptom:
+   PO proposals land as `source=operator` with `P2` instead of `human`/`P3`, and the worker spends its turn budget
+   investigating, then exits `1` (`Iteration budget reached`). The PO and scanner prompts now pass
+   `create --source po_ideation|idle_scanner` explicitly. PO runs that filed a proposal before exiting
+   non-zero are recorded as `filed`, and the error tail ignores the Hermes `Session:/Duration:` footer.
+   The read-only CLI guard for PO sessions is still env-based, so don't rely on it under these Hermes versions.
 
 ---
 

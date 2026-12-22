@@ -572,6 +572,34 @@ class TestZeroFactoryCLIE2E(unittest.TestCase):
         )
         self.assertIn("[rejected_proposal]", out_madd)
 
+        # 4. Explicit --source po_ideation clamps without the env var (Hermes >=1.0.8
+        # terminal children no longer inherit the launcher's ZEROFACTORY_* env).
+        out_src = self._run_cli(
+            [
+                "create",
+                "PO CLI Source Flag Idea",
+                "--board",
+                "po-cli",
+                "--priority",
+                "P0",
+                "--assignee",
+                "zf-builder",
+                "--source",
+                "po_ideation",
+            ]
+        )
+        m_src = re.search(r"Created task (\S+):", out_src)
+        self.assertIsNotNone(m_src)
+        with sqlite3.connect(str(self.db_path)) as conn:
+            row = conn.execute(
+                "SELECT status, assignee, priority, metadata FROM tasks WHERE id = ?",
+                (m_src.group(1),),
+            ).fetchone()
+            self.assertEqual(row[:3], ("triage", "human", "P3"))
+            self.assertEqual(json.loads(row[3]).get("source"), "po_ideation")
+            conn.execute("DELETE FROM tasks WHERE id = ?", (m_src.group(1),))
+            conn.commit()
+
 
 if __name__ == "__main__":
     unittest.main()
