@@ -11,15 +11,43 @@ Pre-computes ZeroFactory analytics and Kanban metrics deterministically:
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import sys
 import time
 from pathlib import Path
 from typing import Any
 
-_PLUGIN_ROOT = str(Path(__file__).resolve().parent.parent)
-if _PLUGIN_ROOT not in sys.path:
-    sys.path.insert(0, _PLUGIN_ROOT)
+# Ensure the ZeroFactory root (which owns paths.py) is importable from every
+# deployment location. The Hermes cron script runner only puts the script's own
+# directory and the hermes-agent repo root on sys.path, so from the deployed
+# location (profiles/zf-*/scripts/) a naive parent.parent bootstrap resolves to
+# the profile home — which has no paths.py. Use the same candidate-roots
+# bootstrap as zf_openwiki_gate.py: ZEROFACTORY_ROOT env override, the plugin
+# symlink under HERMES_HOME/plugins/zerofactory, and the repo checkout fallback.
+SCRIPT_DIR = Path(__file__).resolve().parent
+_hermes_home_env = os.environ.get("HERMES_HOME")
+_hermes_home_path = (
+    Path(_hermes_home_env).expanduser().resolve()
+    if _hermes_home_env
+    else Path.home() / ".hermes"
+)
+
+candidate_roots = [
+    SCRIPT_DIR.parent,
+    _hermes_home_path / "plugins" / "zerofactory",
+    Path.home() / "git" / "hotcode-dev" / "zerofactory",
+]
+if os.environ.get("ZEROFACTORY_ROOT"):
+    candidate_roots.insert(0, Path(os.environ["ZEROFACTORY_ROOT"]))
+
+for candidate in candidate_roots:
+    try:
+        resolved = candidate.resolve()
+        if resolved.is_dir() and str(resolved) not in sys.path:
+            sys.path.insert(0, str(resolved))
+    except Exception:
+        pass
 
 from paths import get_zerofactory_db_path  # noqa: E402
 

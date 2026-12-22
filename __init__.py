@@ -207,16 +207,24 @@ except ImportError:
 
 try:
     from .dashboard.routes.cron import (
+        cron_registry_summary,
         ensure_builtin_cron_jobs,
         list_builtin_jobs,
+        register_custom_cron_job,
+        sync_builtin_cron_jobs,
         trigger_builtin_job,
+        unregister_custom_cron_job,
     )
 except ImportError:
     try:
         from dashboard.routes.cron import (
+            cron_registry_summary,
             ensure_builtin_cron_jobs,
             list_builtin_jobs,
+            register_custom_cron_job,
+            sync_builtin_cron_jobs,
             trigger_builtin_job,
+            unregister_custom_cron_job,
         )  # type: ignore
     except ImportError:
 
@@ -228,6 +236,22 @@ except ImportError:
 
         def trigger_builtin_job(*args, **kwargs):  # type: ignore
             return {"ok": False, "error": "Cron subsystem not available"}
+
+        def sync_builtin_cron_jobs(*args, **kwargs):  # type: ignore
+            return {"ok": False, "error": "Cron subsystem not available"}
+
+        def register_custom_cron_job(*args, **kwargs):  # type: ignore
+            return {"ok": False, "error": "Cron subsystem not available"}
+
+        def unregister_custom_cron_job(*args, **kwargs):  # type: ignore
+            return {"ok": False, "error": "Cron subsystem not available"}
+
+        def cron_registry_summary(*args, **kwargs):  # type: ignore
+            return {
+                "profile": "zf-orchestrator",
+                "registry_rows": 0,
+                "registered_jobs": 0,
+            }
 
 
 try:
@@ -835,8 +859,34 @@ def register(ctx: Any):
             "list", help="List built-in Zero Factory cron jobs and status"
         )
         cron_subs.add_parser(
-            "sync", help="Synchronize built-in cron jobs with Hermes cron storage"
+            "sync",
+            help="Register built-in cron jobs into the Hermes cron store (zf-orchestrator profile) and reconcile drift",
         )
+        p_cron_add = cron_subs.add_parser(
+            "add", help="Register a custom cron job into the Hermes cron store"
+        )
+        p_cron_add.add_argument("--name", required=True, help="Unique job name/id")
+        p_cron_add.add_argument(
+            "--schedule",
+            required=True,
+            help="Schedule grammar: '30m', 'every 2h', or a cron expression",
+        )
+        p_cron_add.add_argument("--prompt", default=None, help="Agent prompt")
+        p_cron_add.add_argument(
+            "--script", default=None, help="Bare script name (profile scripts dir)"
+        )
+        p_cron_add.add_argument(
+            "--no-agent",
+            action="store_true",
+            help="Run the script with no LLM (stdout delivered verbatim)",
+        )
+        p_cron_add.add_argument("--workdir", default=None, help="Absolute workdir")
+        p_cron_add.add_argument("--deliver", default=None, help="Delivery target")
+        p_cron_add.add_argument("--repeat", type=int, default=None, help="Repeat count")
+        p_cron_remove = cron_subs.add_parser(
+            "remove", help="Remove a registered custom cron job"
+        )
+        p_cron_remove.add_argument("zf_job_id", help="Registry job id to remove")
         p_cron_run = cron_subs.add_parser(
             "run", help="Trigger immediate execution of a built-in cron job"
         )
@@ -1803,15 +1853,80 @@ def register(ctx: Any):
                     st = str(j.get("state") or "scheduled")
                     ls = str(j.get("last_status") or "-")
                     lr = str(j.get("last_run_at") or "-")
-                    print(f"{jid:<36} {sch:<14} {st:<10} {ls:<12} {lr}")
+                    reg = ""
+                    if j.get("registered"):
+                        reg = f"  [hermes:{j.get('hermes_job_id') or 'reserved'}]"
+                    print(f"{jid:<36} {sch:<14} {st:<10} {ls:<12} {lr}{reg}")
+                summary = cron_registry_summary()
                 print()
-            elif cron_act == "sync":
-                res = ensure_builtin_cron_jobs()
                 print(
-                    f"Synced builtin cron jobs: added {res.get('added', 0)}, updated {res.get('updated', 0)} across {len(res.get('synced_targets', []))} targets."
+                    f"Hermes cron registry (profile: {summary.get('profile')}): "
+                    f"{summary.get('registered_jobs', 0)}/{summary.get('registry_rows', 0)} "
+                    f"registry rows registered at {summary.get('hermes_home')}"
                 )
-                for t in res.get("synced_targets", []):
-                    print(f"  ✓ {t}")
+                print(
+                    "Run 'hermes zerofactory cron sync' to register the executor-less "
+                    "families (daily stats, openwiki sync) into the Hermes cron store."
+                )
+            elif cron_act == "sync":
+                res = sync_builtin_cron_jobs()
+                if not res.get("ok"):
+                    print(f"✗ Cron sync failed: {res.get('error', 'unknown error')}")
+                    sys.exit(1)
+                print(
+                    f"Cron sync (profile: {res.get('profile')}): "
+                    f"created {len(res.get('created', []))}, "
+                    f"skipped {len(res.get('skipped', []))}, "
+                    f"failed {len(res.get('failed', []))}."
+                )
+                for t in res.get("created", []):
+                    print(f"  ✓ created {t}")
+                for t in res.get("adopted", []):
+                    print(f"  ✓ adopted {t} (re-linked existing Hermes job)")
+                for t in res.get("skipped", []):
+                    print(f"  • skipped {t} (already registered or paused)")
+                for t in res.get("removed", []):
+                    print(f"  ✓ removed {t} (board deleted)")
+                for t in res.get("abandoned", []):
+                    print(f"  ✓ cleared abandoned reservation {t}")
+                for t in res.get("paused", []):
+                    print(f"  ⏸ paused {t} in Hermes (cron_enabled=false)")
+                for f in res.get("failed", []):
+                    if isinstance(f, dict):
+                        print(f"  ✗ failed {f.get('id')}: {f.get('error')}")
+                    else:
+                        print(f"  ✗ failed {f}")
+            elif cron_act == "add":
+                res = register_custom_cron_job(
+                    {
+                        "name": args.name,
+                        "schedule": args.schedule,
+                        "prompt": args.prompt,
+                        "script": args.script,
+                        "no_agent": args.no_agent,
+                        "workdir": args.workdir,
+                        "deliver": args.deliver,
+                        "repeat_count": args.repeat,
+                    }
+                )
+                if res.get("ok"):
+                    print(
+                        f"✓ Registered custom cron job '{res.get('zf_job_id')}' "
+                        f"(hermes job: {res.get('hermes_job_id')})"
+                    )
+                else:
+                    print(f"✗ Failed to register job: {res.get('error')}")
+                    sys.exit(1)
+            elif cron_act == "remove":
+                res = unregister_custom_cron_job(args.zf_job_id)
+                if res.get("ok"):
+                    msg = f"✓ Removed cron job '{args.zf_job_id}'"
+                    if res.get("hermes_error"):
+                        msg += f" (hermes error surfaced: {res['hermes_error']}; registry row deleted anyway)"
+                    print(msg)
+                else:
+                    print(f"✗ Failed to remove job: {res.get('error')}")
+                    sys.exit(1)
             elif cron_act == "run":
                 res = trigger_builtin_job(args.job_id)
                 if res.get("ok"):

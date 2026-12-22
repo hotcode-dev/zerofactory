@@ -141,5 +141,75 @@ class TestZfDailyStatsUnit(unittest.TestCase):
             self.assertNotIn("active for -", out)
 
 
+def test_daily_stats_carries_candidate_roots_bootstrap():
+    """B2 structural guard: the naive parent.parent bootstrap must not return —
+    the deployed location (profiles/zf-*/scripts/) has no paths.py in its
+    parent, so the candidate-roots bootstrap is load-bearing."""
+    src = (REPO_ROOT / "scripts" / "zf_daily_stats.py").read_text(encoding="utf-8")
+    assert "candidate_roots" in src
+    assert '"plugins"' in src
+    assert "ZEROFACTORY_ROOT" in src
+    assert "_PLUGIN_ROOT" not in src
+
+
+def test_bootstrap_resolves_plugin_symlink_from_deployed_layout(tmp_path):
+    """B2 regression: zf_daily_stats.py must import paths.py from the deployed
+    location the way the Hermes cron script runner sees it (script dir +
+    hermes-agent repo only on sys.path, no PYTHONPATH).
+
+    Isolation (R3-Nit3): the plugins/zerofactory symlink points at a DECOY
+    root whose paths.py reports a distinctive DB path, and HOME is redirected
+    so the ~/git fallback cannot win — proving the symlink candidate is what
+    resolved, not an unrelated root.
+    """
+    import shutil
+    import subprocess
+    import sys
+
+    fake_home = tmp_path / "home"
+    prof_home = fake_home / ".hermes" / "profiles" / "zf-orchestrator"
+    prof_scripts = prof_home / "scripts"
+    prof_scripts.mkdir(parents=True)
+    shutil.copy(
+        REPO_ROOT / "scripts" / "zf_daily_stats.py",
+        prof_scripts / "zf_daily_stats.py",
+    )
+
+    # Real deployed layout: the plugin symlink lives INSIDE the profile home
+    # (profiles/zf-orchestrator/plugins/zerofactory -> plugin root), which is
+    # what HERMES_HOME/plugins/zerofactory resolves to for the cron runner.
+    decoy_root = tmp_path / "decoy_plugin_root"
+    decoy_root.mkdir()
+    decoy_db = tmp_path / "decoy_missing.db"
+    (decoy_root / "paths.py").write_text(
+        "from pathlib import Path\n"
+        "def get_zerofactory_db_path():\n"
+        f"    return Path({str(decoy_db)!r})\n"
+    )
+    plugins_dir = prof_home / "plugins"
+    plugins_dir.mkdir(parents=True)
+    os.symlink(decoy_root, plugins_dir / "zerofactory")
+
+    env = {
+        "HOME": str(fake_home),  # kills the ~/git fallback candidate
+        "HERMES_HOME": str(prof_home),  # candidate 2 = decoy via the symlink
+        "PATH": os.environ.get("PATH", ""),
+        "ZEROFACTORY_SKIP_GIT": "1",
+    }
+    # No PYTHONPATH — mirrors the Hermes cron script-runner sandbox.
+    proc = subprocess.run(
+        [sys.executable, str(prof_scripts / "zf_daily_stats.py")],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert proc.returncode == 0, proc.stderr
+    # The decoy paths.py resolved: the script reported ITS db path and exited
+    # gracefully (missing DB) — the bootstrap import chain worked end to end.
+    assert "ZeroFactory database not found at" in proc.stdout
+    assert str(decoy_db) in proc.stdout
+
+
 if __name__ == "__main__":
     unittest.main()

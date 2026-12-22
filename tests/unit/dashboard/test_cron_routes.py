@@ -1,6 +1,49 @@
 """Unit tests for dashboard/routes/cron.py endpoints."""
 
+import pytest
 from fastapi.testclient import TestClient
+
+import dashboard.routes.cron as cron_mod
+
+
+class _FakeProc:
+    def __init__(self, returncode: int = 0, stdout: str = "", stderr: str = ""):
+        self.returncode = returncode
+        self.stdout = stdout
+        self.stderr = stderr
+
+
+@pytest.fixture(autouse=True)
+def _hermes_cron_cli(monkeypatch):
+    """Module-wide hermetic fake for the Hermes cron subprocess boundary.
+
+    N10: the default probe returns a well-formed EMPTY-STORE success (the
+    literal 'No scheduled jobs in profile' marker), so test_cron_sync's
+    `ok is True` / `synced >= 1` assertions hold against the real sync engine.
+    R3-Major3: ensure_script_files is patched too, so no test can copy repo
+    scripts into the real ~/.hermes profile dirs.
+    """
+    state = {"creates": []}
+
+    def fake_run(args, timeout=30):
+        if args[:2] == ["cron", "list"]:
+            return _FakeProc(
+                0,
+                "No scheduled jobs in profile 'zf-orchestrator'.\n"
+                "Create one with 'hermes cron create ...' or the /cron command in chat.\n",
+            )
+        if args[:2] == ["cron", "create"]:
+            state["creates"].append(args)
+            jid = f"fakejob{len(state['creates']):04d}"
+            return _FakeProc(
+                0,
+                f"Created job: {jid}\n  Name: {args[args.index('--name') + 1]}\n",
+            )
+        return _FakeProc(0, "ok")
+
+    monkeypatch.setattr(cron_mod, "_run_hermes_cron", fake_run)
+    monkeypatch.setattr(cron_mod, "ensure_script_files", lambda *a, **k: {"copied": []})
+    return state
 
 
 def test_get_cron_jobs(api_client: TestClient, default_board: str):
@@ -374,6 +417,23 @@ def test_cron_list_and_sync_exclude_disabled_boards(api_client, test_db_path):
 
     sync_res = api_client.post("/api/plugins/zerofactory/cron/sync")
     assert sync_res.status_code == 200
-    targets = sync_res.json()["synced_targets"]
-    assert any("active-cron-board" in t for t in targets)
-    assert all("disabled-cron-board" not in t for t in targets)
+    body = sync_res.json()
+    # POST /cron/sync registers cron FAMILIES into the Hermes cron store and
+    # returns the family-registry contract (created/skipped/failed/...). Board-
+    # scoped families are produced only for ENABLED boards (_builtin_cron_families
+    # filters WHERE enabled = 1), so a disabled board is never referenced.
+    assert body["ok"] is True
+    assert {
+        "created",
+        "skipped",
+        "failed",
+        "stale",
+        "adopted",
+        "removed",
+        "abandoned",
+        "synced",
+        "profile",
+    } <= set(body)
+    blob = str(body)
+    assert "active-cron-board" in blob
+    assert "disabled-cron-board" not in blob

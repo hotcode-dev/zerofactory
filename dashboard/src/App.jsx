@@ -866,12 +866,18 @@ export function ZeroFactoryKanbanApp() {
 
     const handleSyncAllCron = useCallback(async () => {
       try {
-        showToast("Synchronizing cron jobs across all stores...", "info");
-        const res = await fetchJSON(API_BASE + "/cron/sync", {
+        showToast("Registering cron jobs in the Hermes cron store...", "info");
+        const res = await fetchJSON(API_BASE + `/cron/sync`, {
           method: "POST"
         });
         if (res && res.ok) {
-          showToast("Cron jobs synchronized successfully", "success");
+          const created = (res.created || []).length;
+          const skipped = (res.skipped || []).length;
+          const failed = (res.failed || []).length;
+          showToast(
+            `Cron sync (${res.profile || "zf-orchestrator"}): ${created} created, ${skipped} skipped, ${failed} failed`,
+            failed > 0 ? "error" : "success"
+          );
           loadCronJobs();
         } else {
           showToast("Failed to sync cron jobs: " + (res.error || "Unknown error"), "error");
