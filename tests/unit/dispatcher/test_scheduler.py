@@ -1290,3 +1290,66 @@ def test_run_dispatch_cycle_pins_docs_only_tasks_to_default_quality_mode(
         assert captured_kwargs[0]["quality_mode"] == "default"
         assert captured_kwargs[0]["reasoning_override"] is None
         assert captured_kwargs[0]["max_turns_override"] is None
+
+
+def test_dispatch_cycle_step4d_triggers_openwiki_sync_and_respects_cooldown(tmp_path):
+    """Step 4d runs wake-gated OpenWiki sync in-process and enforces 24h cooldown."""
+    import time
+    import dispatcher
+    from dashboard.openwiki_service import evaluate_openwiki_wake_gate
+
+    db_path = tmp_path / "openwiki_step4d.db"
+    _init_test_db(db_path)
+    lock_file = tmp_path / "dispatcher.lock"
+
+    with sqlite3.connect(str(db_path)) as conn:
+        conn.execute(
+            "INSERT INTO boards (slug, name, max_concurrent_running) VALUES ('ow-board', 'OW', 2)"
+        )
+        conn.commit()
+
+    sync_calls: list[str] = []
+
+    def fake_run_openwiki(slug, *, repo_path=None, db_path=None, now=None):
+        sync_calls.append(slug)
+        with sqlite3.connect(str(db_path)) as c:
+            c.execute(
+                "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
+                (f"openwiki_last_run_at_{slug}", str(now), now),
+            )
+            c.commit()
+        return {
+            "ok": True,
+            "created": True,
+            "status": "queued",
+            "message": "created task",
+        }
+
+    with (
+        patch.object(dispatcher, "get_dispatcher_lock_path", return_value=lock_file),
+        patch.object(dispatcher, "reap_active_scanners"),
+        patch.object(dispatcher, "clean_stale_git_locks"),
+        patch.object(dispatcher, "resolve_task_repo_path", return_value=tmp_path),
+        patch(
+            "dashboard.openwiki_service.run_openwiki_sync_for_board",
+            side_effect=fake_run_openwiki,
+        ),
+        patch.dict(os.environ, {"ZEROFACTORY_SKIP_GIT": "1"}),
+    ):
+        res1 = run_dispatch_cycle(db_path)
+        assert res1["ok"] is True
+        assert res1["openwiki_triggered"] == 1
+        assert sync_calls == ["ow-board"]
+
+        # Second cycle within 24h cooldown must be suppressed (0 extra calls).
+        res2 = run_dispatch_cycle(db_path)
+        assert res2["ok"] is True
+        assert res2["openwiki_triggered"] == 0
+        assert sync_calls == ["ow-board"]
+
+    with sqlite3.connect(str(db_path)) as conn:
+        ok, reason = evaluate_openwiki_wake_gate(
+            conn.cursor(), "ow-board", int(time.time())
+        )
+        assert ok is False
+        assert reason == "cooldown"

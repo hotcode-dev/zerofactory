@@ -1871,7 +1871,7 @@ def register(ctx: Any):
                 )
                 print(
                     "Run 'hermes zerofactory cron sync' to register the executor-less "
-                    "families (daily stats, openwiki sync) into the Hermes cron store."
+                    "daily-stats job into the Hermes cron store."
                 )
             elif cron_act == "sync":
                 res = sync_builtin_cron_jobs()

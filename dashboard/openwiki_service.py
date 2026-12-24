@@ -392,3 +392,223 @@ def sync_board_openwiki_workspace(
         }
     except Exception as e:
         return {"status": "error", "error": f"Failed to persist registry: {e}"}
+
+
+# --- Internal Dispatcher OpenWiki Sync (Wake-Gated, 0 LLM Tokens) ---------------
+
+OPENWIKI_DEFAULT_COOLDOWN_HOURS = 24
+
+
+def get_openwiki_cron_config(
+    board_slug: str,
+    *,
+    cursor: Any = None,
+    db_path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Read durable OpenWiki sync settings and runtime state from the settings KV table."""
+    import sqlite3
+
+    raw: dict[str, str] = {}
+    if cursor is not None:
+        try:
+            for row in cursor.execute("SELECT key, value FROM settings").fetchall():
+                raw[str(row[0])] = str(row[1])
+        except Exception:
+            pass
+    else:
+        try:
+            from .db import get_db_path
+        except (ImportError, ValueError):
+            from db import get_db_path  # type: ignore
+
+        eff_db = Path(db_path or os.environ.get("ZEROFACTORY_DB") or get_db_path())
+        if eff_db.exists():
+            try:
+                with sqlite3.connect(str(eff_db), timeout=5.0) as conn:
+                    for row in conn.execute(
+                        "SELECT key, value FROM settings"
+                    ).fetchall():
+                        raw[str(row[0])] = str(row[1])
+            except Exception:
+                pass
+
+    enabled_raw = raw.get(f"cron_enabled_zero-factory-openwiki-update-{board_slug}")
+    enabled = (
+        True
+        if enabled_raw is None
+        else enabled_raw.strip().lower() in ("1", "true", "yes")
+    )
+    try:
+        last_run_at = max(0, int(raw.get(f"openwiki_last_run_at_{board_slug}", "0")))
+    except (TypeError, ValueError):
+        last_run_at = 0
+
+    return {
+        "enabled": enabled,
+        "cooldown_hours": OPENWIKI_DEFAULT_COOLDOWN_HOURS,
+        "last_run_at": last_run_at,
+        "last_status": str(raw.get(f"openwiki_last_status_{board_slug}", "")).strip(),
+        "last_error": str(raw.get(f"openwiki_last_error_{board_slug}", "")).strip(),
+    }
+
+
+def evaluate_openwiki_wake_gate(
+    cursor: Any,
+    board_slug: str,
+    now: int,
+) -> tuple[bool, str]:
+    """Zero-token SQLite wake-gate deciding whether ``board_slug`` should run OpenWiki sync."""
+    try:
+        b_row = cursor.execute(
+            "SELECT COALESCE(enabled, 1) FROM boards WHERE slug = ?",
+            (board_slug,),
+        ).fetchone()
+        if b_row is not None and not bool(b_row[0]):
+            return False, "board_disabled"
+    except Exception:
+        pass
+
+    cfg = get_openwiki_cron_config(board_slug, cursor=cursor)
+    if not cfg["enabled"]:
+        return False, "disabled"
+
+    try:
+        active_row = cursor.execute(
+            """
+            SELECT id, status FROM tasks
+            WHERE board_slug = ?
+              AND status IN ('todo', 'running', 'blocked', 'triage')
+              AND (
+                  LOWER(title) LIKE '%openwiki%'
+                  OR COALESCE(metadata, '') LIKE '%"openwiki_sync"%'
+              )
+            ORDER BY created_at DESC
+            LIMIT 1
+            """,
+            (board_slug,),
+        ).fetchone()
+        if active_row:
+            return False, f"active_task:{active_row[0]}:{active_row[1]}"
+    except Exception:
+        pass
+
+    last_run_at = int(cfg["last_run_at"] or 0)
+    cooldown_sec = int(cfg["cooldown_hours"]) * 3600
+    if last_run_at > 0 and (now - last_run_at) < cooldown_sec:
+        return False, "cooldown"
+
+    return True, ""
+
+
+def _write_openwiki_kv(
+    board_slug: str,
+    *,
+    last_run_at: int,
+    status: str,
+    error: str = "",
+    db_path: str | Path | None = None,
+) -> None:
+    """Persist durable OpenWiki sync status into the settings KV table."""
+    import sqlite3
+
+    try:
+        from .db import get_db_path
+    except (ImportError, ValueError):
+        from db import get_db_path  # type: ignore
+
+    eff_db = Path(db_path or os.environ.get("ZEROFACTORY_DB") or get_db_path())
+    if not eff_db.exists():
+        return
+    pairs = {
+        f"openwiki_last_run_at_{board_slug}": str(last_run_at),
+        f"openwiki_last_status_{board_slug}": status,
+        f"openwiki_last_error_{board_slug}": error[:500],
+    }
+    try:
+        with sqlite3.connect(str(eff_db), timeout=5.0) as conn:
+            conn.execute("PRAGMA busy_timeout=5000;")
+            for k, v in pairs.items():
+                conn.execute(
+                    "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) "
+                    "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+                    (k, v, last_run_at),
+                )
+            conn.commit()
+    except Exception:
+        pass
+
+
+def run_openwiki_sync_for_board(
+    board_slug: str,
+    *,
+    repo_path: str | Path | None = None,
+    db_path: str | Path | None = None,
+    now: int | None = None,
+) -> dict[str, Any]:
+    """Run deterministic OpenWiki sync gate for ``board_slug`` and record durable status."""
+    import time
+
+    eff_now = int(now if now is not None else time.time())
+    if not repo_path:
+        return {
+            "ok": True,
+            "skipped": True,
+            "created": False,
+            "reason": "no_repo_path",
+            "message": f"No resolvable repository path for board '{board_slug}'; skipping OpenWiki sync.",
+        }
+
+    repo_dir = Path(repo_path)
+    if not repo_dir.is_dir():
+        return {
+            "ok": True,
+            "skipped": True,
+            "created": False,
+            "reason": "repo_missing",
+            "message": f"Repository path '{repo_dir}' does not exist for board '{board_slug}'; skipping OpenWiki sync.",
+        }
+
+    try:
+        from scripts.zf_openwiki_gate import check_openwiki_gate
+
+        _wake, reason = check_openwiki_gate(
+            repo_dir, board_slug=board_slug, auto_create_task=True
+        )
+        lowered = reason.lower()
+        created = "created task" in lowered
+        if created:
+            status = "queued"
+        elif (
+            "up to date" in lowered
+            or "no new commits" in lowered
+            or "no code changes" in lowered
+        ):
+            status = "synced"
+        elif "failed to create task" in lowered:
+            status = "failed"
+        else:
+            status = "idle"
+
+        _write_openwiki_kv(
+            board_slug,
+            last_run_at=eff_now,
+            status=status,
+            error=reason if status == "failed" else "",
+            db_path=db_path,
+        )
+        return {
+            "ok": status != "failed",
+            "created": created,
+            "status": status,
+            "message": reason,
+        }
+    except Exception as e:
+        err = f"OpenWiki sync error for board '{board_slug}': {e}"
+        _write_openwiki_kv(
+            board_slug,
+            last_run_at=eff_now,
+            status="failed",
+            error=err,
+            db_path=db_path,
+        )
+        return {"ok": False, "created": False, "status": "failed", "error": err}

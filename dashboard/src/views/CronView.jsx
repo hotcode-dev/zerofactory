@@ -397,7 +397,7 @@ export function CronView(props) {
                           statusPill.label
                         ),
                         // Last Run
-                        job.last_run_at && React.createElement("span", { className: "text-slate-400 text-[11px]" }, "Last: " + timeAgo(new Date(job.last_run_at).getTime() / 1000)),
+                        job.last_run_at && React.createElement("span", { className: "text-slate-400 text-[11px]" }, "Last: " + timeAgo(typeof job.last_run_at === "number" ? (job.last_run_at > 1e12 ? job.last_run_at / 1000 : job.last_run_at) : new Date(job.last_run_at).getTime() / 1000)),
                         // Customized badge
                         job.custom_config && React.createElement("span", { className: "px-1.5 py-0.5 rounded text-[10px] font-semibold bg-sky-950 text-sky-300 border border-sky-800/60" }, "Customized")
                       ),

@@ -161,10 +161,8 @@ def test_sync_creates_families_with_correct_argv(hermes, tmp_path):
     _seed_board("reg-board", repo_dir=tmp_path)
     res = cron_mod.sync_builtin_cron_jobs()
     assert res["ok"] is True
-    assert sorted(res["created"]) == [
-        "zero-factory-daily-stats",
-        "zero-factory-openwiki-update-reg-board",
-    ]
+    # Only daily-stats is registered in Hermes cron; OpenWiki sync runs in-process.
+    assert res["created"] == ["zero-factory-daily-stats"]
     creates = {c[c.index("--name") + 1]: c for c in hermes.create_calls}
 
     daily = creates["zero-factory-daily-stats"]
@@ -174,30 +172,18 @@ def test_sync_creates_families_with_correct_argv(hermes, tmp_path):
     assert "--no-agent" not in daily
     assert any("Synthesize" in tok for tok in daily)
 
-    openwiki = creates["zero-factory-openwiki-update-reg-board"]
-    # The openwiki gate IS the job: no-agent mode + gate script + resolved workdir.
-    assert openwiki[2] == cron_mod.OPENWIKI_SCHEDULE == "0 4 * * *"
-    assert openwiki[openwiki.index("--script") + 1] == "zf_openwiki_gate.py"
-    assert "--no-agent" in openwiki
-    wd = Path(openwiki[openwiki.index("--workdir") + 1])
-    assert wd.resolve() == tmp_path.resolve()
 
-
-def test_sync_skips_in_process_disabled_and_repoless(hermes):
+def test_sync_skips_in_process_families(hermes):
     _seed_board("reg-on", enabled=1)
     _seed_board("reg-off", enabled=0)
     res = cron_mod.sync_builtin_cron_jobs()
     registered = {c[c.index("--name") + 1] for c in hermes.create_calls}
-    assert "zero-factory-openwiki-update-reg-on" not in registered  # no repo -> skip
-    assert "zero-factory-openwiki-update-reg-off" not in registered  # disabled
-    assert any(
-        "reg-on" in s and "no resolvable repo" in s for s in res["skipped"]
-    )  # AC3 skip-with-reason
-    # In-process families are never registered into Hermes.
+    # In-process families (including openwiki-update) are never registered into Hermes.
     for prefix in (
         "zero-factory-task-queue-check",
         "zero-factory-improvement-scanner-",
         "zero-factory-po-ideation-",
+        "zero-factory-openwiki-update-",
     ):
         assert not any(j.startswith(prefix) for j in registered)
     assert res["ok"] is True
@@ -210,7 +196,7 @@ def test_sync_idempotent_second_sync_skips(hermes, tmp_path):
     first_creates = len(hermes.create_calls)
     res2 = cron_mod.sync_builtin_cron_jobs()
     assert res2["created"] == []
-    assert len(res2["skipped"]) == 2
+    assert res2["skipped"] == ["zero-factory-daily-stats"]
     assert len(hermes.create_calls) == first_creates  # no duplicate creates
 
 
@@ -347,33 +333,93 @@ def test_stale_id_reported_and_recreated(hermes, tmp_path):
 
 
 def test_board_gone_reaps_job_and_row(hermes, tmp_path):
-    """AC15: board deleted after registration -> job unregistered + row reaped."""
+    """AC15: board deleted after registration -> board-scoped job unregistered + row reaped."""
     (tmp_path / ".git").mkdir()
     _seed_board("reg-board", repo_dir=tmp_path)
-    cron_mod.sync_builtin_cron_jobs()
+    hermes.store["board-job-1"] = {
+        "name": "nightly-check",
+        "badge": "active",
+    }
     with get_db_conn() as conn:
+        conn.execute(
+            "INSERT INTO zf_cron_registry "
+            "(zf_job_id, board_slug, hermes_job_id, hermes_name, schedule, mode, registered_at, last_synced_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, 1, 1)",
+            (
+                "nightly-check",
+                "reg-board",
+                "board-job-1",
+                "nightly-check",
+                "0 3 * * *",
+                "agent",
+            ),
+        )
         conn.execute("DELETE FROM boards WHERE slug = 'reg-board'")
         conn.commit()
     res = cron_mod.sync_builtin_cron_jobs()
-    assert "zero-factory-openwiki-update-reg-board" in res["removed"]
-    assert all(
-        r["zf_job_id"] != "zero-factory-openwiki-update-reg-board"
-        for r in _registry_rows()
-    )
+    assert "nightly-check" in res["removed"]
+    assert all(r["zf_job_id"] != "nightly-check" for r in _registry_rows())
     assert any(a[0] == "remove" for a in hermes.action_calls)
 
 
 def test_disabled_board_row_kept(hermes, tmp_path):
-    """AC15: board disabled (not deleted) keeps its registration — the gate
-    script suppresses at runtime via its own board-enabled check."""
+    """AC15: board disabled (not deleted) keeps its board-scoped registration."""
     (tmp_path / ".git").mkdir()
     _seed_board("reg-board", repo_dir=tmp_path)
-    cron_mod.sync_builtin_cron_jobs()
+    hermes.store["board-job-1"] = {
+        "name": "nightly-check",
+        "badge": "active",
+    }
+    with get_db_conn() as conn:
+        conn.execute(
+            "INSERT INTO zf_cron_registry "
+            "(zf_job_id, board_slug, hermes_job_id, hermes_name, schedule, mode, registered_at, last_synced_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, 1, 1)",
+            (
+                "nightly-check",
+                "reg-board",
+                "board-job-1",
+                "nightly-check",
+                "0 3 * * *",
+                "agent",
+            ),
+        )
+        conn.commit()
     _seed_board("reg-board", enabled=0, repo_dir=tmp_path)
     res = cron_mod.sync_builtin_cron_jobs()
     assert res["removed"] == []
-    assert any(
-        r["zf_job_id"] == "zero-factory-openwiki-update-reg-board"
+    assert any(r["zf_job_id"] == "nightly-check" for r in _registry_rows())
+
+
+def test_legacy_openwiki_registry_row_reaped_on_sync(hermes, tmp_path):
+    """Legacy zero-factory-openwiki-update-* rows are removed from Hermes on sync."""
+    (tmp_path / ".git").mkdir()
+    _seed_board("reg-board", repo_dir=tmp_path)
+    hermes.store["legacy-ow-1"] = {
+        "name": "zero-factory-openwiki-update-reg-board",
+        "badge": "active",
+    }
+    with get_db_conn() as conn:
+        conn.execute(
+            "INSERT INTO zf_cron_registry "
+            "(zf_job_id, board_slug, hermes_job_id, hermes_name, schedule, mode, registered_at, last_synced_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, 1, 1)",
+            (
+                "zero-factory-openwiki-update-reg-board",
+                "reg-board",
+                "legacy-ow-1",
+                "zero-factory-openwiki-update-reg-board",
+                "0 4 * * *",
+                "no_agent",
+            ),
+        )
+        conn.commit()
+    res = cron_mod.sync_builtin_cron_jobs()
+    assert res["ok"] is True
+    assert "zero-factory-openwiki-update-reg-board" in res["removed"]
+    assert "legacy-ow-1" not in hermes.store
+    assert all(
+        r["zf_job_id"] != "zero-factory-openwiki-update-reg-board"
         for r in _registry_rows()
     )
 

@@ -136,7 +136,7 @@ hermes zerofactory block <task_id> --reason "..."
 
 # Scheduled Automation (Cron tab UI or CLI)
 hermes zerofactory cron list
-hermes zerofactory cron sync   # Register the executor-less families (daily stats, openwiki sync) into the real Hermes cron store (zf-orchestrator profile); idempotent + drift reconciliation
+hermes zerofactory cron sync   # Register the executor-less daily-stats job into the real Hermes cron store (zf-orchestrator profile); idempotent + drift reconciliation
 hermes zerofactory cron add --name <job_id> --schedule "0 9 * * *" --prompt "..."   # Custom job (the 'zero-factory-' prefix is reserved for built-ins)
 hermes zerofactory cron remove <zf_job_id>
 hermes zerofactory cron run zero-factory-po-ideation-<board_slug>

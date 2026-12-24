@@ -418,10 +418,9 @@ def test_cron_list_and_sync_exclude_disabled_boards(api_client, test_db_path):
     sync_res = api_client.post("/api/plugins/zerofactory/cron/sync")
     assert sync_res.status_code == 200
     body = sync_res.json()
-    # POST /cron/sync registers cron FAMILIES into the Hermes cron store and
-    # returns the family-registry contract (created/skipped/failed/...). Board-
-    # scoped families are produced only for ENABLED boards (_builtin_cron_families
-    # filters WHERE enabled = 1), so a disabled board is never referenced.
+    # POST /cron/sync registers executor-less cron FAMILIES (daily-stats) into
+    # the Hermes cron store; per-board families (scanner, po-ideation,
+    # auto-reflect, openwiki-update) run in-process in the dispatcher loop.
     assert body["ok"] is True
     assert {
         "created",
@@ -435,5 +434,29 @@ def test_cron_list_and_sync_exclude_disabled_boards(api_client, test_db_path):
         "profile",
     } <= set(body)
     blob = str(body)
-    assert "active-cron-board" in blob
+    assert "zero-factory-daily-stats" in blob
     assert "disabled-cron-board" not in blob
+
+
+def test_scanner_last_run_at_is_iso_string(api_client, test_db_path, default_board):
+    """Scanner last_run_at is serialized as ISO-8601 UTC (not raw epoch seconds)."""
+    import sqlite3
+
+    with sqlite3.connect(str(test_db_path)) as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
+            (f"idle_scan_last_run_at_{default_board}", "1700000000", 1700000000),
+        )
+        conn.commit()
+
+    res = api_client.get("/api/plugins/zerofactory/cron")
+    assert res.status_code == 200
+    jobs = res.json()["jobs"]
+    scanner = next(
+        j
+        for j in jobs
+        if j["id"] == f"zero-factory-improvement-scanner-{default_board}"
+    )
+    assert isinstance(scanner["last_run_at"], str)
+    assert scanner["last_run_at"].startswith("2023-11-14T")
+    assert scanner["last_run_at"].endswith("+00:00")

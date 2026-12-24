@@ -58,6 +58,7 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
     scans_triggered = 0
     po_ideations_triggered = 0
     reflects_triggered = 0
+    openwiki_triggered = 0
     now = int(time.time())
 
     with _dispatcher_lock:
@@ -1031,12 +1032,53 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                                 )
                                 break
 
+                    # 4d. Wake-gated OpenWiki Sync (0 tokens, deterministic git check, at most 1 board per cycle)
+                    try:
+                        from dashboard.openwiki_service import (
+                            evaluate_openwiki_wake_gate,
+                            run_openwiki_sync_for_board,
+                        )
+                    except Exception:
+                        evaluate_openwiki_wake_gate = None  # type: ignore
+                        run_openwiki_sync_for_board = None  # type: ignore
+
+                    if evaluate_openwiki_wake_gate and run_openwiki_sync_for_board:
+                        for b_row in b_rows:
+                            board_slug = str(b_row["slug"] or "")
+                            if not board_slug:
+                                continue
+                            gate_ok, _skip_reason = evaluate_openwiki_wake_gate(
+                                cursor, board_slug, now
+                            )
+                            if not gate_ok:
+                                continue
+                            repo_for_task = _disp.resolve_task_repo_path(
+                                cursor, board_slug, None
+                            )
+                            if not repo_for_task:
+                                continue
+                            ow_res = run_openwiki_sync_for_board(
+                                board_slug,
+                                repo_path=repo_for_task,
+                                db_path=db_path,
+                                now=now,
+                            )
+                            if ow_res.get("created"):
+                                openwiki_triggered += 1
+                                _log.info(
+                                    "Triggered OpenWiki sync task for board '%s': %s",
+                                    board_slug,
+                                    ow_res.get("message", ""),
+                                )
+                            break
+
                 conn.commit()
 
             cycle_summary = (
                 f"{unblocked} unblocked, {promoted} promoted, {dispatched} dispatched, "
                 f"{reaped} reaped, {prs_opened} PRs, {scans_triggered} scans, "
-                f"{po_ideations_triggered} po_ideations, {reflects_triggered} reflects"
+                f"{po_ideations_triggered} po_ideations, {reflects_triggered} reflects, "
+                f"{openwiki_triggered} openwiki"
             )
             # Rate-limited heartbeat: repeats of an identical outcome log at most
             # once per interval; any change logs immediately.
@@ -1052,6 +1094,7 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                 "scans_triggered": scans_triggered,
                 "po_ideations_triggered": po_ideations_triggered,
                 "reflects_triggered": reflects_triggered,
+                "openwiki_triggered": openwiki_triggered,
                 "message": f"Dispatch cycle complete: {cycle_summary}.",
             }
         except Exception as e:

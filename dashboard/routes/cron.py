@@ -38,6 +38,12 @@ try:
         get_auto_reflect_config,
         spawn_board_auto_reflect,
     )
+    from ..openwiki_service import (
+        OPENWIKI_DEFAULT_COOLDOWN_HOURS,
+        evaluate_openwiki_wake_gate,
+        get_openwiki_cron_config,
+        run_openwiki_sync_for_board,
+    )
     from ..models import (
         CronAddRequest,
         CronJobUpdate,
@@ -52,6 +58,12 @@ except (ImportError, ValueError):
         get_active_reflect_boards,
         get_auto_reflect_config,
         spawn_board_auto_reflect,
+    )
+    from openwiki_service import (  # type: ignore
+        OPENWIKI_DEFAULT_COOLDOWN_HOURS,
+        evaluate_openwiki_wake_gate,
+        get_openwiki_cron_config,
+        run_openwiki_sync_for_board,
     )
     from models import (  # type: ignore
         CronAddRequest,
@@ -273,7 +285,12 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
         is_enabled = scanner_cfg.get("enabled", False) and scanner_cfg.get(
             "scan_on_idle", False
         )
-        last_run = scanner_cfg.get("last_run_timestamp") or None
+        last_run_ts = int(scanner_cfg.get("last_run_timestamp") or 0)
+        last_run = (
+            datetime.fromtimestamp(last_run_ts, tz=timezone.utc).isoformat()
+            if last_run_ts > 0
+            else None
+        )
         cooldown = scanner_cfg.get(
             "idle_scan_cooldown_minutes", DEFAULT_IDLE_SCAN_COOLDOWN_MINUTES
         )
@@ -409,11 +426,17 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
         )
 
         openwiki_job_id = f"zero-factory-openwiki-update-{slug}"
-        openwiki_enabled = _is_job_enabled(openwiki_job_id, default=True)
+        ow_cfg = get_openwiki_cron_config(slug, cursor=cursor)
+        openwiki_enabled = bool(ow_cfg.get("enabled", True))
         ow_status = "idle"
-        ow_last_status = "idle"
-        ow_last_error: str | None = None
-        ow_last_iso: str | None = None
+        ow_last_status = str(ow_cfg.get("last_status") or "idle")
+        ow_last_error: str | None = str(ow_cfg.get("last_error") or "") or None
+        ow_last_ts = int(ow_cfg.get("last_run_at") or 0)
+        ow_last_iso: str | None = (
+            datetime.fromtimestamp(ow_last_ts, tz=timezone.utc).isoformat()
+            if ow_last_ts > 0
+            else None
+        )
         ow_suppression_reason: str | None = None
         if not openwiki_enabled:
             ow_suppression_reason = "disabled"
@@ -438,7 +461,7 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
                 ow_task_status = str(ow_row[1] or "").strip().lower()
                 ow_meta_raw = ow_row[2]
                 ow_updated = int(ow_row[3] or 0)
-                if ow_updated > 0:
+                if ow_updated > ow_last_ts:
                     ow_last_iso = datetime.fromtimestamp(
                         ow_updated, tz=timezone.utc
                     ).isoformat()
@@ -470,14 +493,26 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
         except Exception:
             pass
 
+        if ow_suppression_reason is None:
+            try:
+                gate_ok, skip_reason = evaluate_openwiki_wake_gate(cursor, slug, now_ts)
+                if not gate_ok and skip_reason:
+                    ow_suppression_reason = skip_reason
+            except Exception:
+                pass
+
         jobs.append(
             {
                 "id": openwiki_job_id,
                 "name": f"{slug}: OpenWiki Sync",
                 "category": "openwiki",
                 "description": f"Synchronizes architectural documentation in openwiki/ for board {slug}",
-                "schedule": {"kind": "cron", "expr": "0 4 * * *"},
-                "schedule_display": "Daily 04:00",
+                "schedule": {
+                    "kind": "every",
+                    "hours": OPENWIKI_DEFAULT_COOLDOWN_HOURS,
+                    "minutes": OPENWIKI_DEFAULT_COOLDOWN_HOURS * 60,
+                },
+                "schedule_display": f"Every {OPENWIKI_DEFAULT_COOLDOWN_HOURS}h (wake-gated)",
                 "enabled": openwiki_enabled,
                 "state": "running"
                 if ow_status == "running"
@@ -666,7 +701,13 @@ def trigger_builtin_job(job_id: str) -> Dict[str, Any]:
         disabled_err = _check_board_enabled_for_job(slug)
         if disabled_err is not None:
             return disabled_err
-        return {"ok": True, "message": f"OpenWiki sync triggered for board '{slug}'"}
+        with get_db_conn() as conn:
+            repo_path = (
+                resolve_task_repo_path(conn.cursor(), slug, None)
+                if resolve_task_repo_path
+                else None
+            )
+        return run_openwiki_sync_for_board(slug, repo_path=repo_path)
 
     if job_id.startswith("zero-factory-memory-reflect-"):
         slug = job_id.replace("zero-factory-memory-reflect-", "")
@@ -825,18 +866,28 @@ def reset_builtin_job(job_id: str) -> Dict[str, Any]:
                     (f"po_ideation_last_error_{slug}",),
                 ],
             )
+        elif job_id.startswith("zero-factory-openwiki-update-"):
+            slug = job_id.replace("zero-factory-openwiki-update-", "")
+            conn.executemany(
+                "DELETE FROM settings WHERE key = ?",
+                [
+                    (f"openwiki_last_run_at_{slug}",),
+                    (f"openwiki_last_status_{slug}",),
+                    (f"openwiki_last_error_{slug}",),
+                ],
+            )
         conn.commit()
     return {"ok": True, "id": job_id, "reset": True}
 
 
 # --- Hermes cron registration (ZF-owned registry) -------------------------------
 #
-# `cron sync` registers the executor-less ZF families (daily stats, openwiki
-# gate) into the real Hermes cron store of the zf-orchestrator profile via the
-# `hermes cron` CLI subprocess. The queue-check / scanner / po-ideation
-# families run in-process (dispatcher loop) and are deliberately never
-# registered here. zf_cron_registry is the concurrency lock: reserve a row
-# (hermes_job_id NULL, UNIQUE(zf_job_id)) -> `hermes cron create` -> record
+# `cron sync` registers the executor-less ZF families (daily stats) into the
+# real Hermes cron store of the zf-orchestrator profile via the `hermes cron`
+# CLI subprocess. The queue-check / scanner / po-ideation / auto-reflect /
+# openwiki-sync families run in-process (dispatcher loop) and are deliberately
+# never registered here. zf_cron_registry is the concurrency lock: reserve a
+# row (hermes_job_id NULL, UNIQUE(zf_job_id)) -> `hermes cron create` -> record
 # the id. A timed-out/unparseable create KEEPS the reservation so the next
 # sync adopts the job by name instead of creating a duplicate.
 
@@ -844,7 +895,6 @@ ZF_CRON_PROFILE = "zf-orchestrator"
 RESERVED_NAME_PREFIX = "zero-factory-"
 # Operator-chosen defaults (docs pin the daily cadence, not the hour).
 DAILY_STATS_SCHEDULE = "0 9 * * *"
-OPENWIKI_SCHEDULE = "0 4 * * *"
 _DAILY_STATS_PROMPT = (
     "Synthesize the ZeroFactory daily metrics above into a concise executive "
     "briefing, then create the daily report task exactly as the metrics "
@@ -1082,12 +1132,9 @@ def _builtin_cron_families(
     Mode contract: zero-factory-daily-stats is an AGENT job (zf_daily_stats.py
     pre-computes the metrics and prints synthesis instructions; the agent
     turns them into the daily report task — no --no-agent).
-    zero-factory-openwiki-update-<slug> is a NO-AGENT job (zf_openwiki_gate.py
-    IS the job: deterministic task creation + wakeAgent contract).
-
-    Only enabled boards with a resolvable repo are registered (AC3: skipped
-    with a reason otherwise). Rows for deleted boards are reaped by sync;
-    rows for disabled boards are kept — the gate script suppresses at runtime."""
+    Per-board families (improvement scanner, PO ideation, auto-reflect, and
+    OpenWiki sync) run in-process inside the dispatcher loop and are never
+    registered into Hermes cron."""
     families: List[Dict[str, Any]] = [
         {
             "zf_job_id": "zero-factory-daily-stats",
@@ -1099,39 +1146,7 @@ def _builtin_cron_families(
             "prompt": _DAILY_STATS_PROMPT,
         }
     ]
-    skips: List[str] = []
-    try:
-        board_rows = conn.execute(
-            "SELECT slug FROM boards WHERE COALESCE(enabled, 1) = 1 ORDER BY slug"
-        ).fetchall()
-    except Exception:
-        board_rows = []
-    for b in board_rows:
-        slug = b["slug"] if hasattr(b, "keys") else b[0]
-        workdir: Optional[str] = None
-        if resolve_task_repo_path:
-            try:
-                p = resolve_task_repo_path(conn.cursor(), slug, None)
-                workdir = str(p) if p else None
-            except Exception:
-                workdir = None
-        if not workdir:
-            skips.append(
-                f"zero-factory-openwiki-update-{slug} (no resolvable repo path)"
-            )
-            continue
-        families.append(
-            {
-                "zf_job_id": f"zero-factory-openwiki-update-{slug}",
-                "board_slug": slug,
-                "hermes_name": f"zero-factory-openwiki-update-{slug}",
-                "schedule": OPENWIKI_SCHEDULE,
-                "mode": "no_agent",
-                "script": "zf_openwiki_gate.py",
-                "workdir": workdir,
-            }
-        )
-    return families, skips
+    return families, []
 
 
 def cron_registry_summary() -> Dict[str, Any]:
@@ -1208,6 +1223,19 @@ def _sync_cron_families() -> Dict[str, Any]:
             for row in _registry_rows(conn):
                 zf_id = row["zf_job_id"]
                 hermes_id = row.get("hermes_job_id")
+                if zf_id.startswith("zero-factory-openwiki-update-"):
+                    # OpenWiki sync now runs in-process in the dispatcher loop;
+                    # reap any legacy Hermes cron registration from prior versions.
+                    if hermes_id and hermes_id in probe.jobs:
+                        _ok, err = _hermes_cron_action(hermes_id, "remove")
+                        if err:
+                            result["failed"].append({"id": zf_id, "error": err})
+                    conn.execute(
+                        "DELETE FROM zf_cron_registry WHERE id = ?", (row["id"],)
+                    )
+                    conn.commit()
+                    result["removed"].append(zf_id)
+                    continue
                 if (
                     row.get("board_slug")
                     and not conn.execute(
