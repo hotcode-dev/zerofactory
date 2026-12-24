@@ -1353,9 +1353,17 @@ def register(ctx: Any):
                 source_arg == "idle_scanner"
                 or os.environ.get("ZEROFACTORY_IDLE_SCAN") == "1"
             )
-            create_status = "triage" if is_po_ideation_env else args.status
+            create_status = (
+                "triage"
+                if is_po_ideation_env
+                else ("todo" if is_idle_scan_env else args.status)
+            )
             create_priority = "P3" if is_po_ideation_env else args.priority
-            create_assignee = "human" if is_po_ideation_env else args.assignee
+            create_assignee = (
+                "human"
+                if is_po_ideation_env
+                else ("zf-builder" if is_idle_scan_env else args.assignee)
+            )
             create_meta: Optional[Dict[str, Any]] = None
             if is_po_ideation_env:
                 create_meta = {"source": "po_ideation"}

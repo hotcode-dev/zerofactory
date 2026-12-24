@@ -460,3 +460,45 @@ def test_scanner_last_run_at_is_iso_string(api_client, test_db_path, default_boa
     assert isinstance(scanner["last_run_at"], str)
     assert scanner["last_run_at"].startswith("2023-11-14T")
     assert scanner["last_run_at"].endswith("+00:00")
+
+
+@pytest.mark.parametrize("source", ["idle_scanner", "openwiki_sync"])
+def test_openwiki_and_scanner_tasks_bypass_triage_and_spec_approval(
+    api_client, test_db_path, default_board, source
+):
+    """OpenWiki sync and improvement scanner tasks go straight to Todo (zf-builder), even with Auto EGM enabled."""
+    import json
+    import sqlite3
+
+    with sqlite3.connect(str(test_db_path)) as conn:
+        conn.execute(
+            "UPDATE boards SET auto_egm_enabled = 1 WHERE slug = ?", (default_board,)
+        )
+        conn.commit()
+
+    res = api_client.post(
+        "/api/plugins/zerofactory/tasks",
+        json={
+            "board_slug": default_board,
+            "title": f"Automated {source} task",
+            "status": "triage",
+            "assignee": "human",
+            "metadata": {"source": source},
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["ok"] is True
+    assert not body.get("auto_egm_routed")
+
+    task_id = body["id"]
+    with sqlite3.connect(str(test_db_path)) as conn:
+        row = conn.execute(
+            "SELECT status, assignee, metadata FROM tasks WHERE id = ?", (task_id,)
+        ).fetchone()
+    assert row is not None
+    assert row[0] == "todo"
+    assert row[1] == "zf-builder"
+    meta = json.loads(row[2] or "{}")
+    assert not meta.get("auto_egm")
+    assert not meta.get("egm")

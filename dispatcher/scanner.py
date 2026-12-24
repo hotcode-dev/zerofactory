@@ -1167,6 +1167,7 @@ def _build_po_ideation_prompt(board_slug: str, digest: str) -> str:
         "- **Grounding Tier 2 (Secondary):** Concrete, user-facing UX or DX gaps verifiable in repository docs/code (`openwiki/quickstart.md` or local files), "
         "scoped to <= 400 net LOC (well within Zero Factory's 800-line anti-slop cap).\n"
         "- **Prohibited:** Do NOT scan or ingest public GitHub issues. Do NOT propose speculative rewrites, cosmetic churn, "
+        "`openwiki/` documentation refreshes (handled automatically by OpenWiki sync), "
         "or anything overlapping existing/completed tasks or previously dismissed proposals listed below.\n\n"
         "### Filing Protocol\n"
         "- If you identify one clear, non-duplicate, grounded proposal, file it via:\n"

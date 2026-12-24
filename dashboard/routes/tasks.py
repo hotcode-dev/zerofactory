@@ -351,10 +351,17 @@ def create_task(req: TaskCreate):
     is_po_ideation = req_source == "po_ideation" or (
         not req_source and os.environ.get("ZEROFACTORY_PO_IDEATION") == "1"
     )
+    is_direct_build_source = req_source in ("idle_scanner", "openwiki_sync") or (
+        not req_source and os.environ.get("ZEROFACTORY_IDLE_SCAN") == "1"
+    )
     if is_po_ideation:
         status_val = "triage"
         priority_val = "P3"
         assignee_val = "human"
+    elif is_direct_build_source:
+        status_val = "todo"
+        priority_val = req.priority if req.priority in VALID_PRIORITIES else "P2"
+        assignee_val = "zf-builder"
     else:
         status_val = req.status if req.status in VALID_STATUSES else "triage"
         priority_val = req.priority if req.priority in VALID_PRIORITIES else "P2"
@@ -525,6 +532,7 @@ def create_task(req: TaskCreate):
             and status_val == "triage"
             and assignee_val == "human"
             and not is_external_task
+            and not is_direct_build_source
             and is_board_enabled(cursor, board_slug)
             and get_board_auto_egm_enabled(cursor, board_slug)
         ):
