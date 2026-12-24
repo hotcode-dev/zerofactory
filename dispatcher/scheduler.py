@@ -38,7 +38,52 @@ from .process_manager import is_pid_alive
 from .state_machine import transition_task
 
 
-def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
+def _record_watchdog_status(
+    db_path: Path,
+    now: int,
+    *,
+    status: str,
+    error: str = "",
+    cursor: sqlite3.Cursor | None = None,
+) -> None:
+    """Best-effort durable status tracking for zero-factory-task-queue-check."""
+    pairs = (
+        ("task_queue_check_last_run_at", str(now), now),
+        ("task_queue_check_last_status", status, now),
+        ("task_queue_check_last_error", error[:500], now),
+    )
+    sql = (
+        "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) "
+        "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at"
+    )
+    try:
+        if cursor is not None:
+            cursor.executemany(sql, pairs)
+            return
+        with sqlite3.connect(str(db_path), timeout=5.0) as err_conn:
+            err_conn.execute("PRAGMA busy_timeout=5000;")
+            err_conn.executemany(sql, pairs)
+            err_conn.commit()
+    except Exception:
+        pass
+
+
+def _is_task_queue_watchdog_enabled(cursor: sqlite3.Cursor) -> bool:
+    """Return True unless cron_enabled_zero-factory-task-queue-check is explicitly false."""
+    try:
+        row = cursor.execute(
+            "SELECT value FROM settings WHERE key = 'cron_enabled_zero-factory-task-queue-check'"
+        ).fetchone()
+        if row is not None and row[0] is not None:
+            return str(row[0]).strip().lower() in ("1", "true", "yes")
+    except Exception:
+        pass
+    return True
+
+
+def run_dispatch_cycle(
+    db_path: Path | None = None, *, scheduled: bool = False
+) -> dict[str, Any]:
     """Execute one full dispatch cycle."""
     import dispatcher as _disp
 
@@ -59,6 +104,7 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
     po_ideations_triggered = 0
     reflects_triggered = 0
     openwiki_triggered = 0
+    daily_stats_triggered = 0
     now = int(time.time())
 
     with _dispatcher_lock:
@@ -100,6 +146,13 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                     settings = load_settings(cursor)
                 except Exception:
                     settings = {}
+
+                if scheduled and not _is_task_queue_watchdog_enabled(cursor):
+                    return {
+                        "ok": True,
+                        "skipped": True,
+                        "reason": "watchdog_paused",
+                    }
 
                 # 1. Unblock tasks whose parent dependencies are all done
                 cursor.execute("""
@@ -875,6 +928,16 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                     "SELECT COUNT(*) FROM tasks WHERE status = 'running'"
                 ).fetchone()[0]
                 llm_workers = _disp._global_llm_occupancy(active_count)
+                running_per_board = {}
+                try:
+                    for rc_row in cursor.execute(
+                        "SELECT board_slug, COUNT(*) AS cnt FROM tasks WHERE status = 'running' GROUP BY board_slug"
+                    ).fetchall():
+                        running_per_board[str(rc_row["board_slug"] or "")] = rc_row[
+                            "cnt"
+                        ]
+                except Exception:
+                    pass
                 enable_cron_scheduler = bool(
                     settings.get("enable_cron_scheduler", True)
                 )
@@ -984,9 +1047,14 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                             )
                             if not gate_ok:
                                 continue
-                            pid = _disp.spawn_board_po_ideation(
-                                board_slug, manual=False
-                            )
+                            try:
+                                pid = _disp.spawn_board_po_ideation(
+                                    board_slug, manual=False, db_path=db_path
+                                )
+                            except TypeError:
+                                pid = _disp.spawn_board_po_ideation(
+                                    board_slug, manual=False
+                                )
                             if pid is not None:
                                 po_ideations_triggered += 1
                                 llm_workers += 1
@@ -1063,6 +1131,8 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                                 db_path=db_path,
                                 now=now,
                             )
+                            if ow_res.get("skipped"):
+                                continue
                             if ow_res.get("created"):
                                 openwiki_triggered += 1
                                 _log.info(
@@ -1072,13 +1142,35 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                                 )
                             break
 
+                    # 4e. Wake-gated Daily Activity Statistics (0 tokens, deterministic SQLite snapshot)
+                    try:
+                        from dashboard.routes.cron import (
+                            evaluate_daily_stats_wake_gate,
+                            run_daily_stats_job,
+                        )
+                    except Exception:
+                        evaluate_daily_stats_wake_gate = None  # type: ignore
+                        run_daily_stats_job = None  # type: ignore
+
+                    if evaluate_daily_stats_wake_gate and run_daily_stats_job:
+                        ds_ok, _ds_skip = evaluate_daily_stats_wake_gate(cursor, now)
+                        if ds_ok:
+                            ds_res = run_daily_stats_job(db_path=db_path, now=now)
+                            if ds_res.get("ok"):
+                                daily_stats_triggered += 1
+                                _log.info(
+                                    "Computed daily activity statistics snapshot: %s",
+                                    ds_res.get("message", ""),
+                                )
+
+                _record_watchdog_status(db_path, now, status="ok", cursor=cursor)
                 conn.commit()
 
             cycle_summary = (
                 f"{unblocked} unblocked, {promoted} promoted, {dispatched} dispatched, "
                 f"{reaped} reaped, {prs_opened} PRs, {scans_triggered} scans, "
                 f"{po_ideations_triggered} po_ideations, {reflects_triggered} reflects, "
-                f"{openwiki_triggered} openwiki"
+                f"{openwiki_triggered} openwiki, {daily_stats_triggered} daily_stats"
             )
             # Rate-limited heartbeat: repeats of an identical outcome log at most
             # once per interval; any change logs immediately.
@@ -1095,10 +1187,12 @@ def run_dispatch_cycle(db_path: Path | None = None) -> dict[str, Any]:
                 "po_ideations_triggered": po_ideations_triggered,
                 "reflects_triggered": reflects_triggered,
                 "openwiki_triggered": openwiki_triggered,
+                "daily_stats_triggered": daily_stats_triggered,
                 "message": f"Dispatch cycle complete: {cycle_summary}.",
             }
         except Exception as e:
             _log.error("Error during dispatch cycle: %s", e)
+            _record_watchdog_status(db_path, now, status="error", error=str(e))
             return {"ok": False, "error": str(e)}
         finally:
             if lock_fd is not None:
@@ -2669,7 +2763,7 @@ def _dispatcher_loop():
     """Background polling daemon thread for Kanban dispatch."""
     while not _dispatcher_stop_event.is_set():
         try:
-            run_dispatch_cycle()
+            run_dispatch_cycle(scheduled=True)
         except Exception as e:
             _log.error("Unexpected error in background dispatcher loop: %s", e)
 

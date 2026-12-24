@@ -713,6 +713,13 @@ def evaluate_idle_scan_wake_gate(
     if not is_board_enabled(cursor, board_slug):
         return False, "board_disabled", "", 0
 
+    try:
+        settings = load_settings(cursor)
+    except Exception:
+        settings = {}
+    if not bool(settings.get("enable_cron_scheduler", True)):
+        return False, "global_cron_paused", "", 0
+
     import sys as _sys
 
     _disp_mod = _sys.modules.get("dispatcher")
@@ -995,6 +1002,7 @@ def spawn_board_scanner(
     remaining_slots: int | None = None,
     composite_sha: str | None = None,
     db_path: Path | None = None,
+    manual: bool = False,
 ) -> int | None:
     """Spawn a bounded improvement scanner agent worker process for a specific board."""
     if os.environ.get("ZEROFACTORY_SKIP_WORKER_SPAWN") or os.environ.get(
@@ -1019,7 +1027,7 @@ def spawn_board_scanner(
         return None
 
     cron_cfg = get_scanner_cron_config(board_slug, db_path=db_path)
-    if not cron_cfg.get("scan_on_idle"):
+    if not manual and not cron_cfg.get("scan_on_idle"):
         _log.debug(
             "Idle scanning disabled; skipping scanner spawn for '%s'", board_slug
         )
@@ -1111,6 +1119,7 @@ def spawn_board_scanner(
         _last_idle_scan_times[board_slug] = now_ts
         kv_updates: dict[str, str] = {
             f"idle_scan_last_run_at_{board_slug}": str(now_ts),
+            f"idle_scan_last_error_{board_slug}": "",
         }
         clean_sha = (composite_sha or "").strip()
         if clean_sha:

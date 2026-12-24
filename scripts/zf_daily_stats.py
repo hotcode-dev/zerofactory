@@ -83,74 +83,99 @@ def _resolve_running_since(rt: dict[str, Any], now: int) -> int:
         return now
 
 
+def collect_daily_stats(
+    db_path: Path | None = None, now: int | None = None
+) -> dict[str, Any]:
+    """Query ZeroFactory SQLite for deterministic 24-hour activity metrics."""
+    eff_db = Path(db_path) if db_path is not None else get_zerofactory_db_path()
+    eff_now = int(now if now is not None else time.time())
+    if not eff_db.exists():
+        return {"ok": False, "error": f"ZeroFactory database not found at {eff_db}"}
+
+    one_day_ago = eff_now - 86400
+    with sqlite3.connect(str(eff_db), timeout=5.0) as conn:
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+
+        cursor.execute("SELECT status, count(*) FROM tasks GROUP BY status")
+        columns = dict(cursor.fetchall())
+
+        cursor.execute("SELECT count(*) FROM tasks")
+        total = int(cursor.fetchone()[0] or 0)
+
+        cursor.execute(
+            "SELECT id, title, assignee, board_slug, updated_at FROM tasks WHERE status = 'done' AND updated_at >= ? ORDER BY updated_at DESC",
+            (one_day_ago,),
+        )
+        completed_24h = [dict(r) for r in cursor.fetchall()]
+
+        cursor.execute(
+            "SELECT id, title, assignee, description, metadata, board_slug FROM tasks WHERE status = 'blocked' ORDER BY priority ASC, updated_at DESC"
+        )
+        blocked_tasks = [dict(r) for r in cursor.fetchall()]
+
+        cursor.execute(
+            "SELECT id, title, assignee, board_slug, updated_at, created_at, metadata FROM tasks WHERE status = 'running'"
+        )
+        running_tasks = [dict(r) for r in cursor.fetchall()]
+
+        try:
+            cursor.execute(
+                """
+                SELECT b.slug, COALESCE(GROUP_CONCAT(br.git_url, ', '), '') AS git_url
+                FROM boards b
+                LEFT JOIN board_repositories br ON b.slug = br.board_slug
+                WHERE COALESCE(b.enabled, 1) != 0
+                GROUP BY b.slug
+                ORDER BY b.created_at ASC
+                """
+            )
+            boards = [dict(r) for r in cursor.fetchall()]
+        except Exception:
+            try:
+                cursor.execute(
+                    "SELECT slug, git_url FROM boards ORDER BY created_at ASC"
+                )
+                boards = [dict(r) for r in cursor.fetchall()]
+            except Exception:
+                cursor.execute("SELECT slug FROM boards ORDER BY created_at ASC")
+                boards = [{"slug": r["slug"], "git_url": ""} for r in cursor.fetchall()]
+
+    return {
+        "ok": True,
+        "now": eff_now,
+        "columns": columns,
+        "total": total,
+        "completed_24h": completed_24h,
+        "blocked_tasks": blocked_tasks,
+        "running_tasks": running_tasks,
+        "boards": boards,
+    }
+
+
 def run_daily_stats() -> int:
     db_path = get_zerofactory_db_path()
     if not db_path.exists():
         print("ZeroFactory database not found at", db_path)
         return 0
 
-    now = int(time.time())
-    one_day_ago = now - 86400
-
     try:
-        with sqlite3.connect(str(db_path), timeout=5.0) as conn:
-            conn.row_factory = sqlite3.Row
-            cursor = conn.cursor()
-
-            # Column breakdown
-            cursor.execute("SELECT status, count(*) FROM tasks GROUP BY status")
-            columns = dict(cursor.fetchall())
-
-            # Total tasks
-            cursor.execute("SELECT count(*) FROM tasks")
-            total = cursor.fetchone()[0]
-
-            # Completed in last 24h
-            cursor.execute(
-                "SELECT id, title, assignee, board_slug, updated_at FROM tasks WHERE status = 'done' AND updated_at >= ? ORDER BY updated_at DESC",
-                (one_day_ago,),
-            )
-            completed_24h = [dict(r) for r in cursor.fetchall()]
-
-            # Blocked tasks
-            cursor.execute(
-                "SELECT id, title, assignee, description, metadata, board_slug FROM tasks WHERE status = 'blocked' ORDER BY priority ASC, updated_at DESC"
-            )
-            blocked_tasks = [dict(r) for r in cursor.fetchall()]
-
-            # Active running tasks
-            cursor.execute(
-                "SELECT id, title, assignee, board_slug, updated_at, created_at, metadata FROM tasks WHERE status = 'running'"
-            )
-            running_tasks = [dict(r) for r in cursor.fetchall()]
-
-            # Boards overview
-            try:
-                cursor.execute(
-                    """
-                    SELECT b.slug, COALESCE(GROUP_CONCAT(br.git_url, ', '), '') AS git_url
-                    FROM boards b
-                    LEFT JOIN board_repositories br ON b.slug = br.board_slug
-                    GROUP BY b.slug
-                    ORDER BY b.created_at ASC
-                    """
-                )
-                boards = [dict(r) for r in cursor.fetchall()]
-            except Exception:
-                try:
-                    cursor.execute(
-                        "SELECT slug, git_url FROM boards ORDER BY created_at ASC"
-                    )
-                    boards = [dict(r) for r in cursor.fetchall()]
-                except Exception:
-                    cursor.execute("SELECT slug FROM boards ORDER BY created_at ASC")
-                    boards = [
-                        {"slug": r["slug"], "git_url": ""} for r in cursor.fetchall()
-                    ]
-
+        snapshot = collect_daily_stats(db_path=db_path)
     except Exception as e:
         print(f"Failed to query database metrics: {e}")
         return 0
+
+    if not snapshot.get("ok"):
+        print(snapshot.get("error") or "Failed to collect daily stats")
+        return 0
+
+    now = int(snapshot["now"])
+    columns = snapshot["columns"]
+    total = snapshot["total"]
+    completed_24h = snapshot["completed_24h"]
+    blocked_tasks = snapshot["blocked_tasks"]
+    running_tasks = snapshot["running_tasks"]
+    boards = snapshot["boards"]
 
     print(
         "### 📊 Pre-Calculated ZeroFactory Daily Metrics (Deterministic 0-Token Ingestion)"

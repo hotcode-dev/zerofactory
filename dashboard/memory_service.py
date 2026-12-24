@@ -1667,6 +1667,19 @@ def evaluate_auto_reflect_wake_gate(
     except Exception:
         pass
 
+    try:
+        sched_row = cursor.execute(
+            "SELECT value FROM settings WHERE key = 'enable_cron_scheduler'"
+        ).fetchone()
+        if sched_row is not None and str(sched_row[0]).strip().lower() not in (
+            "1",
+            "true",
+            "yes",
+        ):
+            return False, "global_cron_paused"
+    except Exception:
+        pass
+
     cfg = get_auto_reflect_config(board_slug, cursor=cursor)
     if not cfg["enabled"]:
         return False, "disabled"
@@ -1745,6 +1758,22 @@ def run_auto_reflect_for_board(
                 return res
     except Exception as e:
         _log.warning("Auto-reflect failed for board '%s': %s", board_slug, e)
+        err_ts = int(time.time())
+        try:
+            err_res = {"total_applied": 0, "llm": {"error": str(e)}}
+            if db_path is not None:
+                err_conn = sqlite3.connect(str(db_path), timeout=5.0)
+                try:
+                    record_reflect_run_status(err_conn, board_slug, err_res, now=err_ts)
+                    err_conn.commit()
+                finally:
+                    err_conn.close()
+            else:
+                with get_db_conn() as err_conn:
+                    record_reflect_run_status(err_conn, board_slug, err_res, now=err_ts)
+                    err_conn.commit()
+        except Exception:
+            pass
         return {"ok": False, "error": str(e)}
     finally:
         with _active_reflect_lock:

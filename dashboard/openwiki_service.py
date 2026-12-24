@@ -439,13 +439,28 @@ def get_openwiki_cron_config(
         else enabled_raw.strip().lower() in ("1", "true", "yes")
     )
     try:
+        cooldown_hours = max(
+            1,
+            min(
+                168,
+                int(
+                    raw.get(
+                        f"openwiki_cooldown_hours_{board_slug}",
+                        str(OPENWIKI_DEFAULT_COOLDOWN_HOURS),
+                    )
+                ),
+            ),
+        )
+    except (TypeError, ValueError):
+        cooldown_hours = OPENWIKI_DEFAULT_COOLDOWN_HOURS
+    try:
         last_run_at = max(0, int(raw.get(f"openwiki_last_run_at_{board_slug}", "0")))
     except (TypeError, ValueError):
         last_run_at = 0
 
     return {
         "enabled": enabled,
-        "cooldown_hours": OPENWIKI_DEFAULT_COOLDOWN_HOURS,
+        "cooldown_hours": cooldown_hours,
         "last_run_at": last_run_at,
         "last_status": str(raw.get(f"openwiki_last_status_{board_slug}", "")).strip(),
         "last_error": str(raw.get(f"openwiki_last_error_{board_slug}", "")).strip(),
@@ -465,6 +480,19 @@ def evaluate_openwiki_wake_gate(
         ).fetchone()
         if b_row is not None and not bool(b_row[0]):
             return False, "board_disabled"
+    except Exception:
+        pass
+
+    try:
+        sched_row = cursor.execute(
+            "SELECT value FROM settings WHERE key = 'enable_cron_scheduler'"
+        ).fetchone()
+        if sched_row is not None and str(sched_row[0]).strip().lower() not in (
+            "1",
+            "true",
+            "yes",
+        ):
+            return False, "global_cron_paused"
     except Exception:
         pass
 
@@ -569,11 +597,31 @@ def run_openwiki_sync_for_board(
         }
 
     try:
+        if not os.environ.get("ZEROFACTORY_SKIP_GIT"):
+            try:
+                from dispatcher.git_ops import sync_repo_main
+
+                sync_repo_main(repo_dir)
+            except Exception:
+                pass
+
         from scripts.zf_openwiki_gate import check_openwiki_gate
 
-        _wake, reason = check_openwiki_gate(
-            repo_dir, board_slug=board_slug, auto_create_task=True
-        )
+        prev_db_env = os.environ.get("ZEROFACTORY_DB")
+        db_overridden = False
+        if db_path is not None and str(db_path) != str(prev_db_env or ""):
+            os.environ["ZEROFACTORY_DB"] = str(db_path)
+            db_overridden = True
+        try:
+            _wake, reason = check_openwiki_gate(
+                repo_dir, board_slug=board_slug, auto_create_task=True
+            )
+        finally:
+            if db_overridden:
+                if prev_db_env is None:
+                    os.environ.pop("ZEROFACTORY_DB", None)
+                else:
+                    os.environ["ZEROFACTORY_DB"] = prev_db_env
         lowered = reason.lower()
         created = "created task" in lowered
         if created:

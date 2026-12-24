@@ -480,29 +480,32 @@ When packaging successfully opens a PR for a task with `metadata.external_issue`
 
 ```mermaid
 flowchart TD
-    subgraph ZERO["0-token deterministic gates (pure Python)"]
-        W1["zf_queue_watchdog.py"]
-        W2["dispatcher Step 4<br/>scanner + PO wake-gate"]
-        W3["zf_openwiki_gate.py"]
+    subgraph ZERO["0-token deterministic engine (dispatcher/scheduler.py)"]
+        W1["zero-factory-task-queue-check<br/>30s dispatcher & watchdog loop"]
+        W2["Step 4a–4b<br/>scanner + PO wake-gates"]
+        W3["Step 4c–4e<br/>memory reflect + OpenWiki + daily stats"]
     end
-    W1 -->|"healthy"| SUP1["emit {'wakeAgent': false} — silent exit"]
-    W1 -->|"stuck/bottleneck"| AL1["markdown alert to operator<br/>+ reaps + run_dispatch_cycle"]
+    W1 -->|"paused (scheduled)"| SUP1["skip tick (0 tokens)"]
+    W1 -->|"active"| AL1["unblock + reap + claim + PR poll/package<br/>+ persist durable watchdog status"]
+    AL1 --> W2
+    AL1 --> W3
     W2 -->|"busy / cooldown / pending PO /<br/>cadence not elapsed"| SUP2["suppressed (0 tokens)"]
     W2 -->|"scanner idle + capacity"| WAKE2["spawn_board_scanner<br/>zf-orchestrator (<=25 turns, 600s)"]
     WAKE2 --> ORCH1["files ≤1 Todo task for zf-builder"]
     W2 -->|"PO opt-in + 6 gates pass"| WAKEPO["build_po_ideation_digest (≤32 KB)<br/>spawn_board_po_ideation (≤25 turns, 600s)"]
     WAKEPO --> ORCH2["files ≤1 P3 proposal in Human: triage<br/>(or Auto EGM if board opted in)"]
-    W3 -->|"no doc-relevant changes / task queued"| SUP3["{'wakeAgent': false}"]
-    W3 -->|"stale docs"| WAKE3["creates 1 OpenWiki update task"]
+    W3 -->|"cooldown / below threshold / docs fresh"| SUP3["suppressed (0 tokens)"]
+    W3 -->|"stale docs / memories / stats due"| WAKE3["openwiki task / background reflect /<br/>daily stats snapshot"]
 ```
 
 | Job | Cadence | Mode | Suppression conditions | Action when awake |
 |---|---|---|---|---|
-| `zero-factory-task-queue-check` | 120m | **no-agent** (0 tokens) | healthy queue → `wakeAgent: false` | auto-sync GitHub issues, reap stuck workers, run dispatch cycle, emit stats/alert |
-| `zero-factory-improvement-scanner-{slug}` | on-idle (15m base, exponential backoff up to 24h) | agent (`zf-orchestrator`, `dispatcher/scanner.py`) | `enable_cron_scheduler=false`, `scan_on_idle=false`, `running >= board_mcr`, `todo >= max_todo`, global 1-scanner cap, active PO ideation on board, base cooldown / `noop_backoff` (reset on remote SHA change), global LLM cap | evaluates board repos (`--max-turns 25`, 600s timeout) and files at most remaining `idle_scan_max_todo` `Todo` task(s) or exits cleanly with 0 tasks; reports `last_status`/`last_error`/`suppression_reason` in Cron UI |
+| `zero-factory-task-queue-check` | Every 30s | **in-process** (0 tokens, `dispatcher/scheduler.py`) | paused (`cron_enabled_zero-factory-task-queue-check=false` on scheduled ticks) or concurrent lock held | unblocks dependencies, reaps stuck workers/scanners, dispatches queued tasks, packages/polls PRs, evaluates all Step 4a–4e wake-gates, and persists durable `last_run_at`/`last_status`/`last_error` |
+| `zero-factory-daily-stats` | Daily 09:00 / configurable `1–168h` (wake-gated) | **in-process** (0 tokens, Step 4e + `Run Now`) & optional Hermes cron agent (`cron sync`) | `enable_cron_scheduler=false`, disabled, no active boards, or cooldown active | computes deterministic 24h velocity/blockers/in-flight metrics via `scripts/zf_daily_stats.py` and persists durable status; Hermes `cron sync` optionally registers agent executive-briefing synthesis |
+| `zero-factory-improvement-scanner-{slug}` | on-idle (15m base, exponential backoff up to 24h) | agent (`zf-orchestrator`, `dispatcher/scanner.py`) | `enable_cron_scheduler=false`, `scan_on_idle=false` (bypassed on manual `Run Now`), `running >= board_mcr`, `todo >= max_todo`, global 1-scanner cap, active PO ideation on board, base cooldown / `noop_backoff` (reset on remote SHA change), global LLM cap | evaluates board repos (`--max-turns 25`, 600s timeout) and files at most remaining `idle_scan_max_todo` `Todo` task(s) or exits cleanly with 0 tasks; reports `last_status`/`last_error`/`suppression_reason` in Cron UI |
 | `zero-factory-po-ideation-{slug}` | 24h (opt-in, `6–168h`) | agent (`zf-orchestrator`, `dispatcher/scanner.py`, `ZEROFACTORY_PO_IDEATION=1`) | disabled (default), `enable_cron_scheduler=false`, active PO/scanner on board or another global PO run, unapproved PO proposal exists, cadence not elapsed, queued `P0–P2` triage/recovery work, global LLM cap | builds synchronous `<= 32 KB` multi-repo pre-digest (goals, architecture, `ROADMAP.md`, `openwiki/quickstart.md`, recent titles, `rejected_proposal` memories) and files **≤ 1** `P3` proposal in `Human: triage` (deduped under `BEGIN IMMEDIATE`) |
-| `zero-factory-openwiki-update-{slug}` | 24h cooldown (wake-gated) | **in-process** (0 tokens, dispatcher Step 4d / `dashboard/openwiki_service.py`) | board disabled, job paused, `enable_cron_scheduler=false`, cooldown active, active OpenWiki task already queued, or docs fresh across all repos | synchronizes OpenWiki workspace (`~/.openwiki/wiki-workspaces.json`), evaluates all repositories on board via `scripts/zf_openwiki_gate.py`, and files targeted `docs_only` OpenWiki refresh task (`default` quality mode, dispatcher auto-commit on `move ... done`, docs-only automerge checks) |
-| `zero-factory-memory-reflect-{slug}` | 24h cooldown (wake-gated) | background thread (`dashboard/memory_service.py`) | board disabled, job paused, `enable_cron_scheduler=false`, cooldown active, `< 2` memories, or below threshold (`< 40` active and `< 10` new since last run) | runs Git `evidence_sha` staleness check, deterministic dedup/junk archival, and LLM consolidation (`merge`/`supersede`/`archive`), recording durable status in SQLite `settings` |
+| `zero-factory-openwiki-update-{slug}` | configurable `1–168h` cooldown (default 24h, wake-gated) | **in-process** (0 tokens, dispatcher Step 4d / `dashboard/openwiki_service.py`) | board disabled, job paused, `enable_cron_scheduler=false`, cooldown active, active OpenWiki task already queued, or docs fresh across all repos | syncs base repo `main`, updates OpenWiki workspace (`~/.openwiki/wiki-workspaces.json`), evaluates all repositories on board via `scripts/zf_openwiki_gate.py`, skips missing checkouts without starving other boards, and files targeted `docs_only` OpenWiki refresh task |
+| `zero-factory-memory-reflect-{slug}` | configurable `1–168h` cooldown (default 24h, wake-gated) | background thread (`dashboard/memory_service.py`) | board disabled, job paused, `enable_cron_scheduler=false`, cooldown active, `< 2` memories, or below threshold (`< 40` active and `< 10` new since last run) | runs Git `evidence_sha` staleness check, deterministic dedup/junk archival, and LLM consolidation (`merge`/`supersede`/`archive`), recording durable success/error status in SQLite `settings` |
 
 Global LLM capacity (`max_concurrent_llm_workers`) counts running tasks, active scanners, active PO ideation workers (capped at 1 globally), and cron LLM jobs together — busy boards suppress background runs automatically. Sibling repositories on a multi-repo board are registered as members of an OpenWiki workspace (`id={board_slug}`), enabling cross-service contract querying via `openwiki_search`.
 

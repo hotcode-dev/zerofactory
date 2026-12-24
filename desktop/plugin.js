@@ -3040,19 +3040,19 @@ function InstructionsView({ instructionTab, setInstructionTab, setActiveView }) 
 	const renderCronsSection = () => {
 		return React.createElement("div", { className: "space-y-5" }, React.createElement("div", { className: "bg-indigo-950/40 border border-indigo-800/60 rounded-2xl p-4 text-xs text-indigo-100 space-y-1.5" }, React.createElement("p", { className: "m-0 font-semibold" }, "ℹ️ Hermes cron registration"), React.createElement("p", { className: "m-0" }, "The executor-less daily-stats job has no in-process daemon: run 'hermes zerofactory cron sync' (or the Cron tab's Sync All button) to register it into the real Hermes cron store of the zf-orchestrator profile. Per-board jobs (improvement scanner, PO ideation, auto-reflect, OpenWiki sync) run in-process inside the dispatcher loop. Sync is idempotent and reconciles drift: stale Hermes ids are re-registered, jobs of deleted boards are removed, legacy OpenWiki Hermes registrations are reaped, and paused families (cron_enabled=false) are unregistered in Hermes."), React.createElement("p", { className: "m-0 text-indigo-300" }, "Note: 'Run Now' on a built-in job triggers its in-process path and is NOT a real Hermes fire. To fire a registered Hermes job for real, use 'hermes cron run <hermes_job_id>' inside the zf-orchestrator profile.")), [
 			{
-				id: "dispatcher-loop (built-in)",
-				title: "Dispatcher Loop, Process Reaper & Recovery Router",
+				id: "zero-factory-task-queue-check",
+				title: "Task Queue Watchdog & Dispatcher",
 				interval: "Every 30 seconds",
 				tokens: "0 Tokens when Idle",
-				desc: "Runs purely in Python inside the dispatcher thread (0 LLM tokens). Audits running tasks, reaps crashed/timed-out subprocesses, recovers orphaned tasks, repairs invalid (status, assignee) pairs, and routes 3× failure-exhausted tasks into the recovery stage (zf-orchestrator, capped at 1 autonomous attempt).",
-				badge: "Deterministic Engine"
+				desc: "Runs purely in Python inside the background dispatcher thread (0 LLM tokens). Audits running tasks, reaps crashed/timed-out subprocesses, recovers orphaned tasks, claims queued work, packages PRs, and evaluates all Step 4 built-in cron wake-gates (Improvement Scanner, PO Ideation, Memory Reflect, OpenWiki Sync, and Daily Stats). Honors its Active/Paused toggle for scheduled ticks and persists durable last_run_at/last_status in SQLite.",
+				badge: "Core • Deterministic Engine"
 			},
 			{
 				id: "zero-factory-improvement-scanner-{slug}",
 				title: "Improvement Scanner (Tech Debt -> Todo)",
 				interval: "On Idle (15m base, up to 24h backoff)",
 				tokens: "0 Tokens when Busy / Backoff",
-				desc: "Opt-in per board (DEFAULT_SCAN_ON_IDLE = false). Evaluated deterministically in dispatcher Step 4 (evaluate_idle_scan_wake_gate) with a global 1-scanner cap, durable SQLite KV state, composite remote HEAD-SHA reset, and capped exponential no-op backoff up to 24h. When idle and due, launches zf-orchestrator (max 25 turns, 600s timeout) to file up to the remaining max_todo slots or exit cleanly with 0 tasks, surfacing status and suppression reasons in the Cron tab.",
+				desc: "Opt-in per board (DEFAULT_SCAN_ON_IDLE = false). Evaluated deterministically in dispatcher Step 4a (evaluate_idle_scan_wake_gate) with a global 1-scanner cap, durable SQLite KV state, composite remote HEAD-SHA reset, and capped exponential no-op backoff up to 24h. Manual Run Now works even while scan_on_idle is off (still enforcing mutual exclusion and global LLM capacity). Wakes zf-orchestrator (max 25 turns, 600s timeout) to file up to remaining max_todo slots or exit cleanly with 0 tasks.",
 				badge: "Wake-Gate • zf-orchestrator"
 			},
 			{
@@ -3065,19 +3065,27 @@ function InstructionsView({ instructionTab, setInstructionTab, setActiveView }) 
 			},
 			{
 				id: "zero-factory-daily-stats",
-				title: "Daily Activity Statistics (Hermes cron)",
-				interval: "Daily 09:00",
-				tokens: "Agent synthesis (script pre-computes metrics)",
-				desc: "Registered into the Hermes cron store by 'cron sync' as an AGENT job: scripts/zf_daily_stats.py pre-computes 24h velocity, column distribution, blockers, and in-flight tasks deterministically (0 sqlite/cli tool loops), and the agent synthesizes the executive briefing and files the daily report task. Pause via the cron_enabled setting is honored at the next sync: the Hermes job is unregistered and its registry row dropped (re-enabling re-creates it on the next sync).",
-				badge: "Hermes cron • agent"
+				title: "Daily Activity Statistics",
+				interval: "Daily 09:00 (24h wake-gated)",
+				tokens: "0 Tokens in-process (optional Hermes agent synthesis)",
+				desc: "Evaluated deterministically in dispatcher Step 4e and via Run Now (scripts/zf_daily_stats.py), computing 24h velocity, column distribution, blockers, and in-flight tasks with durable last_run_at/last_status tracking. Also registered into the Hermes cron store by 'cron sync' as an AGENT job for executive briefing synthesis.",
+				badge: "Core • In-Process + Hermes cron"
 			},
 			{
 				id: "zero-factory-openwiki-update-{slug}",
 				title: "OpenWiki Drift Detector & Refresh Gate",
-				interval: "Every 24h (wake-gated)",
+				interval: "Every 24h (configurable, wake-gated)",
 				tokens: "0 Tokens (In-Process)",
-				desc: "Evaluated deterministically in dispatcher Step 4d (dashboard/openwiki_service.py -> scripts/zf_openwiki_gate.py) with no Hermes cron registration required. Synchronizes ~/.openwiki/wiki-workspaces.json across all sibling repositories on a board and checks commit drift against openwiki/ docs. When non-doc code changes accumulate, files a deterministic docs_only Todo refresh task for zf-builder (default quality mode, dispatcher auto-commit on handoff, docs-only automerge verification) and surfaces synced/queued/running/blocked status in the Cron tab.",
+				desc: "Evaluated deterministically in dispatcher Step 4d (dashboard/openwiki_service.py -> scripts/zf_openwiki_gate.py) with no Hermes cron registration required. Syncs base repo main, updates ~/.openwiki/wiki-workspaces.json across sibling repositories, and checks commit drift against openwiki/ docs. When non-doc code changes accumulate, files a deterministic docs_only Todo refresh task for zf-builder (default quality mode, dispatcher auto-commit on handoff, docs-only automerge checks) and surfaces synced/queued/running/blocked status in the Cron tab.",
 				badge: "Wake-Gate • In-Process"
+			},
+			{
+				id: "zero-factory-memory-reflect-{slug}",
+				title: "Repository Memory Reflect",
+				interval: "Every 24h (configurable, wake-gated)",
+				tokens: "0 Tokens below threshold",
+				desc: "Evaluated deterministically in dispatcher Step 4c (dashboard/memory_service.py:evaluate_auto_reflect_wake_gate). Runs Git evidence_sha staleness checks, exact-duplicate archival, and LLM consolidation only when >= 40 active memories or >= 10 new memories accumulate since the last run, recording durable last_run_at/last_status/last_error in SQLite.",
+				badge: "Wake-Gate • Background Thread"
 			}
 		].map((job) => React.createElement("div", {
 			key: job.id,
@@ -4836,6 +4844,7 @@ function CronView(props) {
 			if (cronFilterTab === "po_ideation" && cat !== "po_ideation") return false;
 			if (cronFilterTab === "openwiki" && cat !== "openwiki") return false;
 			if (cronFilterTab === "memory" && cat !== "memory") return false;
+			if (cronFilterTab === "custom" && cat !== "custom") return false;
 			if (cronSearchQuery && cronSearchQuery.trim()) {
 				const q = cronSearchQuery.toLowerCase().trim();
 				const matchesName = (job.name || "").toLowerCase().includes(q);
@@ -4884,7 +4893,10 @@ function CronView(props) {
 	}, "OpenWiki (" + cronJobs.filter((j) => getJobCategory(j) === "openwiki").length + ")"), React.createElement("button", {
 		className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "memory" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
 		onClick: () => setCronFilterTab("memory")
-	}, "Memory (" + cronJobs.filter((j) => getJobCategory(j) === "memory").length + ")")), React.createElement("input", {
+	}, "Memory (" + cronJobs.filter((j) => getJobCategory(j) === "memory").length + ")"), cronJobs.some((j) => getJobCategory(j) === "custom") && React.createElement("button", {
+		className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "custom" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
+		onClick: () => setCronFilterTab("custom")
+	}, "Custom (" + cronJobs.filter((j) => getJobCategory(j) === "custom").length + ")")), React.createElement("input", {
 		className: "w-full sm:w-64 bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 transition-colors",
 		placeholder: "Search jobs by name or ID...",
 		value: cronSearchQuery,

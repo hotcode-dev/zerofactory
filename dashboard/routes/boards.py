@@ -928,10 +928,22 @@ def delete_board(slug: str):
         f"po_ideation_last_error_{slug}",
         f"cron_enabled_zero-factory-improvement-scanner-{slug}",
         f"scan_on_idle_{slug}",
+        f"idle_scan_last_run_at_{slug}",
+        f"idle_scan_last_sha_{slug}",
+        f"idle_scan_noop_streak_{slug}",
+        f"idle_scan_last_status_{slug}",
+        f"idle_scan_last_error_{slug}",
         f"cron_enabled_zero-factory-openwiki-update-{slug}",
+        f"openwiki_cooldown_hours_{slug}",
         f"openwiki_last_run_at_{slug}",
         f"openwiki_last_status_{slug}",
         f"openwiki_last_error_{slug}",
+        f"cron_enabled_zero-factory-memory-reflect-{slug}",
+        f"memory_reflect_cooldown_hours_{slug}",
+        f"memory_reflect_last_run_at_{slug}",
+        f"memory_reflect_last_status_{slug}",
+        f"memory_reflect_last_error_{slug}",
+        f"memory_reflect_last_applied_{slug}",
     )
     with get_db_conn() as conn:
         cursor = conn.cursor()

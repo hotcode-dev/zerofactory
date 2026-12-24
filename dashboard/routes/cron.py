@@ -73,6 +73,12 @@ except (ImportError, ValueError):
     )
 
 try:
+    from dispatcher.config import (
+        DEFAULT_MAX_CONCURRENT_LLM_WORKERS,
+        DISPATCH_INTERVAL_SECONDS,
+        _last_idle_scan_times,
+        _last_idle_sha_check_times,
+    )
     from dispatcher.scanner import (
         DEFAULT_IDLE_SCAN_COOLDOWN_MINUTES,
         DEFAULT_IDLE_SCAN_MAX_TODO,
@@ -81,6 +87,7 @@ try:
         PO_IDEATION_MIN_INTERVAL_HOURS,
         _active_po_ideations,
         _active_scanners,
+        _global_llm_occupancy,
         evaluate_idle_scan_wake_gate,
         evaluate_po_wake_gate,
         get_active_po_ideation_pids,
@@ -97,6 +104,12 @@ try:
     from settings import load_settings
 except Exception:
     try:
+        from ...dispatcher.config import (
+            DEFAULT_MAX_CONCURRENT_LLM_WORKERS,
+            DISPATCH_INTERVAL_SECONDS,
+            _last_idle_scan_times,
+            _last_idle_sha_check_times,
+        )
         from ...dispatcher.scanner import (
             DEFAULT_IDLE_SCAN_COOLDOWN_MINUTES,
             DEFAULT_IDLE_SCAN_MAX_TODO,
@@ -105,6 +118,8 @@ except Exception:
             PO_IDEATION_MIN_INTERVAL_HOURS,
             _active_po_ideations,
             _active_scanners,
+            _global_llm_occupancy,
+            evaluate_idle_scan_wake_gate,
             evaluate_po_wake_gate,
             get_active_po_ideation_pids,
             get_active_scanner_pids,
@@ -119,6 +134,8 @@ except Exception:
         from ...dispatcher.worktree import resolve_task_repo_path
         from ...settings import load_settings
     except Exception:
+        DISPATCH_INTERVAL_SECONDS = 30
+        DEFAULT_MAX_CONCURRENT_LLM_WORKERS = 3
         DEFAULT_IDLE_SCAN_COOLDOWN_MINUTES = 15
         DEFAULT_IDLE_SCAN_MAX_TODO = 2
         PO_IDEATION_DEFAULT_INTERVAL_HOURS = 24
@@ -126,6 +143,9 @@ except Exception:
         PO_IDEATION_MAX_INTERVAL_HOURS = 168
         _active_scanners = {}  # type: ignore
         _active_po_ideations = {}  # type: ignore
+        _last_idle_scan_times = {}  # type: ignore
+        _last_idle_sha_check_times = {}  # type: ignore
+        _global_llm_occupancy = lambda active: active  # type: ignore
         get_active_scanner_pids = lambda: {}  # type: ignore
         get_active_po_ideation_pids = lambda: {}  # type: ignore
         kill_board_scanner = lambda slug: True  # type: ignore
@@ -179,6 +199,202 @@ def list_builtin_jobs(
     return _merge_cron_registry(jobs)
 
 
+DAILY_STATS_DEFAULT_INTERVAL_HOURS = 24
+
+
+def get_daily_stats_config(
+    *,
+    cursor: Optional[sqlite3.Cursor] = None,
+    raw_settings: Optional[Dict[str, str]] = None,
+) -> Dict[str, Any]:
+    """Read durable daily-stats configuration and runtime state from SQLite settings."""
+    raw: Dict[str, str] = {}
+    if raw_settings is not None:
+        raw = raw_settings
+    elif cursor is not None:
+        try:
+            for row in cursor.execute("SELECT key, value FROM settings").fetchall():
+                raw[str(row[0])] = str(row[1])
+        except Exception:
+            pass
+    else:
+        try:
+            with get_db_conn() as conn:
+                for row in conn.execute("SELECT key, value FROM settings").fetchall():
+                    raw[str(row[0])] = str(row[1])
+        except Exception:
+            pass
+
+    enabled_raw = raw.get("cron_enabled_zero-factory-daily-stats")
+    enabled = (
+        True
+        if enabled_raw is None
+        else enabled_raw.strip().lower() in ("1", "true", "yes")
+    )
+    try:
+        interval_hours = max(
+            1,
+            min(
+                168,
+                int(
+                    raw.get(
+                        "daily_stats_interval_hours",
+                        str(DAILY_STATS_DEFAULT_INTERVAL_HOURS),
+                    )
+                ),
+            ),
+        )
+    except (TypeError, ValueError):
+        interval_hours = DAILY_STATS_DEFAULT_INTERVAL_HOURS
+    try:
+        last_run_at = max(0, int(raw.get("daily_stats_last_run_at", "0")))
+    except (TypeError, ValueError):
+        last_run_at = 0
+
+    return {
+        "enabled": enabled,
+        "interval_hours": interval_hours,
+        "last_run_at": last_run_at,
+        "last_status": str(raw.get("daily_stats_last_status", "")).strip(),
+        "last_error": str(raw.get("daily_stats_last_error", "")).strip(),
+        "last_summary": str(raw.get("daily_stats_last_summary", "")).strip(),
+    }
+
+
+def evaluate_daily_stats_wake_gate(
+    cursor: sqlite3.Cursor, now: int
+) -> tuple[bool, str]:
+    """Zero-token SQLite wake-gate deciding whether daily activity stats should run."""
+    try:
+        sched_row = cursor.execute(
+            "SELECT value FROM settings WHERE key = 'enable_cron_scheduler'"
+        ).fetchone()
+        if sched_row is not None and str(sched_row[0]).strip().lower() not in (
+            "1",
+            "true",
+            "yes",
+        ):
+            return False, "global_cron_paused"
+    except Exception:
+        pass
+
+    cfg = get_daily_stats_config(cursor=cursor)
+    if not cfg["enabled"]:
+        return False, "disabled"
+
+    try:
+        active_boards = int(
+            cursor.execute(
+                "SELECT COUNT(*) FROM boards WHERE COALESCE(enabled, 1) != 0"
+            ).fetchone()[0]
+            or 0
+        )
+    except Exception:
+        try:
+            active_boards = int(
+                cursor.execute("SELECT COUNT(*) FROM boards").fetchone()[0] or 0
+            )
+        except Exception:
+            active_boards = 0
+    if active_boards == 0:
+        return False, "no_active_boards"
+
+    last_run_at = int(cfg["last_run_at"] or 0)
+    cooldown_sec = int(cfg["interval_hours"]) * 3600
+    if last_run_at > 0 and (now - last_run_at) < cooldown_sec:
+        return False, "cooldown"
+
+    return True, ""
+
+
+def _write_daily_stats_kv(
+    *,
+    last_run_at: int,
+    status: str,
+    error: str = "",
+    summary: str = "",
+    db_path: str | Path | None = None,
+) -> None:
+    """Persist durable daily-stats execution status into SQLite settings KV."""
+    pairs = (
+        ("daily_stats_last_run_at", str(last_run_at), last_run_at),
+        ("daily_stats_last_status", status, last_run_at),
+        ("daily_stats_last_error", error[:500], last_run_at),
+        ("daily_stats_last_summary", summary[:500], last_run_at),
+    )
+    sql = (
+        "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) "
+        "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at"
+    )
+    try:
+        if db_path is not None:
+            eff_db = Path(db_path)
+            if not eff_db.exists():
+                return
+            with sqlite3.connect(str(eff_db), timeout=5.0) as conn:
+                conn.execute("PRAGMA busy_timeout=5000;")
+                conn.executemany(sql, pairs)
+                conn.commit()
+        else:
+            with get_db_conn() as conn:
+                conn.executemany(sql, pairs)
+                conn.commit()
+    except Exception:
+        pass
+
+
+def run_daily_stats_job(
+    *, db_path: str | Path | None = None, now: int | None = None
+) -> Dict[str, Any]:
+    """Compute deterministic 24-hour activity stats via scripts/zf_daily_stats.py and record durable status."""
+    eff_now = int(now if now is not None else time.time())
+    try:
+        from scripts.zf_daily_stats import collect_daily_stats
+
+        eff_db = Path(db_path) if db_path is not None else None
+        snapshot = collect_daily_stats(db_path=eff_db, now=eff_now)
+        if not snapshot.get("ok"):
+            err = str(snapshot.get("error") or "Failed to compute daily stats")
+            _write_daily_stats_kv(
+                last_run_at=eff_now, status="error", error=err, db_path=db_path
+            )
+            return {"ok": False, "error": err}
+
+        total = int(snapshot.get("total") or 0)
+        done_24h = len(snapshot.get("completed_24h") or [])
+        blocked = len(snapshot.get("blocked_tasks") or [])
+        running = len(snapshot.get("running_tasks") or [])
+        boards_cnt = len(snapshot.get("boards") or [])
+        summary = (
+            f"Daily stats computed: {total} total tasks, {done_24h} done (24h), "
+            f"{blocked} blocked, {running} running across {boards_cnt} active board(s)"
+        )
+        _write_daily_stats_kv(
+            last_run_at=eff_now,
+            status="ok",
+            error="",
+            summary=summary,
+            db_path=db_path,
+        )
+        return {
+            "ok": True,
+            "message": summary,
+            "stats": {
+                "total": total,
+                "completed_24h": done_24h,
+                "blocked": blocked,
+                "running": running,
+                "active_boards": boards_cnt,
+            },
+        }
+    except Exception as e:
+        err = f"Daily stats error: {e}"
+        _write_daily_stats_kv(
+            last_run_at=eff_now, status="error", error=err, db_path=db_path
+        )
+        return {"ok": False, "error": err}
+
+
 def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
     jobs: List[Dict[str, Any]] = []
     cursor = conn.cursor()
@@ -196,37 +412,91 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
             return val.strip().lower() in ("1", "true", "yes")
         return default
 
+    now_ts = int(time.time())
+
     # 1. Core watchdog & dispatcher job
     queue_enabled = _is_job_enabled("zero-factory-task-queue-check", default=True)
+    try:
+        wq_last_ts = max(0, int(raw_settings.get("task_queue_check_last_run_at", "0")))
+    except (TypeError, ValueError):
+        wq_last_ts = 0
+    wq_last_iso = (
+        datetime.fromtimestamp(wq_last_ts, tz=timezone.utc).isoformat()
+        if wq_last_ts > 0
+        else None
+    )
+    wq_last_status = str(
+        raw_settings.get("task_queue_check_last_status", "")
+    ).strip() or ("ok" if wq_last_iso else "idle")
+    wq_last_error = (
+        str(raw_settings.get("task_queue_check_last_error", "")).strip() or None
+    )
     jobs.append(
         {
             "id": "zero-factory-task-queue-check",
             "name": "Task Queue Watchdog & Dispatcher",
             "category": "core",
-            "description": "Audits active worker processes, reaps stuck jobs, and runs dispatch cycles",
-            "schedule": {"kind": "interval", "minutes": 15},
-            "schedule_display": "Every 15m",
+            "description": (
+                "Audits active worker processes, reaps stuck jobs, dispatches queued work, "
+                "and evaluates all built-in periodic cron wake-gates"
+            ),
+            "schedule": {"kind": "interval", "seconds": DISPATCH_INTERVAL_SECONDS},
+            "schedule_display": f"Every {DISPATCH_INTERVAL_SECONDS}s",
             "enabled": queue_enabled,
             "state": "active" if queue_enabled else "paused",
-            "last_status": "ok",
-            "last_run_at": None,
+            "last_status": wq_last_status,
+            "last_error": wq_last_error,
+            "suppression_reason": None if queue_enabled else "disabled",
+            "last_run_at": wq_last_iso,
         }
     )
 
     # 2. Daily activity stats
-    stats_enabled = _is_job_enabled("zero-factory-daily-stats", default=True)
+    ds_cfg = get_daily_stats_config(raw_settings=raw_settings)
+    stats_enabled = bool(ds_cfg["enabled"])
+    ds_interval_h = int(ds_cfg["interval_hours"])
+    ds_last_ts = int(ds_cfg["last_run_at"] or 0)
+    ds_last_iso = (
+        datetime.fromtimestamp(ds_last_ts, tz=timezone.utc).isoformat()
+        if ds_last_ts > 0
+        else None
+    )
+    ds_last_status = ds_cfg["last_status"] or ("ok" if ds_last_iso else "idle")
+    ds_last_error = ds_cfg["last_error"] or None
+    ds_suppression_reason: str | None = None
+    try:
+        ds_ok, ds_skip = evaluate_daily_stats_wake_gate(cursor, now_ts)
+        if not ds_ok and ds_skip:
+            ds_suppression_reason = ds_skip
+    except Exception:
+        ds_suppression_reason = None if stats_enabled else "disabled"
+
     jobs.append(
         {
             "id": "zero-factory-daily-stats",
             "name": "Daily Activity Statistics",
             "category": "core",
-            "description": "Aggregates daily performance statistics and agent activity",
-            "schedule": {"kind": "cron", "expr": "0 9 * * *"},
-            "schedule_display": "Daily 09:00",
+            "description": "Aggregates 24h task velocity, blockers, and agent activity snapshots",
+            "schedule": (
+                {"kind": "cron", "expr": "0 9 * * *"}
+                if ds_interval_h == DAILY_STATS_DEFAULT_INTERVAL_HOURS
+                else {
+                    "kind": "interval",
+                    "hours": ds_interval_h,
+                    "minutes": ds_interval_h * 60,
+                }
+            ),
+            "schedule_display": (
+                "Daily 09:00"
+                if ds_interval_h == DAILY_STATS_DEFAULT_INTERVAL_HOURS
+                else f"Every {ds_interval_h}h (wake-gated)"
+            ),
             "enabled": stats_enabled,
             "state": "scheduled" if stats_enabled else "paused",
-            "last_status": "ok",
-            "last_run_at": None,
+            "last_status": ds_last_status,
+            "last_error": ds_last_error,
+            "suppression_reason": ds_suppression_reason,
+            "last_run_at": ds_last_iso,
         }
     )
 
@@ -234,7 +504,8 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
     try:
         try:
             cursor.execute(
-                "SELECT slug, description, COALESCE(enabled, 1) AS enabled "
+                "SELECT slug, description, COALESCE(enabled, 1) AS enabled, "
+                "COALESCE(max_concurrent_running, 1) AS max_concurrent_running "
                 "FROM boards WHERE COALESCE(enabled, 1) != 0 ORDER BY slug ASC"
             )
         except Exception:
@@ -247,7 +518,6 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
     active_po_pids = (
         get_active_po_ideation_pids() if get_active_po_ideation_pids else {}
     )
-    now_ts = int(time.time())
 
     for b in boards:
         b_dict = (
@@ -489,7 +759,9 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
                     )
                 elif ow_task_status == "done":
                     ow_status = "idle"
-                    ow_last_status = "synced"
+                    if ow_updated >= ow_last_ts or ow_last_status in ("", "idle"):
+                        ow_last_status = "synced"
+                        ow_last_error = None
         except Exception:
             pass
 
@@ -501,6 +773,9 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
             except Exception:
                 pass
 
+        ow_cooldown_h = int(
+            ow_cfg.get("cooldown_hours", OPENWIKI_DEFAULT_COOLDOWN_HOURS)
+        )
         jobs.append(
             {
                 "id": openwiki_job_id,
@@ -508,11 +783,11 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
                 "category": "openwiki",
                 "description": f"Synchronizes architectural documentation in openwiki/ for board {slug}",
                 "schedule": {
-                    "kind": "every",
-                    "hours": OPENWIKI_DEFAULT_COOLDOWN_HOURS,
-                    "minutes": OPENWIKI_DEFAULT_COOLDOWN_HOURS * 60,
+                    "kind": "interval",
+                    "hours": ow_cooldown_h,
+                    "minutes": ow_cooldown_h * 60,
                 },
-                "schedule_display": f"Every {OPENWIKI_DEFAULT_COOLDOWN_HOURS}h (wake-gated)",
+                "schedule_display": f"Every {ow_cooldown_h}h (wake-gated)",
                 "enabled": openwiki_enabled,
                 "state": "running"
                 if ow_status == "running"
@@ -605,9 +880,30 @@ def trigger_builtin_job(job_id: str) -> Dict[str, Any]:
         if run_dispatch_cycle:
             try:
                 res = run_dispatch_cycle()
+                if not res.get("ok"):
+                    return {
+                        "ok": False,
+                        "error": str(
+                            res.get("error")
+                            or res.get("message")
+                            or "Dispatch cycle failed"
+                        ),
+                    }
+                if res.get("skipped"):
+                    reason = res.get("reason") or "concurrent_cycle_active"
+                    return {
+                        "ok": True,
+                        "skipped": True,
+                        "suppression_reason": reason,
+                        "message": f"Dispatch cycle skipped: {reason}",
+                    }
                 return {
                     "ok": True,
-                    "message": f"Dispatched cycle: {res.get('reaped', 0)} reaped, {res.get('dispatched', 0)} dispatched",
+                    "message": res.get("message")
+                    or (
+                        f"Dispatched cycle: {res.get('reaped', 0)} reaped, "
+                        f"{res.get('dispatched', 0)} dispatched"
+                    ),
                 }
             except Exception as e:
                 return {"ok": False, "error": f"Dispatch cycle error: {e}"}
@@ -637,22 +933,72 @@ def trigger_builtin_job(job_id: str) -> Dict[str, Any]:
             return disabled_err
         if spawn_board_scanner:
             try:
+                active_scanners = (
+                    get_active_scanner_pids() if get_active_scanner_pids else {}
+                )
+                if len(active_scanners) >= 1:
+                    return {
+                        "ok": True,
+                        "skipped": True,
+                        "suppression_reason": "scanner_active",
+                        "message": f"Improvement scanner skipped for board '{slug}': scanner_active",
+                    }
+                active_pos = (
+                    get_active_po_ideation_pids() if get_active_po_ideation_pids else {}
+                )
+                if slug in active_pos:
+                    return {
+                        "ok": True,
+                        "skipped": True,
+                        "suppression_reason": "po_ideation_active",
+                        "message": f"Improvement scanner skipped for board '{slug}': po_ideation_active",
+                    }
                 with get_db_conn() as conn:
+                    cur = conn.cursor()
+                    total_running = int(
+                        cur.execute(
+                            "SELECT COUNT(*) FROM tasks WHERE status = 'running'"
+                        ).fetchone()[0]
+                        or 0
+                    )
+                    max_llm = DEFAULT_MAX_CONCURRENT_LLM_WORKERS
+                    if load_settings:
+                        try:
+                            max_llm = int(
+                                load_settings(cur).get(
+                                    "max_concurrent_llm_workers",
+                                    DEFAULT_MAX_CONCURRENT_LLM_WORKERS,
+                                )
+                            )
+                        except Exception:
+                            pass
+                    if _global_llm_occupancy(total_running) >= max_llm:
+                        return {
+                            "ok": True,
+                            "skipped": True,
+                            "suppression_reason": "global_llm_cap",
+                            "message": f"Improvement scanner skipped for board '{slug}': global_llm_cap",
+                        }
                     repo_path = (
-                        resolve_task_repo_path(conn.cursor(), slug, None)
+                        resolve_task_repo_path(cur, slug, None)
                         if resolve_task_repo_path
                         else None
                     )
-                pid = spawn_board_scanner(slug, repo_path)
+                try:
+                    pid = spawn_board_scanner(slug, repo_path, manual=True)
+                except TypeError:
+                    pid = spawn_board_scanner(slug, repo_path)
                 if pid is not None:
                     return {
                         "ok": True,
+                        "pid": pid,
                         "message": f"Improvement scanner spawned for board '{slug}' (PID: {pid})",
                     }
                 else:
                     return {
                         "ok": True,
-                        "message": f"Improvement scanner skipped for board '{slug}' (busy or cooldown active)",
+                        "skipped": True,
+                        "message": f"Improvement scanner skipped for board '{slug}' (spawn suppressed or worker already active)",
                     }
             except Exception as e:
                 return {"ok": False, "error": f"Scanner spawn error: {e}"}
@@ -694,7 +1040,7 @@ def trigger_builtin_job(job_id: str) -> Dict[str, Any]:
         return {"ok": True, "message": f"PO ideation triggered for board '{slug}'"}
 
     if job_id == "zero-factory-daily-stats":
-        return {"ok": True, "message": "Daily stats triggered"}
+        return run_daily_stats_job()
 
     if job_id.startswith("zero-factory-openwiki-update-"):
         slug = job_id.replace("zero-factory-openwiki-update-", "")
@@ -833,6 +1179,35 @@ def update_builtin_job(job_id: str, update_data: Dict[str, Any]) -> Dict[str, An
                     kill_board_po_ideation(slug)
                 except Exception as e:
                     _log.debug("Failed to terminate PO ideation for %s: %s", slug, e)
+        elif job_id.startswith("zero-factory-openwiki-update-"):
+            slug = job_id.replace("zero-factory-openwiki-update-", "")
+            if "minutes" in update_data and update_data["minutes"] is not None:
+                hours = max(
+                    1, min(168, max(1, round(int(update_data["minutes"]) / 60)))
+                )
+                conn.execute(
+                    "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
+                    (f"openwiki_cooldown_hours_{slug}", str(hours), now),
+                )
+        elif job_id.startswith("zero-factory-memory-reflect-"):
+            slug = job_id.replace("zero-factory-memory-reflect-", "")
+            if "minutes" in update_data and update_data["minutes"] is not None:
+                hours = max(
+                    1, min(168, max(1, round(int(update_data["minutes"]) / 60)))
+                )
+                conn.execute(
+                    "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
+                    (f"memory_reflect_cooldown_hours_{slug}", str(hours), now),
+                )
+        elif job_id == "zero-factory-daily-stats":
+            if "minutes" in update_data and update_data["minutes"] is not None:
+                hours = max(
+                    1, min(168, max(1, round(int(update_data["minutes"]) / 60)))
+                )
+                conn.execute(
+                    "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
+                    ("daily_stats_interval_hours", str(hours), now),
+                )
         conn.commit()
     return {"ok": True, "id": job_id, "updated": True}
 
@@ -844,11 +1219,45 @@ def reset_builtin_job(job_id: str) -> Dict[str, Any]:
             "DELETE FROM settings WHERE key = ?",
             (f"cron_enabled_{job_id}",),
         )
-        if job_id.startswith("zero-factory-improvement-scanner-"):
-            slug = job_id.replace("zero-factory-improvement-scanner-", "")
-            conn.execute(
+        if job_id == "zero-factory-task-queue-check":
+            conn.executemany(
                 "DELETE FROM settings WHERE key = ?",
-                (f"scan_on_idle_{slug}",),
+                [
+                    ("task_queue_check_last_run_at",),
+                    ("task_queue_check_last_status",),
+                    ("task_queue_check_last_error",),
+                ],
+            )
+        elif job_id == "zero-factory-daily-stats":
+            conn.executemany(
+                "DELETE FROM settings WHERE key = ?",
+                [
+                    ("daily_stats_interval_hours",),
+                    ("daily_stats_last_run_at",),
+                    ("daily_stats_last_status",),
+                    ("daily_stats_last_error",),
+                    ("daily_stats_last_summary",),
+                ],
+            )
+        elif job_id.startswith("zero-factory-improvement-scanner-"):
+            slug = job_id.replace("zero-factory-improvement-scanner-", "")
+            if kill_board_scanner:
+                try:
+                    kill_board_scanner(slug)
+                except Exception:
+                    pass
+            _last_idle_scan_times.pop(slug, None)
+            _last_idle_sha_check_times.pop(slug, None)
+            conn.executemany(
+                "DELETE FROM settings WHERE key = ?",
+                [
+                    (f"scan_on_idle_{slug}",),
+                    (f"idle_scan_last_run_at_{slug}",),
+                    (f"idle_scan_last_sha_{slug}",),
+                    (f"idle_scan_noop_streak_{slug}",),
+                    (f"idle_scan_last_status_{slug}",),
+                    (f"idle_scan_last_error_{slug}",),
+                ],
             )
         elif job_id.startswith("zero-factory-po-ideation-"):
             slug = job_id.replace("zero-factory-po-ideation-", "")
@@ -871,9 +1280,22 @@ def reset_builtin_job(job_id: str) -> Dict[str, Any]:
             conn.executemany(
                 "DELETE FROM settings WHERE key = ?",
                 [
+                    (f"openwiki_cooldown_hours_{slug}",),
                     (f"openwiki_last_run_at_{slug}",),
                     (f"openwiki_last_status_{slug}",),
                     (f"openwiki_last_error_{slug}",),
+                ],
+            )
+        elif job_id.startswith("zero-factory-memory-reflect-"):
+            slug = job_id.replace("zero-factory-memory-reflect-", "")
+            conn.executemany(
+                "DELETE FROM settings WHERE key = ?",
+                [
+                    (f"memory_reflect_cooldown_hours_{slug}",),
+                    (f"memory_reflect_last_run_at_{slug}",),
+                    (f"memory_reflect_last_status_{slug}",),
+                    (f"memory_reflect_last_error_{slug}",),
+                    (f"memory_reflect_last_applied_{slug}",),
                 ],
             )
         conn.commit()

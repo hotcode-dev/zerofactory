@@ -1146,19 +1146,19 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
     const renderCronsSection = () => {
       const crons = [
         {
-          id: "dispatcher-loop (built-in)",
-          title: "Dispatcher Loop, Process Reaper & Recovery Router",
+          id: "zero-factory-task-queue-check",
+          title: "Task Queue Watchdog & Dispatcher",
           interval: "Every 30 seconds",
           tokens: "0 Tokens when Idle",
-          desc: "Runs purely in Python inside the dispatcher thread (0 LLM tokens). Audits running tasks, reaps crashed/timed-out subprocesses, recovers orphaned tasks, repairs invalid (status, assignee) pairs, and routes 3× failure-exhausted tasks into the recovery stage (zf-orchestrator, capped at 1 autonomous attempt).",
-          badge: "Deterministic Engine"
+          desc: "Runs purely in Python inside the background dispatcher thread (0 LLM tokens). Audits running tasks, reaps crashed/timed-out subprocesses, recovers orphaned tasks, claims queued work, packages PRs, and evaluates all Step 4 built-in cron wake-gates (Improvement Scanner, PO Ideation, Memory Reflect, OpenWiki Sync, and Daily Stats). Honors its Active/Paused toggle for scheduled ticks and persists durable last_run_at/last_status in SQLite.",
+          badge: "Core • Deterministic Engine"
         },
         {
           id: "zero-factory-improvement-scanner-{slug}",
           title: "Improvement Scanner (Tech Debt -> Todo)",
           interval: "On Idle (15m base, up to 24h backoff)",
           tokens: "0 Tokens when Busy / Backoff",
-          desc: "Opt-in per board (DEFAULT_SCAN_ON_IDLE = false). Evaluated deterministically in dispatcher Step 4 (evaluate_idle_scan_wake_gate) with a global 1-scanner cap, durable SQLite KV state, composite remote HEAD-SHA reset, and capped exponential no-op backoff up to 24h. When idle and due, launches zf-orchestrator (max 25 turns, 600s timeout) to file up to the remaining max_todo slots or exit cleanly with 0 tasks, surfacing status and suppression reasons in the Cron tab.",
+          desc: "Opt-in per board (DEFAULT_SCAN_ON_IDLE = false). Evaluated deterministically in dispatcher Step 4a (evaluate_idle_scan_wake_gate) with a global 1-scanner cap, durable SQLite KV state, composite remote HEAD-SHA reset, and capped exponential no-op backoff up to 24h. Manual Run Now works even while scan_on_idle is off (still enforcing mutual exclusion and global LLM capacity). Wakes zf-orchestrator (max 25 turns, 600s timeout) to file up to remaining max_todo slots or exit cleanly with 0 tasks.",
           badge: "Wake-Gate • zf-orchestrator"
         },
         {
@@ -1171,19 +1171,27 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
         },
         {
           id: "zero-factory-daily-stats",
-          title: "Daily Activity Statistics (Hermes cron)",
-          interval: "Daily 09:00",
-          tokens: "Agent synthesis (script pre-computes metrics)",
-          desc: "Registered into the Hermes cron store by 'cron sync' as an AGENT job: scripts/zf_daily_stats.py pre-computes 24h velocity, column distribution, blockers, and in-flight tasks deterministically (0 sqlite/cli tool loops), and the agent synthesizes the executive briefing and files the daily report task. Pause via the cron_enabled setting is honored at the next sync: the Hermes job is unregistered and its registry row dropped (re-enabling re-creates it on the next sync).",
-          badge: "Hermes cron • agent"
+          title: "Daily Activity Statistics",
+          interval: "Daily 09:00 (24h wake-gated)",
+          tokens: "0 Tokens in-process (optional Hermes agent synthesis)",
+          desc: "Evaluated deterministically in dispatcher Step 4e and via Run Now (scripts/zf_daily_stats.py), computing 24h velocity, column distribution, blockers, and in-flight tasks with durable last_run_at/last_status tracking. Also registered into the Hermes cron store by 'cron sync' as an AGENT job for executive briefing synthesis.",
+          badge: "Core • In-Process + Hermes cron"
         },
         {
           id: "zero-factory-openwiki-update-{slug}",
           title: "OpenWiki Drift Detector & Refresh Gate",
-          interval: "Every 24h (wake-gated)",
+          interval: "Every 24h (configurable, wake-gated)",
           tokens: "0 Tokens (In-Process)",
-          desc: "Evaluated deterministically in dispatcher Step 4d (dashboard/openwiki_service.py -> scripts/zf_openwiki_gate.py) with no Hermes cron registration required. Synchronizes ~/.openwiki/wiki-workspaces.json across all sibling repositories on a board and checks commit drift against openwiki/ docs. When non-doc code changes accumulate, files a deterministic docs_only Todo refresh task for zf-builder (default quality mode, dispatcher auto-commit on handoff, docs-only automerge verification) and surfaces synced/queued/running/blocked status in the Cron tab.",
+          desc: "Evaluated deterministically in dispatcher Step 4d (dashboard/openwiki_service.py -> scripts/zf_openwiki_gate.py) with no Hermes cron registration required. Syncs base repo main, updates ~/.openwiki/wiki-workspaces.json across sibling repositories, and checks commit drift against openwiki/ docs. When non-doc code changes accumulate, files a deterministic docs_only Todo refresh task for zf-builder (default quality mode, dispatcher auto-commit on handoff, docs-only automerge checks) and surfaces synced/queued/running/blocked status in the Cron tab.",
           badge: "Wake-Gate • In-Process"
+        },
+        {
+          id: "zero-factory-memory-reflect-{slug}",
+          title: "Repository Memory Reflect",
+          interval: "Every 24h (configurable, wake-gated)",
+          tokens: "0 Tokens below threshold",
+          desc: "Evaluated deterministically in dispatcher Step 4c (dashboard/memory_service.py:evaluate_auto_reflect_wake_gate). Runs Git evidence_sha staleness checks, exact-duplicate archival, and LLM consolidation only when >= 40 active memories or >= 10 new memories accumulate since the last run, recording durable last_run_at/last_status/last_error in SQLite.",
+          badge: "Wake-Gate • Background Thread"
         }
       ];
 

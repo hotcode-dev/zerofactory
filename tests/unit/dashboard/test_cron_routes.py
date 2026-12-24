@@ -502,3 +502,182 @@ def test_openwiki_and_scanner_tasks_bypass_triage_and_spec_approval(
     meta = json.loads(row[2] or "{}")
     assert not meta.get("auto_egm")
     assert not meta.get("egm")
+
+
+def test_core_watchdog_and_daily_stats_durable_status_and_manual_run(
+    api_client: TestClient, default_board: str
+):
+    """Core watchdog & daily-stats jobs report real schedules, execute on Run Now, persist ISO last_run_at, and reset cleanly."""
+    # Watchdog reports actual 30s cadence and persists durable last_run_at after Run Now
+    run_wq = api_client.post(
+        "/api/plugins/zerofactory/cron/zero-factory-task-queue-check/run"
+    )
+    assert run_wq.status_code == 200
+    assert run_wq.json()["ok"] is True
+    assert "Dispatch cycle complete" in run_wq.json()["message"]
+
+    jobs = api_client.get("/api/plugins/zerofactory/cron").json()["jobs"]
+    wq = next(j for j in jobs if j["id"] == "zero-factory-task-queue-check")
+    assert wq["schedule_display"] == "Every 30s"
+    assert wq["last_status"] == "ok"
+    assert isinstance(wq["last_run_at"], str) and wq["last_run_at"].endswith("+00:00")
+    assert wq["suppression_reason"] is None
+
+    # Pausing watchdog surfaces disabled suppression reason; reset restores defaults
+    api_client.post(
+        "/api/plugins/zerofactory/cron/zero-factory-task-queue-check/toggle",
+        json={"enabled": False},
+    )
+    wq_paused = next(
+        j
+        for j in api_client.get("/api/plugins/zerofactory/cron").json()["jobs"]
+        if j["id"] == "zero-factory-task-queue-check"
+    )
+    assert wq_paused["enabled"] is False
+    assert wq_paused["suppression_reason"] == "disabled"
+
+    api_client.post("/api/plugins/zerofactory/cron/zero-factory-task-queue-check/reset")
+    wq_reset = next(
+        j
+        for j in api_client.get("/api/plugins/zerofactory/cron").json()["jobs"]
+        if j["id"] == "zero-factory-task-queue-check"
+    )
+    assert wq_reset["enabled"] is True
+    assert wq_reset["last_run_at"] is None
+    assert wq_reset["last_status"] == "idle"
+
+    # Daily stats actually computes metrics on Run Now and records durable state
+    run_ds = api_client.post(
+        "/api/plugins/zerofactory/cron/zero-factory-daily-stats/run"
+    )
+    assert run_ds.status_code == 200
+    ds_body = run_ds.json()
+    assert ds_body["ok"] is True
+    assert "Daily stats computed:" in ds_body["message"]
+    assert ds_body["stats"]["active_boards"] >= 1
+
+    ds = next(
+        j
+        for j in api_client.get("/api/plugins/zerofactory/cron").json()["jobs"]
+        if j["id"] == "zero-factory-daily-stats"
+    )
+    assert ds["last_status"] == "ok"
+    assert isinstance(ds["last_run_at"], str) and ds["last_run_at"].endswith("+00:00")
+    assert ds["suppression_reason"] == "cooldown"
+
+
+def test_scanner_manual_run_bypasses_scan_on_idle_and_reports_skip_reason(
+    api_client: TestClient, default_board: str, monkeypatch
+):
+    """Manual Run Now on improvement scanner passes manual=True even when scan_on_idle=False and reports exact skip reasons."""
+    from unittest.mock import MagicMock
+
+    job_id = f"zero-factory-improvement-scanner-{default_board}"
+    spawn_mock = MagicMock(return_value=88123)
+    monkeypatch.setattr(cron_mod, "spawn_board_scanner", spawn_mock)
+    monkeypatch.setattr(cron_mod, "get_active_scanner_pids", lambda: {})
+    monkeypatch.setattr(cron_mod, "get_active_po_ideation_pids", lambda: {})
+
+    res = api_client.post(f"/api/plugins/zerofactory/cron/{job_id}/run")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["ok"] is True
+    assert body["pid"] == 88123
+    assert spawn_mock.call_count == 1
+    assert spawn_mock.call_args.kwargs.get("manual") is True
+
+    # When another scanner is already active, returns skipped=True with exact suppression_reason
+    monkeypatch.setattr(
+        cron_mod, "get_active_scanner_pids", lambda: {"other-board": 99999}
+    )
+    res_skip = api_client.post(f"/api/plugins/zerofactory/cron/{job_id}/run")
+    assert res_skip.status_code == 200
+    skip_body = res_skip.json()
+    assert skip_body["ok"] is True
+    assert skip_body["skipped"] is True
+    assert skip_body["suppression_reason"] == "scanner_active"
+
+
+def test_all_crons_report_global_cron_paused_and_scanner_honors_board_mcr(
+    api_client: TestClient, test_db_path, default_board: str
+):
+    """Scanner uses board max_concurrent_running (not hardcoded 1) and all scheduled crons surface global_cron_paused."""
+    import sqlite3
+
+    with sqlite3.connect(str(test_db_path)) as conn:
+        conn.execute(
+            "UPDATE boards SET max_concurrent_running = 2 WHERE slug = ?",
+            (default_board,),
+        )
+        conn.execute(
+            "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, 'true', 1700000000)",
+            (f"cron_enabled_zero-factory-improvement-scanner-{default_board}",),
+        )
+        conn.execute(
+            "INSERT INTO tasks (id, board_slug, title, status, assignee, priority, created_at, updated_at) "
+            "VALUES ('mcr-run-1', ?, 'Active task', 'running', 'zf-builder', 'P2', 1700000000, 1700000000)",
+            (default_board,),
+        )
+        conn.commit()
+
+    jobs = api_client.get("/api/plugins/zerofactory/cron").json()["jobs"]
+    sc = next(
+        j
+        for j in jobs
+        if j["id"] == f"zero-factory-improvement-scanner-{default_board}"
+    )
+    assert sc["suppression_reason"] != "board_busy"
+
+    # Pausing master scheduler surfaces global_cron_paused across every scheduled cron family
+    api_client.post(
+        "/api/plugins/zerofactory/cron/scheduler/toggle",
+        json={"enabled": False},
+    )
+    jobs_paused = api_client.get("/api/plugins/zerofactory/cron").json()["jobs"]
+    by_id = {j["id"]: j for j in jobs_paused}
+    for jid in (
+        "zero-factory-daily-stats",
+        f"zero-factory-improvement-scanner-{default_board}",
+        f"zero-factory-po-ideation-{default_board}",
+        f"zero-factory-openwiki-update-{default_board}",
+        f"zero-factory-memory-reflect-{default_board}",
+    ):
+        assert by_id[jid]["suppression_reason"] == "global_cron_paused", jid
+
+    # Re-enable scheduler for hygiene
+    api_client.post(
+        "/api/plugins/zerofactory/cron/scheduler/toggle",
+        json={"enabled": True},
+    )
+
+
+def test_openwiki_and_memory_reflect_update_and_reset_cooldown(
+    api_client: TestClient, default_board: str
+):
+    """OpenWiki and Memory Reflect persist custom cooldown intervals on PUT and restore 24h defaults on reset."""
+    for jid in (
+        f"zero-factory-openwiki-update-{default_board}",
+        f"zero-factory-memory-reflect-{default_board}",
+    ):
+        upd = api_client.put(
+            f"/api/plugins/zerofactory/cron/{jid}",
+            json={"minutes": 360},
+        )
+        assert upd.status_code == 200
+        job = next(
+            j
+            for j in api_client.get("/api/plugins/zerofactory/cron").json()["jobs"]
+            if j["id"] == jid
+        )
+        assert job["schedule"]["kind"] == "interval"
+        assert job["schedule"]["hours"] == 6
+        assert job["schedule"]["minutes"] == 360
+
+        rst = api_client.post(f"/api/plugins/zerofactory/cron/{jid}/reset")
+        assert rst.status_code == 200
+        job_after = next(
+            j
+            for j in api_client.get("/api/plugins/zerofactory/cron").json()["jobs"]
+            if j["id"] == jid
+        )
+        assert job_after["schedule"]["hours"] == 24

@@ -1353,3 +1353,111 @@ def test_dispatch_cycle_step4d_triggers_openwiki_sync_and_respects_cooldown(tmp_
         )
         assert ok is False
         assert reason == "cooldown"
+
+
+def test_watchdog_pause_skips_scheduled_cycle_and_records_durable_status(tmp_path):
+    """Scheduled dispatcher loop skips when zero-factory-task-queue-check is paused, while manual runs still execute and persist status."""
+    import dispatcher
+
+    db_path = tmp_path / "watchdog_pause.db"
+    _init_test_db(db_path)
+    lock_file = tmp_path / "dispatcher.lock"
+
+    with sqlite3.connect(str(db_path)) as conn:
+        conn.execute(
+            "INSERT INTO settings (key, value, updated_at) VALUES ('cron_enabled_zero-factory-task-queue-check', 'false', 1000)"
+        )
+        conn.commit()
+
+    with (
+        patch.object(dispatcher, "get_dispatcher_lock_path", return_value=lock_file),
+        patch.object(dispatcher, "reap_active_scanners"),
+        patch.object(dispatcher, "clean_stale_git_locks"),
+        patch.dict(os.environ, {"ZEROFACTORY_SKIP_GIT": "1"}),
+    ):
+        res_sched = run_dispatch_cycle(db_path, scheduled=True)
+        assert res_sched["ok"] is True
+        assert res_sched["skipped"] is True
+        assert res_sched["reason"] == "watchdog_paused"
+
+        res_manual = run_dispatch_cycle(db_path, scheduled=False)
+        assert res_manual["ok"] is True
+        assert not res_manual.get("skipped")
+
+    with sqlite3.connect(str(db_path)) as conn:
+        kv = dict(conn.execute("SELECT key, value FROM settings").fetchall())
+        assert kv["task_queue_check_last_status"] == "ok"
+        assert int(kv["task_queue_check_last_run_at"]) > 0
+
+
+def test_step4d_openwiki_skip_does_not_starve_next_board_and_step4e_runs_daily_stats(
+    tmp_path,
+):
+    """A skipped OpenWiki board does not starve subsequent boards, and Step 4e computes daily stats on 24h cooldown without inserting tasks."""
+    import dispatcher
+
+    db_path = tmp_path / "step4_all_crons.db"
+    _init_test_db(db_path)
+    lock_file = tmp_path / "dispatcher.lock"
+
+    with sqlite3.connect(str(db_path)) as conn:
+        conn.execute(
+            "INSERT INTO boards (slug, name, max_concurrent_running) VALUES ('b-missing', 'Missing', 1)"
+        )
+        conn.execute(
+            "INSERT INTO boards (slug, name, max_concurrent_running) VALUES ('b-ready', 'Ready', 1)"
+        )
+        conn.commit()
+
+    ow_calls: list[str] = []
+
+    def fake_openwiki(slug, *, repo_path=None, db_path=None, now=None):
+        ow_calls.append(slug)
+        if slug == "b-missing":
+            return {
+                "ok": True,
+                "skipped": True,
+                "created": False,
+                "reason": "repo_missing",
+            }
+        with sqlite3.connect(str(db_path)) as c:
+            c.execute(
+                "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
+                (f"openwiki_last_run_at_{slug}", str(now), now),
+            )
+            c.commit()
+        return {
+            "ok": True,
+            "created": True,
+            "status": "queued",
+            "message": "created task",
+        }
+
+    with (
+        patch.object(dispatcher, "get_dispatcher_lock_path", return_value=lock_file),
+        patch.object(dispatcher, "reap_active_scanners"),
+        patch.object(dispatcher, "clean_stale_git_locks"),
+        patch.object(dispatcher, "resolve_task_repo_path", return_value=tmp_path),
+        patch(
+            "dashboard.openwiki_service.run_openwiki_sync_for_board",
+            side_effect=fake_openwiki,
+        ),
+        patch.dict(os.environ, {"ZEROFACTORY_SKIP_GIT": "1"}),
+    ):
+        res1 = run_dispatch_cycle(db_path)
+        assert res1["ok"] is True
+        assert ow_calls == ["b-missing", "b-ready"]
+        assert res1["openwiki_triggered"] == 1
+        assert res1["daily_stats_triggered"] == 1
+
+        # Second cycle within 24h cooldown skips daily_stats
+        res2 = run_dispatch_cycle(db_path)
+        assert res2["ok"] is True
+        assert res2["daily_stats_triggered"] == 0
+
+    with sqlite3.connect(str(db_path)) as conn:
+        # Daily stats snapshot must never pollute tasks table
+        assert conn.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] == 0
+        kv = dict(conn.execute("SELECT key, value FROM settings").fetchall())
+        assert kv["daily_stats_last_status"] == "ok"
+        assert int(kv["daily_stats_last_run_at"]) > 0

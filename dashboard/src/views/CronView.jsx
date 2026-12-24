@@ -46,6 +46,7 @@ export function CronView(props) {
       if (cronFilterTab === "po_ideation" && cat !== "po_ideation") return false;
       if (cronFilterTab === "openwiki" && cat !== "openwiki") return false;
       if (cronFilterTab === "memory" && cat !== "memory") return false;
+      if (cronFilterTab === "custom" && cat !== "custom") return false;
       if (cronSearchQuery && cronSearchQuery.trim()) {
         const q = cronSearchQuery.toLowerCase().trim();
         const matchesName = (job.name || "").toLowerCase().includes(q);
@@ -224,6 +225,14 @@ export function CronView(props) {
             onClick: () => setCronFilterTab("memory")
           },
           "Memory (" + cronJobs.filter(j => getJobCategory(j) === "memory").length + ")"
+        ),
+        cronJobs.some(j => getJobCategory(j) === "custom") && React.createElement(
+          "button",
+          {
+            className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "custom" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
+            onClick: () => setCronFilterTab("custom")
+          },
+          "Custom (" + cronJobs.filter(j => getJobCategory(j) === "custom").length + ")"
         )
       ),
       React.createElement(
