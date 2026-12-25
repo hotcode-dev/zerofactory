@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:ae4f9fe9b35bcdbeb24491700a523659f618d81ab50992ac0f60dbb58ef565d5",
+  "pageVersion": "sha256:9f1f882105bc4bb7f7fd1da336da9d47a5ca6b368ab8919833ead770501f84b2",
   "claims": [
     {
       "id": "claim_390ae1a0b32941e4b5bf337f7061ffa7",
       "statement": "Zero Factory is a self-contained Hermes Agent plugin (no external Node.js daemon or profile-manager) that runs a 24/7 multi-agent software factory of four specialist profiles — zf-orchestrator, zf-goldfish, zf-builder, zf-reviewer — on a durable Kanban board, installed via `hermes plugins install hotcode-dev/zerofactory` and operated via the dashboard at http://localhost:9119/zerofactory.",
       "evidence": [
         {
-          "resource": "repo://README.md#L42-L104",
-          "version": "repo-lines-v1:sha256:a78bc9eef8bd395daee09beac5505230e8c36389306f8db623a6a4c27ef79b78:eyJzZWxlY3RlZExpbmVDb3VudCI6NjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU5NDY0M2FmZjMyODQyYTBjYzdmYmQ3OTFjNmE2YTcyNWQ5MTljMjczNGY0ZmFkNDM3MGYyOThhMDAyZDRjNjciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjAwMWYyZWMxNzU5M2MxMDU0ZWI0NjM2N2Q4NDUzZWYyNGExNzNjZTk2YjcxMTdkOTFmOWE2OGQ0NGZlZjhiMDEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM3YmY3MzA1Y2RhOGVjN2IwY2JhMWZjZGVmNDhhN2IyNTZkNTY1MGYxYjVjNDA0NmYwYzc3NzM5MTc0YTE0OTQifQ"
+          "resource": "repo://README.md",
+          "version": "repo-file-v1:sha256:0eddb3546a7e73353a9f1245e1d7f1d78c9f5103dfec4240fc96424fdc34fa5e"
         },
         {
           "resource": "repo://plugin.yaml#L1-L8",
-          "version": "repo-lines-v1:sha256:e1a0012f525b49d93bf3b97eb213a9c439819af8619658aa4eb6c5d31c79867f:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMjYyYjc3ZTFkNjQzOWU4ZThmYmM0MjcxY2ZhZjQ5Y2VhNzcxMDc5OTBiNDUwZTU5YWNkZGZiZGQ1ZDNhMjkzOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYWNkNDk0ZDVjMDU1MjdhNDhjZWY1NWJhOTg5NjI3ZGNiZjUyYWRlODk3YjQyN2MyN2YzZjU2NDlmN2JhOTNkZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDcwYzdjZWE5YmIxMjE2MWZjZWMwOWExZTE0ZjYyYjI4YjM0YWJhYzdlOGY5YTljZGE5ZTAzZjkxYTY2YTUzYiJ9"
+          "version": "repo-lines-v1:sha256:84ba733c4ff47132f8c3e556862dbbf97551432dee47308739f28bc8bbbd234e:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMjYyYjc3ZTFkNjQzOWU4ZThmYmM0MjcxY2ZhZjQ5Y2VhNzcxMDc5OTBiNDUwZTU5YWNkZGZiZGQ1ZDNhMjkzOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYzQzZDAxYTU1N2Q2MDkxZDc5OGRjNTVhNzZkYWYzNTA2NDdmMGM0MDdhZTYyNmYwZDU2ZDNkMTA3NTUzZjkzMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjRjZGVhNTA1NjQ5M2YyNzI2MjI1ZmE4MmEzYzk3NjUxZWI0NWY0ZWFkODViYzM5MThjNGVkNjk0MmJkYjlhNCJ9"
         }
       ]
     },
@@ -28,21 +28,25 @@
     },
     {
       "id": "claim_6a3f00c0a18a4915afd6b4bfae29ae09",
-      "statement": "The test suite is hermetic: tests/conftest.py sets ZEROFACTORY_SKIP_GIT, ZEROFACTORY_SKIP_CRON_SYNC, ZEROFACTORY_DISABLE_DISPATCHER, and ZEROFACTORY_SKIP_WORKER_SPAWN before any test runs so the suite executes without a live factory.",
+      "statement": "The test suite is hermetic: tests/conftest.py sets ZEROFACTORY_SKIP_GIT, ZEROFACTORY_DISABLE_DISPATCHER, ZEROFACTORY_SKIP_WORKER_SPAWN, ZEROFACTORY_SKIP_PO_IDEATION, and ZEROFACTORY_SKIP_UPDATE_CHECK before any test runs (the former ZEROFACTORY_SKIP_CRON_SYNC was removed with the Hermes cron integration) and pins an autouse hermetic_dispatcher_lock fixture, so the suite executes without a live factory.",
       "evidence": [
         {
-          "resource": "repo://tests/conftest.py#L24-L27",
-          "version": "repo-lines-v1:sha256:64bf886aa8811caadf95873dd4bbd1c30aa78d619504ca7689281ae30e3bf8ff:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODI1MTZlMWMxZWI1OGNmYWM3Mjg2OWRlOWI2Njk1MzAzNGE5MDMzNjkyMDNlODI3ODIyNzM5OWI0ZDU0NmFmYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjg5ODgxYWIxOWE0N2I4YzZmNmJjYTI5NWI5MjQyZDI4MjI4MDFkNGFjZmRjZjc0YjBhMGM2ZWZiNmMwNmM3ZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMzBlODU4MjY1YzVhYTAwZTdjNzgzNDdkNjgxNDhmY2MxMzVmMzMzMjA1OGVhNGI2ZjdkYWVmMjczYWE2OWJhYiJ9"
+          "resource": "repo://tests/conftest.py#L24-L29",
+          "version": "repo-lines-v1:sha256:8ca1af5eb4ee4a75ed90fd0f91d0aa4790aaf96e902d5c134fd9651b7cec068e:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjZiN2RiZGM0ODU4NTAxZmNmNmY2NWI3MmUzZThlYWJmOTVlY2NmZjI4MTJiOGRhYzk1MzA5ZjJiY2I1ODFlYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNmMyYjI0M2I4NTk0OGRjYzExNDVmNjljNTNkZGFlMmVhOTI5MTA4OTE3YWVkYTQxOWI5YmM1NTA2MDgyMTYwZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzFiODBkMzllN2E4NTZjOWU0NmQzOGZhODJkMTc5OTExZDNiZmQyMzgwMjY3ZDk1MDdmN2Y4ODI5NDQ3MjZlYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMWVmMTFjOWI3MTY3YzBhZGM0MmZlYTg1NGFiNjM0OTk3NzA4MTRiMGU3MTgxMDNhOWVjMGY5YmU3YWY2OTk3OSJ9"
+        },
+        {
+          "resource": "repo://tests/conftest.py#L32-L48",
+          "version": "repo-lines-v1:sha256:32c855391184dbed6563827f6c187742cc2967b69d892333a57d6ef1a1f73355:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZmMDg2NmY0MDExZTU4NWZmYzA5MDkyZWRmMDgzMmUxN2I1MmY0YzkwYzRjYTBiNDJkY2ZhMDUwZmEzNzViNWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFkMTQyYmNiYzE4NzgzYjA5ZDk1ZjJjOGI3ZGY0ODQ2OTllNTNjZTYyNmRjODYxYWExYzMyNDZlNjY4MGU1ZGIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhkM2U4M2QyNWRmZTBhMjFiYTNjMzk0ZGUyYjgyYWZmMzg1ZTdjMjVkNjFhZjM4YmZkZmI5ODU1YTYxNjYwYzIifQ"
         }
       ]
     },
     {
       "id": "claim_1906a2bc184e4200a0a241800b250366",
-      "statement": "The core CLI surface is registered under `hermes zerofactory`: setup / start / sync-profiles for profiles and the dispatcher; list / create / import-gh-issue / approve (triage release gate) / reject / triage (dispatch a grill, egm, or auto-egm triage) / update / move (with --reason and --assignee) / block / comment / stats / migrate / split (triage decomposition across target repos) / recover (route a stuck task back to todo with guidance) / report-bug (internal defect to GitHub, optional auto-created issue) / dismiss (token-free pre-approval removal recording a rejected_proposal memory) for tasks; board list / create (with --slug / --target-branch / --architecture / --quality-mode / --auto-egm) / update (with --auto-egm) / delete plus setup-repo, setup-openwiki, and setup-gh-issues for boards; memory list / add / delete for the per-board knowledge substrate; and dispatch / check-stuck / cron list / cron sync / cron run for automation.",
+      "statement": "The core CLI surface is registered under `hermes zerofactory`: setup / start / sync-profiles for profiles and the dispatcher; list / create / import-gh-issue / approve (triage release gate) / reject / triage (dispatch a grill, egm, or auto-egm triage) / update / move (with --reason and --assignee) / block / comment / stats / migrate / split (triage decomposition across target repos) / recover (route a stuck task back to todo with guidance) / report-bug (internal defect to GitHub, optional auto-created issue) / dismiss (token-free pre-approval removal recording a rejected_proposal memory) for tasks; board list / create (with --slug / --target-branch / --architecture / --quality-mode / --auto-egm) / update (with --auto-egm) / disable / enable / delete plus setup-repo, setup-openwiki, and setup-gh-issues for boards; memory list (with --status) / add (with --role-scope / --scope-paths / --evidence-sha / --supersedes) / delete / reflect / check-staleness for the per-board knowledge substrate; and dispatch / check-stuck / cron list / cron run for automation ('cron sync' was removed with the Hermes cron integration).",
       "evidence": [
         {
-          "resource": "repo://__init__.py#L342-L967",
-          "version": "repo-lines-v1:sha256:7d5ddd6fea658c63f357e0efda48b1a982a09f075c9fa97ff86151497062fea3:eyJzZWxlY3RlZExpbmVDb3VudCI6NjI2LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI5YzQ5NTIwMGZiODg3MjhlZTIxN2YxMGVhOTlhOTljZjRjMGUyMjRhOWEzNjIyOWI5NTgyZTJjOWU4NmEyZWNiIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIwMWJhNDcxOWM4MGI2ZmU5MTFiMDkxYTdjMDUxMjRiNjRlZWVjZTk2NGUwOWMwNThlZjhmOTgwNWRhY2E1NDZiIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI2Mjg4Njk5YjM5YmMzNzdkZjkyMzdjZDE3ZjE4NDAzNzhjY2U3Yjc4N2IwZWZlNWE4NDI5N2MyYTNiM2VjZjg5IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI1ZTMwMzQ0OTM4MTk1MWRiYjgzOTBlMjA4Y2NkMDZhODhlNTY1OWVlY2JkMjRmMmQ0ZWJiZGZlNTM3MGEzNWEyIn0"
+          "resource": "repo://__init__.py#L366-L1063",
+          "version": "repo-lines-v1:sha256:9d100082264f3789409ec276b871f9c3b1d3fa3ad5cc9092de4d0b9bb6b4e0ce:eyJzZWxlY3RlZExpbmVDb3VudCI6Njk4LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJmNGZkMWQxNzZlZTgyYzdiYzMzMDMxZWNkYjNiMDgxYWFhMmU5ZGM0YjI4OTcyODM4Y2ExMjgwYjJiYjk5N2VlIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIwMWJhNDcxOWM4MGI2ZmU5MTFiMDkxYTdjMDUxMjRiNjRlZWVjZTk2NGUwOWMwNThlZjhmOTgwNWRhY2E1NDZiIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJjNDg0ZThhZGNjY2VmY2YwOTlkNzIxN2FjZWE0ZDUwMTBkMzE2MTkzYzVkNjEwMDIyNzljNWE5ODJjNDhmOGVjIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI1ZTMwMzQ0OTM4MTk1MWRiYjgzOTBlMjA4Y2NkMDZhODhlNTY1OWVlY2JkMjRmMmQ0ZWJiZGZlNTM3MGEzNWEyIn0"
         }
       ]
     },
@@ -51,16 +55,16 @@
       "statement": "A board links one or more repositories the factory works on; `hermes zerofactory board create <git_url>` adds a board (with optional --slug, --target-branch, --architecture, --quality-mode, and --auto-egm on|off toggling standalone Auto EGM for new triage tasks), sibling repositories are linked side-by-side via the dashboard / POST /boards/{slug}/repositories, and the companion P0 setup commands `setup-repo` and `setup-openwiki` file zf-builder tasks that generate .zerofactory/precommit.sh and openwiki/ agent documentation respectively.",
       "evidence": [
         {
-          "resource": "repo://README.md#L105-L138",
-          "version": "repo-lines-v1:sha256:2d15510472365bb669302c029a74f2768051330b340e21ad2566a2983b94ca1e:eyJzZWxlY3RlZExpbmVDb3VudCI6MzQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc4YTZiMDJmNzE0ZTk1NzFjYmQwNjI4MzE0YmJhOWZkNzY4MzBhOTUxZGYxYzg1Mjg2ODBmYjZkOWEzNzNlMjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjAwMWYyZWMxNzU5M2MxMDU0ZWI0NjM2N2Q4NDUzZWYyNGExNzNjZTk2YjcxMTdkOTFmOWE2OGQ0NGZlZjhiMDEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA4OGU0ODcyNjgxMDI1MjNjNjIzMjY4ZDYzMTcwOWEyODNjZDU4ZDg2Y2JiYjZhZWQxOWY5ZTJjNmMxNjFiOWIifQ"
+          "resource": "repo://README.md",
+          "version": "repo-file-v1:sha256:0eddb3546a7e73353a9f1245e1d7f1d78c9f5103dfec4240fc96424fdc34fa5e"
         },
         {
-          "resource": "repo://__init__.py#L815-L858",
-          "version": "repo-lines-v1:sha256:38b96a57feb45d78d05f2fb9d9c728743ddcf50e068623c2e84d2b9908fbf7c7:eyJzZWxlY3RlZExpbmVDb3VudCI6NDQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYyOTI5MmNkNGU1ZWViZjdiNGY3MTIxODY3NjM4YjM1NTgzMTg4NGMwNmFmM2JiYWUyMzZjYzk3OWRjYjQyOTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU5MDlhNTNhNjE4ZDAyOGUxZDMwMDBjMGE3YWJjZWVjYmU1ZmIzN2Y0ZTUxMWVmZTQ2NjQzZmFkNmU2Njg3MmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImIwOWY0NzNmMzE5ODlmMjU0YjdkN2E0ZDk4ODAyMTE5NTU0ZGU1Y2QwMTJiODg0NTAzY2RiOTVjMTY2OGY0NWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVhMzcxM2ZhMzAyYmMxMzEzZDBkMTg4Njg0MmI3NjQwZTJjYmIzMzdmMWZhMTMwNDE0MTk2ZDljNzUyYTIyOTEifQ"
+          "resource": "repo://__init__.py#L1041-L1063",
+          "version": "repo-lines-v1:sha256:10ff2707db1470184ed61497911cd4124ec81d7efe86c3a893fbf0d39c91e282:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU3ZTU4OTBiYjY4ODM3MDIyNzFhZTAwZTUzMGJlZjA1Y2Y0ODQ2ZDZkZTllNDcxZjRiNjNkODZjZDM2MGNjZjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI2ZDc4MWFjODA1ODQ1ZTdmNTQyOGM3NTM3OWEyNTQ4NmZjZWVjYWNiZTU2YmIwYjhiYWNkNTEzOGQzOWI4ZjUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVlMzAzNDQ5MzgxOTUxZGJiODM5MGUyMDhjY2QwNmE4OGU1NjU5ZWVjYmQyNGYyZDRlYmJkZmU1MzcwYTM1YTIifQ"
         },
         {
-          "resource": "repo://__init__.py#L944-L967",
-          "version": "repo-lines-v1:sha256:19f0ec148e30aac4c84616b958dd121c6a85ae69c8a761706a71a28e80a0420c:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVkZjAwNTRmZTQ1MzJjOGIwOWJiNTJmNDcwMTZmNTcwZTU1NTMzYWFhOTI4YWM4OGRmODFlNmE3NzE0MWFlZTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNjNzQ4ZmVlNWEyZjY5MjEwMGI5OTk2NjY4YTgxZmNhZmYyYTk0NDY4YmExYjFjMzU1NmJmZTEwOGJkMDdiMDYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVlMzAzNDQ5MzgxOTUxZGJiODM5MGUyMDhjY2QwNmE4OGU1NjU5ZWVjYmQyNGYyZDRlYmJkZmU1MzcwYTM1YTIifQ"
+          "resource": "repo://__init__.py#L840-L930",
+          "version": "repo-lines-v1:sha256:f5498f8676271c186199db33543b313fe1ba6a26946ee2066bb920cbf8405df8:eyJzZWxlY3RlZExpbmVDb3VudCI6OTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYyOTI5MmNkNGU1ZWViZjdiNGY3MTIxODY3NjM4YjM1NTgzMTg4NGMwNmFmM2JiYWUyMzZjYzk3OWRjYjQyOTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZhMDFhYTQ3ZmFmZmViNzFiNTgyZDkxNDRjMDgzZTY3ZDVhZWFhNmJjNTg1NTVjYWE3NDRkMjlkOTc3ODI5NDciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImIwOWY0NzNmMzE5ODlmMjU0YjdkN2E0ZDk4ODAyMTE5NTU0ZGU1Y2QwMTJiODg0NTAzY2RiOTVjMTY2OGY0NWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ0YmM5MzczNzM1OWEwZTkyMTU1OTRhYzE5NmNkYzViMzZhMzExOThkOTJlODU3ODM3M2MyNjE2YzgwMmFiODYifQ"
         }
       ]
     },
@@ -69,11 +73,11 @@
       "statement": "The `update` CLI command's --status option routes through the move_task code path in the CLI handler (the API PATCH /tasks/{id} refuses status changes with a 400, pointing at POST /tasks/{id}/move) so lifecycle side effects — worker stop, flag cleanup, dispatch trigger — always apply when a task transitions status via update.",
       "evidence": [
         {
-          "resource": "repo://__init__.py#L1501-L1523",
+          "resource": "repo://__init__.py#L1613-L1635",
           "version": "repo-lines-v1:sha256:5172c7180a930f3bf5a33fac4fd11163b4d544b99dc638bae8b0758ac3b831c2:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkwZTI4YWQ4NDVjYWY0ZDZkYjU4Y2RlZTYyYWM1YTI4ODcxYTA5NTA2YmUxNmEzZGQ4NzYwYjFmOGEzMTM3YTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBkMzQ1MTNkZTcxMDUxMmY5ZjBiZjdiNjVkYWZkYzUwNjE3ODA0YTU0MjM3ZDI1YjJjYjFkM2VmMzQ0ODQ1ZGMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM4ZTU4YTZjODEyOWRhMjY1MjA5N2YxNjQzYjVmNGRhZTE5ZmJhNTAyODc1ODRiNjRiZGM0YjM2ZjZjOGY1ZWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ2MzM5NmUyMzFiM2FjMTUwOGY3NmRhZWVlODliYjhiNDZmMGI5NjQ1NTg5NzRjM2U4NTZmNmRiODNkYTYzYzEifQ"
         },
         {
-          "resource": "repo://dashboard/routes/tasks.py#L707-L743",
+          "resource": "repo://dashboard/routes/tasks.py#L745-L781",
           "version": "repo-lines-v1:sha256:6f72ccc45605f89b43e5edb7e67682b5bfed238cb2b97c64fd4097809b0ec621:eyJzZWxlY3RlZExpbmVDb3VudCI6MzcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUxMDM0ODFjNTdkMGYwZGMwZjc2Y2QyY2M4YjM2MDRjNGU4Mjk2ZGE0MTIyYWRkMTllODE3NDVkYzdlMzMxYTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg3ZDg0MTI4MTg1MWMxNGE5N2Y5Y2RhNDI5MTQyZDc1YWY0OGQ3YjE2NzAwOGYxNzViYjk3MDY0N2JjMTJjOWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA4MzQxMjMxN2FkM2I0NzFiMWVhZjgwYzIzZmRlNDBlODVjOThkNzUwZWYwZGFmM2I1MmI5MGUwZjc1M2FiMTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhiODFlNjBhYjNlOGM3YzlkY2Q2M2EzZmQ2YmQ3ODM3OWI1MTI5MjI3Y2RjMDU5ZDdjYjBlYzY4ZWU1ZjQxOGEifQ"
         }
       ]
@@ -83,37 +87,37 @@
       "statement": "Tasks that exhaust their retry budget (worker crash/timeout, repeated precommit failures, merge conflicts) are routed to the recovery stage owned by zf-orchestrator, which gets exactly one autonomous diagnosis attempt; hermes zerofactory recover <task_id> [--guidance ...] sends the task back to todo for zf-builder, and a second exhaustion escalates to blocked for a human. Triage/EGM/Goldfish tasks are excluded from this autonomous recovery and park in blocked with blocked_reason_type='human-gate' instead.",
       "evidence": [
         {
-          "resource": "repo://__init__.py#L736-L750",
+          "resource": "repo://__init__.py#L764-L778",
           "version": "repo-lines-v1:sha256:5f83e6c76e99eba2103134ae6d45429d8967364e6c6bfe41156bf36b5906de5c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImViZTEyNDhkZTBhOWRiYWVlYjI3YjZmYzFkZDNiZTFlY2IyYTM0YmE2NDIxNzE3MWVhODAyOGYzMjA2Zjg2NjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU5MDlhNTNhNjE4ZDAyOGUxZDMwMDBjMGE3YWJjZWVjYmU1ZmIzN2Y0ZTUxMWVmZTQ2NjQzZmFkNmU2Njg3MmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImIyNDkyMTRjODdiODU2OGZhMmVhNTRmYzM2MzkyNzUwMDA1NmQxZTE3OTY1ODZmYjAyZTQ4MTY0M2FmYjk1YjMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNjMjlmOGJlZWJmNDNiNmI4YWZlYWJjMTNjNTYyOWE3YTY1YzdiMTllM2YyZDVhOGE4NmU5MDFjYWQxNjQ2MGEifQ"
         },
         {
-          "resource": "repo://dispatcher/reaper.py#L342-L380",
+          "resource": "repo://dispatcher/reaper.py#L376-L414",
           "version": "repo-lines-v1:sha256:3788f70dc65b19d8e95aca913bd26f12d89ff1af80aae16f390abc30c1699fd3:eyJzZWxlY3RlZExpbmVDb3VudCI6MzksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkwMTcyN2M4ZmFkNjBmMzhmMjNmODIzODcwNGZiMGE2YWZiZDkxNzhjZTE2ZjJmYWY5N2FlNTJjNmIxZjNiOGUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU5MDlhNTNhNjE4ZDAyOGUxZDMwMDBjMGE3YWJjZWVjYmU1ZmIzN2Y0ZTUxMWVmZTQ2NjQzZmFkNmU2Njg3MmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg0YjEyMmViNGI1OTgxMjYyNWQ4NDRmNWYxZTMwZjNkYmRiMjNiNjA1Njk5MmZhNDMxZDQ1M2UxZDg0ODA0NzEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM5NjI1ZDAzNDBiNzA4ZjY5ODJlZmM5NzQ4ZWI5NmQ4ZTU4MzFjODJiYWFhNjc0ZjE2ZjA0NGRhNDdlZDUwYjMifQ"
         },
         {
-          "resource": "repo://dispatcher/reaper.py#L486-L536",
+          "resource": "repo://dispatcher/reaper.py#L520-L570",
           "version": "repo-lines-v1:sha256:569e7dc9de586f1254fef4841570f8b05ab5145d62b4db3a0966605c5d5f0f7d:eyJzZWxlY3RlZExpbmVDb3VudCI6NTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUyNDZjYmY2MjQyZmUzNDE4ZDQyNDdjNDliNWU4NTQwYWI3NDcxZTkwOWNmZDFhYzhlMTg1YTNiZTY0YTNlYjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFhZDZjOGVhYTg1M2RmYjcwNzIwNTFhNWY1OTYyOWJiNzZmMDJkMTMzMDQyZjY0MTQzNDNmYTAxOWFiOGU2ZDgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyNmFiZjFiNzZkY2FlOWVmYTgwNmIwMzc3YmY5NTM5M2E0MjBhYzFlODJkNzUyZTRiNjNmYjQzMDY2ODZhOTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjUwNDlkYjc0NWE2ODQwMDBhNDhlY2E1YTYyZWI3MTdkYTc3ZDhkMDRjM2VkNTkxMjA5YWIzZWE5N2NlZjFmNGIifQ"
         }
       ]
     },
     {
       "id": "claim_a242eea39de441e3af9cac89920175d4",
-      "statement": "After the three precommit phases pass, the packaging phase runs the zero-token deterministic anti-slop gate (run_deterministic_slop_gate in dispatcher/slop_gate.py, wired into _package_and_open_pr with the resolved board target branch, the task's spec/description text, and a skip_untested_check flag, before commit): it errors on leftover debugger statements (breakpoint(), pdb.set_trace(), import pdb, debugger;), unresolved TODO/FIXME/XXX/HACK placeholder comments, skipped tests, assertion-free newly added test functions (assertion_free_test), production code adding more than 20 net lines without any test lines (untested_production_diff, DEFAULT_UNTESTED_PROD_LINE_THRESHOLD, skippable via ZEROFACTORY_SKIP_UNTESTED_CHECK or per-task skip_untested_check), and modifications of files named in the spec's Do Not Touch / Non-Goals section (do_not_touch_violation); the net-line budget (diff_budget_exceeded) defaults to DEFAULT_MAX_DIFF_LINES=800 and is overridden by ZEROFACTORY_MAX_DIFF_LINES (<=0 disables); large diffs, net test-line deletions, dependency-manifest changes, new lint/type suppressors, and mock-heavy test additions (mock_heavy_test) are warnings; its compact diff-hygiene scorecard (build_diff_hygiene_scorecard) is pre-digested into the zf-reviewer prompt; violations re-spawn zf-builder within the same 3-retry budget before any commit or PR is authored.",
+      "statement": "After the three precommit phases pass, the packaging phase runs the zero-token deterministic anti-slop gate (run_deterministic_slop_gate in dispatcher/slop_gate.py, wired into _package_and_open_pr with the resolved board target branch, the task's spec/description text, and a skip_untested_check flag, before commit): it errors on leftover debugger statements (breakpoint(), pdb.set_trace(), import pdb, debugger;), unresolved TODO/FIXME/XXX/HACK placeholder comments, skipped tests, assertion-free newly added test functions (assertion_free_test), production code adding more than 20 net lines without any test lines (untested_production_diff, DEFAULT_UNTESTED_PROD_LINE_THRESHOLD, skippable via ZEROFACTORY_SKIP_UNTESTED_CHECK or per-task skip_untested_check), and modifications of files named in the spec's Do Not Touch / Non-Goals section (do_not_touch_violation); the hard net-line budget (diff_budget_exceeded / DEFAULT_MAX_DIFF_LINES=800 / ZEROFACTORY_MAX_DIFF_LINES) was REMOVED — a large diff is now only a warning at DEFAULT_WARN_NET_LINES (1000) net lines or DEFAULT_WARN_FILES (12) files; net test-line deletions, dependency-manifest changes, new lint/type suppressors, and mock-heavy test additions (mock_heavy_test) are warnings; its compact diff-hygiene scorecard (build_diff_hygiene_scorecard) is pre-digested into the zf-reviewer prompt; violations re-spawn zf-builder within the same 3-retry budget before any commit or PR is authored.",
       "evidence": [
         {
-          "resource": "repo://dispatcher/scheduler.py#L1962-L1993",
-          "version": "repo-lines-v1:sha256:6d24107b2ddda5a7a229b47cd6ec6381798a268f797128833b2c14967c653db8:eyJzZWxlY3RlZExpbmVDb3VudCI6MzIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA5MTkwYWQ5NjQ2OTQ1YTM5NjI4M2ZiZTQyYmViZmViNjEyYWEzYTAwOWExZmI0YzhmMDg5M2U4OWUxNWM3MTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlmMTFlYTExZWYwMWUyZTk2OWU1ZjRjNjI3MmYzZGI2NmRlNWY4ZTU0ZDFjYWFhNGFmZWYyZDIwYmJhMmVmMjYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdlNGQwNWU1ZmU0NzdiMGZlYWNlZmJkNTIwMTAxMTNhZTA5M2U5ZjZiZjlkMzE1NjBjODhlNzBlNTQ2YzViNDciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxN2E5NWM3NjRjOGJhYTA2NWNiYzE5MWM2MDMwMWJjZDI0NGU5NjFmODhhZDUwMjM0NmRmZTlhNTQxZWNlZTQifQ"
+          "resource": "repo://dispatcher/scheduler.py#L2257-L2287",
+          "version": "repo-lines-v1:sha256:2ace3089690cfc725697e9df20cf8d536294b30be90b8c5c4da1afb2be90e37a:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA5MTkwYWQ5NjQ2OTQ1YTM5NjI4M2ZiZTQyYmViZmViNjEyYWEzYTAwOWExZmI0YzhmMDg5M2U4OWUxNWM3MTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlmMTFlYTExZWYwMWUyZTk2OWU1ZjRjNjI3MmYzZGI2NmRlNWY4ZTU0ZDFjYWFhNGFmZWYyZDIwYmJhMmVmMjYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdlNGQwNWU1ZmU0NzdiMGZlYWNlZmJkNTIwMTAxMTNhZTA5M2U5ZjZiZjlkMzE1NjBjODhlNzBlNTQ2YzViNDciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxN2E5NWM3NjRjOGJhYTA2NWNiYzE5MWM2MDMwMWJjZDI0NGU5NjFmODhhZDUwMjM0NmRmZTlhNTQxZWNlZTQifQ"
         },
         {
-          "resource": "repo://dispatcher/slop_gate.py#L111-L114",
-          "version": "repo-lines-v1:sha256:18ac8725abc4fb9e2308cf830e9553c284a060fc392ec4a522f2d032ec9510db:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODBkZTU2YzdmM2JlNmUxYjhlYzhmNzIzMDJkYzMwMzhmMGMzZDdmYWYwNWIwYzkyZjdjOGRiOTQ5ZDZhM2NmOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNWFjNTE3ZDZhYmMyMWU2OGEyNTllNGZlY2Q4NmQ2YzhhMjZkZGE1ZWFlNWUwMWNkZGNkMTI3NjFhODIxNTZjMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzVkM2ZkNWRmYzA3N2JhMjY1NWQzNmI2ZTQ2YTM2OTc1NDJmOTQ0MjVmNjRhODk0NGMwZjkxMWVkMDM5MWJhZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNmMxZjAyZmQ3ZWMxZDQ2MmMwY2I4MThiOTQ4ZmZlNGY3MTViMmMyYzQzMjYzMGMyMzJkZmUzNGQ0Mjc0M2ZhOSJ9"
+          "resource": "repo://dispatcher/slop_gate.py#L107-L109",
+          "version": "repo-lines-v1:sha256:b5ab00175bc27b55b312810c40a7d605087a9d6b921de7dc6975224bdb1f9cdf:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYWNlMzQ3Mjc1YTNiNzYzNWE0NWE0MTk0ZTY2YjI1YjEwODUxZWVjOGI2YWZjY2Q5M2I0MGIzZDM1ZTBiMzU1ZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNWFjNTE3ZDZhYmMyMWU2OGEyNTllNGZlY2Q4NmQ2YzhhMjZkZGE1ZWFlNWUwMWNkZGNkMTI3NjFhODIxNTZjMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDA0ZjViZjljZjJlZDliZTFlZmY3Y2M2NWIzZWNlMDIwMGZlY2Y5YmM4OTcxODBjOTUxNjFjZmJmNzM1NGM2MCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNmMxZjAyZmQ3ZWMxZDQ2MmMwY2I4MThiOTQ4ZmZlNGY3MTViMmMyYzQzMjYzMGMyMzJkZmUzNGQ0Mjc0M2ZhOSJ9"
         },
         {
-          "resource": "repo://dispatcher/slop_gate.py#L736-L776",
-          "version": "repo-lines-v1:sha256:fe1c635b2c055bb40d061303347805a24d7e0da637830fe821b89e968e988a69:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVmY2M0NmUwYmQ0ZWYzZWRmNjVjY2NjNTA5Mjc4ZDZkYWM5YTE3N2M1ZjBhZDE4MWVmZTA4ODNhNGI3ZjI1MjAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY0OWQ5NTBlYWZiMDYxYzQxYjcyZjQ5ZDg1MzcyM2Q3ODQ2NTI2N2ZmNzA1NThlZTJlODlhMmI4Mjc4YmZkMzQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQxZmY1OGM4NWVjMTdkN2Q2YTNhMmFkMDNhOTZiZmUyOWM1Y2M1ZWFhNWM4MjQxMTc3YjkxYmFiMDRkM2ZiYjIifQ"
+          "resource": "repo://dispatcher/slop_gate.py#L712-L753",
+          "version": "repo-lines-v1:sha256:931e7b5b23d48d2729ac9eac5e5bb3de55b690582be4b6dd94ac12372f5128a0:eyJzZWxlY3RlZExpbmVDb3VudCI6NDIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVmY2M0NmUwYmQ0ZWYzZWRmNjVjY2NjNTA5Mjc4ZDZkYWM5YTE3N2M1ZjBhZDE4MWVmZTA4ODNhNGI3ZjI1MjAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY0OWQ5NTBlYWZiMDYxYzQxYjcyZjQ5ZDg1MzcyM2Q3ODQ2NTI2N2ZmNzA1NThlZTJlODlhMmI4Mjc4YmZkMzQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM3MGUxODFjZTQ4MTRjYjA5NzMxYTBmNzczM2QxNTA3YjUyZDEzYTM2YzI2MDBkM2QyMTYyYTU1N2Q0ZTVhNTMifQ"
         },
         {
-          "resource": "repo://dispatcher/slop_gate.py#L778-L845",
+          "resource": "repo://dispatcher/slop_gate.py#L754-L821",
           "version": "repo-lines-v1:sha256:b0a63fe5b414b4fef6bfb2df186de68bac2c710b28a6b8ffbafac8af48e9b148:eyJzZWxlY3RlZExpbmVDb3VudCI6NjgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM2NWU5YzI5Nzc1YTE5OTRkZDIyMWVkMDdhODU2NTZjYmNmM2U2ZTMzMzU3MjgyMWM3N2U2NWZkM2I0OTU1ODMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEzZTdiYjMxNTZkZjFmNzcyOGY0NTMxOTM0NDlhYTc0NmQ3MWE1NDEzYTQ0M2FjZGVkMTZkYzcwNTI2Nzg0ODEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjlkNjZkMmI2ODUzOWFlNjMzMWFmNDc1NjA2MzE2ZWFiMWYzOWI1MjY0Y2I2MTM0NTJlNDdiMjk2ZTVkYjZjNmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
         }
       ]
@@ -123,12 +127,12 @@
       "statement": "POST /tasks/{id}/reject (and the hermes zerofactory reject CLI) records the spec revision request as a task comment and auto-records the human feedback as a rejected_path board memory via memory_service.record_rejection_memory so future triage runs on the board avoid the rejected approach.",
       "evidence": [
         {
-          "resource": "repo://dashboard/memory_service.py#L559-L688",
-          "version": "repo-lines-v1:sha256:1071d7919ef8b49b4bcc76ac116fae7405ae1ddb6a900023952d7a3772716db1:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMwLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI3MDkzYTg3OWJlOTI2M2U1ZjE0MmZkYjg3OTc3MzU1MDczYTY2NDVkYjdmY2IzNjZlZmM3OThlNTFiZTY2ZTAwIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIwMWJhNDcxOWM4MGI2ZmU5MTFiMDkxYTdjMDUxMjRiNjRlZWVjZTk2NGUwOWMwNThlZjhmOTgwNWRhY2E1NDZiIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJkZTI2NDkxODllNTcxZWU1ZGIxMTA0OTUwM2NhMzFlOWU1NjUxOWI4YTNkMGJjMjg0ZjBmOTNkMWU2M2QxNTQ3IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJjZGIwMzRjMWU4OGEzZjExMTFkODYzNmMwZGY1YzE4MGU0NDM4NDEwYjc4YTU2YjFhYTdlNjRjZjcxZDM2NjE3In0"
+          "resource": "repo://dashboard/memory_service.py#L582-L697",
+          "version": "repo-lines-v1:sha256:0a06bdbf9fe6ebd45dd70f6e681c65067e18cf6ae8325067fd6cce16f3f8d820:eyJzZWxlY3RlZExpbmVDb3VudCI6MTE2LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI3MDkzYTg3OWJlOTI2M2U1ZjE0MmZkYjg3OTc3MzU1MDczYTY2NDVkYjdmY2IzNjZlZmM3OThlNTFiZTY2ZTAwIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIwMWJhNDcxOWM4MGI2ZmU5MTFiMDkxYTdjMDUxMjRiNjRlZWVjZTk2NGUwOWMwNThlZjhmOTgwNWRhY2E1NDZiIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJkZTI2NDkxODllNTcxZWU1ZGIxMTA0OTUwM2NhMzFlOWU1NjUxOWI4YTNkMGJjMjg0ZjBmOTNkMWU2M2QxNTQ3IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJjZGIwMzRjMWU4OGEzZjExMTFkODYzNmMwZGY1YzE4MGU0NDM4NDEwYjc4YTU2YjFhYTdlNjRjZjcxZDM2NjE3In0"
         },
         {
-          "resource": "repo://dashboard/routes/tasks.py#L2538-L2580",
-          "version": "repo-lines-v1:sha256:d07eb1b9949222c82c306ced6dbd713963ebb6940cb53673554e000fa80c0c7c:eyJzZWxlY3RlZExpbmVDb3VudCI6NDMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNmMjZmODhmMjRlYjFkZTZkYTUzZDdiNDFiZGJjODI5MzY1NmFkOTQ2YWFiMmZlZTk4NTBjYmZmODQ3Njc5NTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFlODk3YzViNDQzOWQxZjQzNGM1MTZjNjM2MzJiM2RmYjI4NGZkNjdkMzVhODA5Njc2MTM0ZTg2NWZlZWE0ZDIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdmMDMzNTQ0ZTg4YzZkNDM5YTI3YTllYTBmZmYyYjlkZjZiNTFhOTdhZmE5ZDZhYjYyMjE4YTdkMzkwMGY5NjUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNhMTZhNjcwZWM1Njc1YmQzNDc3NWQ4ZDdjNmMxODMyNjEwNzdhMTMzY2Q2NDVmNWVkNjgyYWM5YzU0ZTM1OGMifQ"
+          "resource": "repo://dashboard/routes/tasks.py#L2628-L2675",
+          "version": "repo-lines-v1:sha256:fd130983c515a3e28d770256dea17bd4e2d37ca7c379934a279a337576f28a7b:eyJzZWxlY3RlZExpbmVDb3VudCI6NDgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRkM2YyNmIwZmYxNTFhMTJlNWYyODkzOTM0OGFhMDg5NjM1NmNkY2RlOGFlMzFmMGM2NDNmYWE4YzBhZWQ1YjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY1ZmJhNjliODU1YmIwOGZmNjhlNjY3MWYyODk0N2RiZTZiNGI2ODJlNzVkYTI0N2Q3NTQ3OTU0NmNmMTI1ODciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZlNDAzOTA1ZjZiOGNjNDdmODcwMmE0ZWE1MzcyODU5MGI2MjU3ZWM4MWMyZjAzNGQ4YTBjYjI2N2U3MTMwY2EiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE1NDM3YjA4NDU0ZWEwYjRhNzdiOWFkZTgyZjllODVmOTJmY2M3YWQ4NWJkMTA1MTY3M2Y2ZjU1MmZmNDIwODcifQ"
         }
       ]
     },
@@ -137,11 +141,11 @@
       "statement": "hermes zerofactory dismiss <task_id> [--reason ...] [--actor ...] token-free removes a pre-approval task and records a rejected_proposal board memory (printing the recorded memory id); the dashboard endpoint refuses already-approved tasks with a 400.",
       "evidence": [
         {
-          "resource": "repo://__init__.py#L1477-L1493",
+          "resource": "repo://__init__.py#L1589-L1605",
           "version": "repo-lines-v1:sha256:8f6bf2a6b52a80ac200ba0a0b06df853c6fc6a811584e9297686fb9fb40aad01:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA3MmI4NTBhMmFkNDk1NjU1NzY1OWFlZmIxNDhjOGExNzU2YjExZDNlYzA5NmEyY2MyNzhhNjk2NzlmMWU3NzgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI4ZjcxYjI3ZTA1MmI1ZDgxNGQyNzBjNmRjNzcxNjQ4MmZiNWJhMWFmZjA4OTZkMGUzZTk2OGI1ZjViZWY4ODkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjcwOTVkZTU0YjExNjM0MTMxNDZiNWRjZDcyNmM5MGI0MzQzNzJhOGNmYTljZjUxMDNiMGE0OGMzNzFiMmY3NmYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImExZjI3NTM2MmJhNTI5M2IyZDI3YjNkYWY2YTZkOGYwMDBjNWIwNDdlYWFmZDM4NWJhNWZmMTYzZTdiMzhhZTIifQ"
         },
         {
-          "resource": "repo://__init__.py#L675-L689",
+          "resource": "repo://__init__.py#L703-L717",
           "version": "repo-lines-v1:sha256:2f9b95539594c7aebfca9f3dad7499ce5c0f609308da3b3f7d50332c592bf245:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg2OTg3YThmODExNzE2MWVmZmQzM2M3NDBiNDI5ZmM4NjMwNTkzNjYwYjI2MDU0MGRkMDA4ZmY5ZDUxNDQ5MWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU5MDlhNTNhNjE4ZDAyOGUxZDMwMDBjMGE3YWJjZWVjYmU1ZmIzN2Y0ZTUxMWVmZTQ2NjQzZmFkNmU2Njg3MmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY2MWExMzBiYWQxOWEwMjdiYmQ3NmIzN2FiNzc0NjlkNTI2ZWUzNjFlYjQ0MGJjOWE4NWJhNjIyYmYyMjYwMDEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc3NTM1YTk0NjBkZGRmMjMwNDdjZmIzMjk3Y2M4YmU1OThhNmZlY2VjNjRmZmVhZmM3MzFhZGFhYzc1OWZiMWUifQ"
         }
       ]
@@ -151,18 +155,18 @@
       "statement": "hermes zerofactory doctor reports a 'po_ideation_scheduler' warning when Scheduled PO Ideation is enabled on any board while the global enable_cron_scheduler is false (the scheduled proposal workers would never fire), using profile_manager._find_enabled_po_ideation_boards to list the affected boards.",
       "evidence": [
         {
-          "resource": "repo://profile_manager.py#L1002-L1026",
+          "resource": "repo://profile_manager.py#L1268-L1292",
           "version": "repo-lines-v1:sha256:90351217dc1447c288d601fef8ce24abb8386a56baf5731c3bbe36804f63122e:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIxMjc1NGM0ODg1YmU5YmRiZmEzYjk4YThmNGVjOWFmZjM2NmY4MDhmMmE5ZjNiZTEwY2VhNTk5ZDRjZmNhYjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNmM2U2YTJhM2MxZDM0MWU3MjI1OTI3NTc1NzRkNDY2MDcyNGI0NjUzYjUzZTg4NjQyYjNhMGY3NDEyZDExMGQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRmYmQwMDkzMTRiYzI3MDg0MTY3MzRhMDJhZTVmZjM5YTFlNDhhMDUwYmU5MWY0M2IyZmFhOTIwMDJjNjJiZmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjljZmUwZTM4NDQ0MmNhZWE5MzRjMDM1MzVhZGJlMjljM2U1MzI2ODBjNGU1YmI1ODU1NjQ2NjQwMjQzZGIwMDUifQ"
         },
         {
-          "resource": "repo://profile_manager.py#L1251-L1265",
+          "resource": "repo://profile_manager.py#L1547-L1561",
           "version": "repo-lines-v1:sha256:6065d50875cf90063576f83edfcba49efa89943a05e0b6508744c1f916f41b6b:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM4ZDZmNTU2YWU3NmY5MTkyNTkxYTBiZjhlZGZjMzI0YTFjOTE3N2MxNTBjZmNiY2IyYTZiMTg5YjgzNDI5MDMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBjNjQ3OWNjMjMwNDQwZmQ0MWU4MjI0MjE4Njc5Njk4NTU5ZDI4OTNiZDY3YjQzODBhZmFiODExYjM4YTU1YWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjczYmFhMDQwNTU2YjI5MjU3NDU1OWIxNjFlNGFlYjg0ZDhiMGQ1ZTE5NTg3OGY2NWRjNGQzZWY5NzQxNDM2MzMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYzMDg2YWRhNjVmOGY4YWFhNzk2ZWVhNGFiMDVkOGVjOWMzN2ExNDRhMTZmNTZjNGQ0NDhlMTg3YzViMDlmM2IifQ"
         }
       ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.6.0",
-    "at": "2026-12-08T15:27:04.829Z"
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-25T21:23:24.174Z"
   }
 }
