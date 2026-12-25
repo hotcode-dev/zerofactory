@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:820d1e28c3006697feb3c851e1929703ef747f5cc976621ede2d10e8c0ac6c44",
+  "pageVersion": "sha256:e08bb8e9a3391fdc785b8bf9bae686e40883c8181bc452d6f4ad9decd5795691",
   "claims": [
     {
       "id": "claim_f5049d3391c7479baf38776d89ce8a5a",
@@ -18,7 +18,7 @@
     },
     {
       "id": "claim_ace87e633ea142178e97dc9bc4d27fef",
-      "statement": "Modules that may be loaded directly (the No-Agent Mode pre-run scripts such as scripts/zf_daily_stats.py, and the dashboard/* modules) insert the plugin root onto sys.path before importing internal modules, then use the shared helpers in paths.py (e.g. get_zerofactory_db_path for the kanban DB); ruff.toml ignores E402 specifically so this required import-before-top ordering is legal, and the test suite does the same in conftest.py.",
+      "statement": "Modules that may be loaded directly (the No-Agent Mode pre-run scripts such as scripts/zf_openwiki_gate.py, and the dashboard/* modules) insert the plugin root onto sys.path before importing internal modules, then use the shared helpers in paths.py (e.g. get_zerofactory_db_path for the kanban DB); ruff.toml ignores E402 specifically so this required import-before-top ordering is legal, and the test suite does the same in conftest.py.",
       "evidence": [
         {
           "resource": "repo://paths.py#L373-L392",
@@ -29,8 +29,8 @@
           "version": "repo-lines-v1:sha256:aa4185279e29f64d29ae43909d2584613537737ac9910a605bbfc463eebc73a4:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYWE0MTg1Mjc5ZTI5ZjY0ZDI5YWU0MzkwOWQyNTg0NjEzNTM3NzM3YWM5OTEwYTYwNWJiZmM0NjNlZWJjNzNhNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYWE0MTg1Mjc5ZTI5ZjY0ZDI5YWU0MzkwOWQyNTg0NjEzNTM3NzM3YWM5OTEwYTYwNWJiZmM0NjNlZWJjNzNhNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNjM4YjJkMGI2NzhjYWI5MGFiODlhYTM1NjJmZTg5ZThmNGNiY2FkNzc2NjYxYTc4MTYwNzUyNGYyYTE0YjMzOSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYzkzOWQ3NTU2OTNiOGI3OGEzNDIyM2Q5YjcyZjE5NTY5ZTI2YWVhYWQxNzQzNzNkYmE2ZjM3MmVhNzFmMDFmZiJ9"
         },
         {
-          "resource": "repo://scripts/zf_daily_stats.py#L20-L24",
-          "version": "repo-lines-v1:sha256:e4ff48183c111f685cf4e4c4723b5e80ff0ab714bfaa8e102b210463d1d595b1:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDlhOWRiNzc2N2JkMjA1OTMyNDI0NGJiZDk5MzVjZGNlZGIyMWMwM2VjNDZhNjdjOTE4NmI0MWQ1YzI5ZDdiMCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMTU4Y2E1MTdlOTBiNTIxNzJlZjAxZWNmZDQ1NjBiY2Q3NzU1ZjRjMzk3OTZiNjJiMWE0NDljMmJhOWFiODcyYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYmM2NWQ5ZGQ3OTQyOTk0MjY0N2QxYzYwMWQ3MzA5OWRlMDc3MjZhMjM5M2VhYzc2NzE1MGJjNGVhNDFlNGIwZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTBhYjhjZDFmMWU2ZTY1Njk2Y2FlYmFlNzEwMzgyZDNmMGNhNjNjYTJhMzY2MTQwYmZmMjIxNTU4YWI5NzNmNCJ9"
+          "resource": "repo://scripts/zf_openwiki_gate.py#L30-L55",
+          "version": "repo-lines-v1:sha256:a074bf3eb7582ed945fd425e3d0bd2a064493ded0c511e11e85566ace0f2645d:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM0MjY3ZjRkNjY3MzE2M2MyN2FlNDhiYjJkZTUxOGQyOWM1Yjg3OWU4ZDhhZjc1MzdhYWEyMjM0ZDRjZGY1MmYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJkZWQxNGU2NDdlMDQzMjY5MDU0ZmJkZDM3OTNmZDVhM2VmYzViNzczM2U1Y2QzMWM1Mjk1NTIxMmY4MjVmOTYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJjNjVkOWRkNzk0Mjk5NDI2NDdkMWM2MDFkNzMwOTlkZTA3NzI2YTIzOTNlYWM3NjcxNTBiYzRlYTQxZTRiMGQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjYyZmE5MDdlOTdjOWZjZTRiMDk0NjdmYzYyMjBjYzAyMDM5NGRmMTdhYTIwZjgyYjI1YTNmNDk2ZDNjMTNkOTYifQ"
         },
         {
           "resource": "repo://tests/conftest.py#L12-L15",
@@ -43,7 +43,7 @@
       "statement": "Loggers are namespaced under zerofactory.* per subsystem (e.g. zerofactory.kanban.dispatcher, zerofactory.migrations, zerofactory.issues.importer) via logging.getLogger(\"zerofactory.<subsystem>\"); use the matching namespace for new modules rather than the root logger.",
       "evidence": [
         {
-          "resource": "repo://dispatcher/config.py#L74-L74",
+          "resource": "repo://dispatcher/config.py#L76-L76",
           "version": "repo-lines-v1:sha256:00fc378b06ef05da5726c37e16ce0c492e3ee66821c8368c0be118ef8d5a998e:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDBmYzM3OGIwNmVmMDVkYTU3MjZjMzdlMTZjZTBjNDkyZTNlZTY2ODIxYzgzNjhjMGJlMTE4ZWY4ZDVhOTk4ZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDBmYzM3OGIwNmVmMDVkYTU3MjZjMzdlMTZjZTBjNDkyZTNlZTY2ODIxYzgzNjhjMGJlMTE4ZWY4ZDVhOTk4ZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZmRkODY1ZTNjMDU2YmU5NDFjNjJlNzkxM2I4YzZiZDk2Nzg2NDZhYTYwNDFhYmRmZmU2NWU0OTUwMTEzYjMyOSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTNkZDZmOWM0NjRlOWIzNmVjODBjNjQ5ODliYjBkNmViZDY4YTA1YTM1MmI3MGY4ZmNiOWExYjg1MTIxMjU4ZiJ9"
         },
         {
@@ -84,11 +84,15 @@
     },
     {
       "id": "claim_35ce9462b0b2440b9bd4668e07ec32cd",
-      "statement": "tests/conftest.py sets hermetic environment defaults before any test runs — ZEROFACTORY_SKIP_GIT, ZEROFACTORY_SKIP_CRON_SYNC, ZEROFACTORY_DISABLE_DISPATCHER, ZEROFACTORY_SKIP_WORKER_SPAWN, ZEROFACTORY_SKIP_PO_IDEATION, and ZEROFACTORY_SKIP_UPDATE_CHECK — so the suite runs safely without a real factory.",
+      "statement": "tests/conftest.py sets hermetic environment defaults before any test runs — ZEROFACTORY_SKIP_GIT, ZEROFACTORY_DISABLE_DISPATCHER, ZEROFACTORY_SKIP_WORKER_SPAWN, ZEROFACTORY_SKIP_PO_IDEATION, and ZEROFACTORY_SKIP_UPDATE_CHECK (the former ZEROFACTORY_SKIP_CRON_SYNC was removed with the Hermes cron integration) — and pins an autouse hermetic_dispatcher_lock fixture pointing ZEROFACTORY_LOCK_PATH at a per-test path, so the suite runs safely without a real factory or the live dispatcher lock.",
       "evidence": [
         {
-          "resource": "repo://tests/conftest.py#L24-L30",
-          "version": "repo-lines-v1:sha256:661fca5c109f54bc9226d4df5741871189570d9c7133f6714c7dcbcf157f8e47:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjZiN2RiZGM0ODU4NTAxZmNmNmY2NWI3MmUzZThlYWJmOTVlY2NmZjI4MTJiOGRhYzk1MzA5ZjJiY2I1ODFlYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNmMyYjI0M2I4NTk0OGRjYzExNDVmNjljNTNkZGFlMmVhOTI5MTA4OTE3YWVkYTQxOWI5YmM1NTA2MDgyMTYwZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzFiODBkMzllN2E4NTZjOWU0NmQzOGZhODJkMTc5OTExZDNiZmQyMzgwMjY3ZDk1MDdmN2Y4ODI5NDQ3MjZlYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODFjMTQyNmJlYTdmYWJhMDVhMTJjMWUxYzg2MGRhNjdjNjE3MzhmZmNjY2NhNGY2NzZlNGI5MjZkZWE2NmUwMiJ9"
+          "resource": "repo://tests/conftest.py#L24-L29",
+          "version": "repo-lines-v1:sha256:8ca1af5eb4ee4a75ed90fd0f91d0aa4790aaf96e902d5c134fd9651b7cec068e:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjZiN2RiZGM0ODU4NTAxZmNmNmY2NWI3MmUzZThlYWJmOTVlY2NmZjI4MTJiOGRhYzk1MzA5ZjJiY2I1ODFlYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNmMyYjI0M2I4NTk0OGRjYzExNDVmNjljNTNkZGFlMmVhOTI5MTA4OTE3YWVkYTQxOWI5YmM1NTA2MDgyMTYwZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzFiODBkMzllN2E4NTZjOWU0NmQzOGZhODJkMTc5OTExZDNiZmQyMzgwMjY3ZDk1MDdmN2Y4ODI5NDQ3MjZlYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMWVmMTFjOWI3MTY3YzBhZGM0MmZlYTg1NGFiNjM0OTk3NzA4MTRiMGU3MTgxMDNhOWVjMGY5YmU3YWY2OTk3OSJ9"
+        },
+        {
+          "resource": "repo://tests/conftest.py#L32-L48",
+          "version": "repo-lines-v1:sha256:32c855391184dbed6563827f6c187742cc2967b69d892333a57d6ef1a1f73355:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZmMDg2NmY0MDExZTU4NWZmYzA5MDkyZWRmMDgzMmUxN2I1MmY0YzkwYzRjYTBiNDJkY2ZhMDUwZmEzNzViNWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFkMTQyYmNiYzE4NzgzYjA5ZDk1ZjJjOGI3ZGY0ODQ2OTllNTNjZTYyNmRjODYxYWExYzMyNDZlNjY4MGU1ZGIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhkM2U4M2QyNWRmZTBhMjFiYTNjMzk0ZGUyYjgyYWZmMzg1ZTdjMjVkNjFhZjM4YmZkZmI5ODU1YTYxNjYwYzIifQ"
         }
       ]
     },
@@ -97,22 +101,26 @@
       "statement": "tests/conftest.py provides shared fixtures (isolated_env, test_db_path/initialized_db, api_client, default_board); the suite is organized in three tiers — tests/unit (per-subsystem), tests/integration (FastAPI REST via api_client), and tests/e2e (hermetic multi-agent workflow and resilience simulations).",
       "evidence": [
         {
-          "resource": "repo://tests/conftest.py#L34-L83",
+          "resource": "repo://tests/conftest.py#L51-L100",
           "version": "repo-lines-v1:sha256:01f7d71eaeba1e34854ce8b6b292cf91e37c1d53223fc061595416383b5ee14e:eyJzZWxlY3RlZExpbmVDb3VudCI6NTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA3YjAyOTFiZjhhNmQ3ODM0ZTI0NjZiMWFiZTk1NGY5MzdjZTA2M2QyMWNhY2QwMjhkNmE2ZDU1M2VhYzU5NmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYwYjA4NzgzMjUyMDUwNmU4NzkyNjJjMzBlNzM1ZGE2MWU2YzBiMzE4NDVmNWFjMjZkYzA1NjFhZWRkYzA0OTAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgxYzE0MjZiZWE3ZmFiYTA1YTEyYzFlMWM4NjBkYTY3YzYxNzM4ZmZjY2NjYTRmNjc2ZTRiOTI2ZGVhNjZlMDIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
         }
       ]
     },
     {
       "id": "claim_81fb1bd210de4a6f80cf27aa9d1b15f6",
-      "statement": "Any change to dashboard/dist/index.js or dashboard/input.css must end with `npm install && node dashboard/build_css.mjs` to regenerate dist/style.css byte-consistently before committing; build_css.mjs is portable (resolves tailwindcss from node_modules or ZEROFACTORY_TAILWIND_DIR, no machine-specific paths), scopes the stylesheet in @scope (.zerofactory-root), and test_dashboard_css.py guards reproducibility and asserts the stylesheet carries selectors for every referenced (including variant-prefixed) utility class.",
+      "statement": "Any change to dashboard/dist/index.js or dashboard/input.css must end with `npm run build` (which runs `vite build && node dashboard/build_css.mjs && vite build --config vite.desktop.config.mjs`, the final step building the desktop/plugin.js webapp bundle) to regenerate the dist bundles byte-consistently before committing; build_css.mjs is portable (resolves tailwindcss from node_modules or ZEROFACTORY_TAILWIND_DIR, no machine-specific paths), scopes the stylesheet in @scope (.zerofactory-root), and test_dashboard_css.py guards reproducibility and asserts the stylesheet carries selectors for every referenced (including variant-prefixed) utility class.",
       "evidence": [
         {
           "resource": "repo://dashboard/build_css.mjs",
           "version": "repo-file-v1:sha256:5d57e37a833a963c161190b7a00896031186eb4109798e8ff86a6fb45687bcf6"
         },
         {
+          "resource": "repo://package.json#L7-L7",
+          "version": "repo-lines-v1:sha256:e85fd87b877d82ae4447a0742842dc7ba63b06a89bc319bfffaff8ce63934480:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTg1ZmQ4N2I4NzdkODJhZTQ0NDdhMDc0Mjg0MmRjN2JhNjNiMDZhODliYzMxOWJmZmZhZmY4Y2U2MzkzNDQ4MCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTg1ZmQ4N2I4NzdkODJhZTQ0NDdhMDc0Mjg0MmRjN2JhNjNiMDZhODliYzMxOWJmZmZhZmY4Y2U2MzkzNDQ4MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODBlZDkwYzEyMmQxZDMzY2ZhYTg2YzQwNTg4MzFhZjQ1N2Q0N2Y3N2MwZTY0NTVmOTdiZmZlNDQxMmJjMzFhZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZDMxMTcxMTdlMWRhZGIzM2QwYjg0ZjI5YjQxNjMzNzIxNDVkMmYwY2VlMTQ1YzFhNzdiZTVmZTgxMDg4MWMzMSJ9"
+        },
+        {
           "resource": "repo://tests/unit/dashboard/test_dashboard_css.py",
-          "version": "repo-file-v1:sha256:1e63105239ee3c71ebc891adbb1d54735d0959b24123b9eb535b253591c5b2c2"
+          "version": "repo-file-v1:sha256:37962c91e25acfaefe410b2adf2d4da1a09e0381cd4470ba7c1767aece6f9585"
         }
       ]
     },
@@ -121,16 +129,16 @@
       "statement": "Any agent-authored GitHub text (PR titles/bodies, review comments) must begin with a role-tagged [AI:<role>] marker such as [AI:zf-builder] or [AI:zf-reviewer] (enforced by the role-aware ai_prefix, whose AI_PREFIX_RE matches only role-tagged markers so it never emits a bare [AI] and is idempotent for already-tagged text) so humans can distinguish agent output from human output.",
       "evidence": [
         {
-          "resource": "repo://dispatcher/github_pr.py#L321-L333",
-          "version": "repo-lines-v1:sha256:9d1ea06ddeeec714305cee68cefa9716439bc2bd79eec892201aafa96aa61128:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk4MDRkYTUzOGNlNDA4OGI0MTg3NGI1MDFjMjE3Yjg1YjRiNDkxMjBlMjQyOWZkOTA2ZTkxOTFkNjUwNmI2OTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUxN2NlZGUzNjU0ZTY5NzUxNDM1OTA1NWRhNzU4NzUyMjc0NmFhOTM3YWQxZjQxNWY2NzEwODEzMGYzMDkyNTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUyZDZkMjU2YmNmYWE1NWJiNTRiY2M3ZjMzMWEyN2YzNWI4N2ZhMmU5NzU2YTY5ZTk2NWNlZWJjNGY2MTdkOTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJjOTdmN2IxZGM5NDQ4NjBkM2IxZTExNzA5ZDU5MDk4Y2I3MjI3NDk1MzM0YjJhY2UzNGJkYzFhYWVjNmFmMWYifQ"
+          "resource": "repo://dispatcher/github_pr.py#L321-L336",
+          "version": "repo-lines-v1:sha256:4151c367e43594a0aeaceeea9f46603d42fc6d37abafd8610b8beb1892ec63cb:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk4MDRkYTUzOGNlNDA4OGI0MTg3NGI1MDFjMjE3Yjg1YjRiNDkxMjBlMjQyOWZkOTA2ZTkxOTFkNjUwNmI2OTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUyZDZkMjU2YmNmYWE1NWJiNTRiY2M3ZjMzMWEyN2YzNWI4N2ZhMmU5NzU2YTY5ZTk2NWNlZWJjNGY2MTdkOTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjExMjQ0NDNiZDhkOThmYTJiNjVhNThlODg0ZmZmNTM2YzhhM2YzM2MwMTE0MGFjMWZhNjE5NDI5MjcwY2M5YzgifQ"
         },
         {
-          "resource": "repo://dispatcher/worker_spawner.py#L346-L346",
-          "version": "repo-lines-v1:sha256:861458e508d3b15768d6b8a0ba9cb8c73586dff53eb7d1a08a9d2be14cb0bd1e:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODYxNDU4ZTUwOGQzYjE1NzY4ZDZiOGEwYmE5Y2I4YzczNTg2ZGZmNTNlYjdkMWEwOGE5ZDJiZTE0Y2IwYmQxZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODYxNDU4ZTUwOGQzYjE1NzY4ZDZiOGEwYmE5Y2I4YzczNTg2ZGZmNTNlYjdkMWEwOGE5ZDJiZTE0Y2IwYmQxZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYTBjYzAxNTgzODcwMzYxNGQ4ODc1ZGQ4MDBmZTE1ZmJjMDVlNTExMjNkNmYyOGJiNDBkNzY0MmE3NTk2ZGNmMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYzgxYzQ4N2ZmZDliM2RiYjgxNzRkOTA0NzE2N2E4YzA2NDU2MTYxMTBlYmVlYTI2YzE1ZWI1MzFlZTVmNzdmNCJ9"
+          "resource": "repo://dispatcher/worker_spawner.py#L364-L365",
+          "version": "repo-lines-v1:sha256:e130652318ca8c271617e39e16f9cfb76c84784a7ead8105e69a790836c905af:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYTY5OTBmOGVlMDIxZWIwM2NmZDE2NmEzYzUyYTkwZWIwYzhmYmU5NGIzN2Q2NjBkYWE4MDVlZWY3MmNiMGJiNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODYxNDU4ZTUwOGQzYjE1NzY4ZDZiOGEwYmE5Y2I4YzczNTg2ZGZmNTNlYjdkMWEwOGE5ZDJiZTE0Y2IwYmQxZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDQwM2M2MjU2YmEwNTRjMDRiOGMwMDg5Y2MwMDkxMmU3OTZjODA1MGVhZTRkMTQwNzdjMTY2NjljZjQyYTNhOSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYzgxYzQ4N2ZmZDliM2RiYjgxNzRkOTA0NzE2N2E4YzA2NDU2MTYxMTBlYmVlYTI2YzE1ZWI1MzFlZTVmNzdmNCJ9"
         },
         {
-          "resource": "repo://dispatcher/worker_spawner.py#L749-L765",
-          "version": "repo-lines-v1:sha256:18733b0c2a9c7d50580c64cbbb04cbe9521a0a6c0686e8f2cd14995e4ce11005:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZkNThkYzk5NDkzZTA4NTgyM2U2OGQ3MzIyMGU3YmRlMzJhZmVjYTU5MjYwM2Q2MTU1NmNhODMxZWQ4ZjAyMzYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNlZjI5NTU4ZGY0NDcxNTZiYjE0YjFkZWMyNGM5M2EzNjNmZTJlNDdjZTgxYWVhNTkyMTc5NWM0NTU0YWRiZGQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg3MzQyYzgyMmM1MTViYjFhZWZiOTc5OWE2MmQ2MDk4MTIwMWI0ZjhiYzMzYzczYTVjNWI1YTE0ZmQzYjFhYWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImEyMjIxZWI1YmE3NGY5YTY3Y2NmYjg2Y2Q2ODFjZDI0MjBhYTU0ZmE4MjBhYjA1ODU0ODIzYmUxNmMzODZiMTAifQ"
+          "resource": "repo://dispatcher/worker_spawner.py#L805-L805",
+          "version": "repo-lines-v1:sha256:3ef29558df447156bb14b1dec24c93a363fe2e47ce81aea5921795c4554adbdd:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiM2VmMjk1NThkZjQ0NzE1NmJiMTRiMWRlYzI0YzkzYTM2M2ZlMmU0N2NlODFhZWE1OTIxNzk1YzQ1NTRhZGJkZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiM2VmMjk1NThkZjQ0NzE1NmJiMTRiMWRlYzI0YzkzYTM2M2ZlMmU0N2NlODFhZWE1OTIxNzk1YzQ1NTRhZGJkZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTc1MTU1ZTM2NTEwMzdjYjA1MWIyNWRiN2E2OTE4ZDAwNTg4NmRhZGQ0MTFhNjI2N2ViYjVjNWMyOTRiZWFmMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYTIyMjFlYjViYTc0ZjlhNjdjY2ZiODZjZDY4MWNkMjQyMGFhNTRmYTgyMGFiMDU4NTQ4MjNiZTE2YzM4NmIxMCJ9"
         }
       ]
     },
@@ -156,7 +164,7 @@
     }
   ],
   "verification": {
-    "by": "openwiki/0.6.0",
-    "at": "2026-12-08T15:27:04.829Z"
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-25T21:23:24.174Z"
   }
 }

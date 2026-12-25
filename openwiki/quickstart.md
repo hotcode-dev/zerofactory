@@ -26,10 +26,10 @@ sources:
     resource: repo://README.md
   - id: openwiki-source-f0a6e7dc03522b2682f88655
     resource: repo://tests/conftest.py
-generated: { by: "hermes", at: "2026-12-08T15:27:04.829Z" }
+generated: { by: "hermes", at: "2026-12-25T21:23:24.174Z" }
 verified:
-  - by: openwiki/0.6.0
-    at: 2026-12-08T15:27:04.829Z
+  - by: openwiki/0.9.0
+    at: 2026-12-25T21:23:24.174Z
 ---
 
 # Quickstart
@@ -40,9 +40,13 @@ verified:
 
 This is the canonical entry point to the Zero Factory knowledge base. Use it to
 get the factory running and to navigate to the deeper pages. The architecture
+<!-- openwiki: broken internal link [/openwiki/architecture.md] link "/openwiki/architecture.md" is root-absolute, which no real consumer resolves against the repository root (not a coding agent reading the page, not GitHub's Markdown renderer, not a local viewer); use a path relative to this file instead. Fix the href or restore the target, then delete this comment. -->
 lives in [Architecture](/openwiki/architecture.md); the moving parts in
+<!-- openwiki: broken internal link [/openwiki/components/dispatcher.md] link "/openwiki/components/dispatcher.md" is root-absolute, which no real consumer resolves against the repository root (not a coding agent reading the page, not GitHub's Markdown renderer, not a local viewer); use a path relative to this file instead. Fix the href or restore the target, then delete this comment. -->
 [Dispatch Engine](/openwiki/components/dispatcher.md) and
+<!-- openwiki: broken internal link [/openwiki/components/dashboard-cron.md] link "/openwiki/components/dashboard-cron.md" is root-absolute, which no real consumer resolves against the repository root (not a coding agent reading the page, not GitHub's Markdown renderer, not a local viewer); use a path relative to this file instead. Fix the href or restore the target, then delete this comment. -->
 [Dashboard, Cron & Automation](/openwiki/components/dashboard-cron.md); and the
+<!-- openwiki: broken internal link [/openwiki/conventions.md] link "/openwiki/conventions.md" is root-absolute, which no real consumer resolves against the repository root (not a coding agent reading the page, not GitHub's Markdown renderer, not a local viewer); use a path relative to this file instead. Fix the href or restore the target, then delete this comment. -->
 coding rules in [Conventions](/openwiki/conventions.md).
 
 ## What it is
@@ -116,19 +120,20 @@ output (up to 3 precommit retries) before the work may become a PR.
 After precommit passes, the packaging phase runs a second zero-token gate —
 the deterministic **anti-slop gate** (wired into `_package_and_open_pr` with the
 resolved board target branch, the task's spec/description text, and a
-`skip_untested_check` flag; `repo://dispatcher/scheduler.py#L2098-L2112`): it
+`skip_untested_check` flag; `repo://dispatcher/scheduler.py#L2257-L2287`): it
 blocks leftover debugger statements (`breakpoint()`, `pdb.set_trace()`,
 `import pdb`, `debugger;`), unresolved `TODO`/`FIXME`/`XXX`/`HACK` placeholder
 comments, skipped tests, assertion-free newly added test functions, production
 diffs that add more than 20 net lines with zero test lines, and modifications of
 files named in the task spec's "Do Not Touch" / "Non-Goals" section
-(`repo://dispatcher/slop_gate.py#L732-L773`); enforces a net-line budget that
-defaults to 800 lines (`DEFAULT_MAX_DIFF_LINES`, overridable via
-`ZEROFACTORY_MAX_DIFF_LINES`, ≤ 0 disables); and flags large diffs, net
+(`repo://dispatcher/slop_gate.py`); the former hard net-line budget
+(`DEFAULT_MAX_DIFF_LINES = 800` / `diff_budget_exceeded`) was **removed** — a
+large diff is now only a **warning** at `DEFAULT_WARN_NET_LINES` (1000) net
+lines or `DEFAULT_WARN_FILES` (12) files; and flags net
 test-line deletions, dependency-manifest changes, new lint/type suppressors, and
-mock-heavy test additions as warnings. Its compact diff-hygiene scorecard
-(`repo://dispatcher/slop_gate.py#L774`) is pre-digested into the `zf-reviewer`
-prompt so review starts from a quantitative diff summary. Violations re-spawn
+mock-heavy test additions as warnings. Its compact diff-hygiene scorecard is
+pre-digested into the `zf-reviewer` prompt so review starts from a
+quantitative diff summary. Violations re-spawn
 `zf-builder` within the same 3-retry budget before any commit or PR is
 authored.
 
@@ -136,10 +141,12 @@ authored.
 
 pytest is the framework (defined by `tests/conftest.py`), and the suite is
 hermetic — `conftest.py` pins the repository's own `tests` package
-(`import tests`) and sets `ZEROFACTORY_SKIP_GIT`, `ZEROFACTORY_SKIP_CRON_SYNC`,
+(`import tests`) and sets `ZEROFACTORY_SKIP_GIT`,
 `ZEROFACTORY_DISABLE_DISPATCHER`, `ZEROFACTORY_SKIP_WORKER_SPAWN`,
-`ZEROFACTORY_SKIP_PO_IDEATION`, and `ZEROFACTORY_SKIP_UPDATE_CHECK` so tests
-run without a live factory. Three tiers: `tests/unit/`, `tests/integration/`
+`ZEROFACTORY_SKIP_PO_IDEATION`, and `ZEROFACTORY_SKIP_UPDATE_CHECK` (the former
+`ZEROFACTORY_SKIP_CRON_SYNC` was removed with the Hermes cron integration),
+plus an autouse `hermetic_dispatcher_lock` fixture pinning `ZEROFACTORY_LOCK_PATH`
+per test, so tests run without a live factory. Three tiers: `tests/unit/`, `tests/integration/`
 (FastAPI REST), `tests/e2e/` (multi-agent workflow + resilience).
 
 ```bash
@@ -174,21 +181,24 @@ hermes zerofactory dismiss <task_id> [--reason "..."] [--actor "..."]  # token-f
 # Boards
 hermes zerofactory board list
 hermes zerofactory board update <slug> [--description "..."] [--target-branch <branch>] [--architecture <arch>] [--quality-mode default|thorough] [--auto-egm on|off]
+hermes zerofactory board disable <slug>            # pause automation & stop running workers
+hermes zerofactory board enable <slug>             # resume a paused board
 hermes zerofactory board delete <slug>
 hermes zerofactory setup-gh-issues --board <slug>   # file a P0 zf-builder task that ships the issue templates + labels
 
-# Repository memory (the per-board knowledge substrate)
-hermes zerofactory memory list --board <slug> [--category <cat>] [-q <query>]
-hermes zerofactory memory add --board <slug> "<content>" --category convention --tags "test,lint"
+# Repository memory (the per-board knowledge substrate, FTS5-backed)
+hermes zerofactory memory list --board <slug> [--category <cat>] [--status <active|superseded|needs_reverify>] [-q <query>]
+hermes zerofactory memory add --board <slug> "<content>" --category convention --tags "test,lint" [--role-scope <profile>] [--scope-paths <p1,p2>] [--evidence-sha <sha>] [--supersedes <id>]
 hermes zerofactory memory delete <memory_id>
+hermes zerofactory memory reflect --board <slug> [--no-llm] [--dry-run]   # Hindsight-style consolidation
+hermes zerofactory memory check-staleness --board <slug> [--dry-run]      # zero-token Git evidence_sha sweep
 
 # Automation / dispatch
 hermes zerofactory start             # run the foreground dispatcher loop (requires setup)
 hermes zerofactory dispatch          # trigger an immediate dispatch cycle
 hermes zerofactory check-stuck       # audit hung worker processes
-hermes zerofactory cron list         # view periodic health, scanner & PO-ideation jobs
-hermes zerofactory cron sync         # sync cron jobs with the Hermes scheduler
-hermes zerofactory cron run <job_id> # run a cron scanner immediately
+hermes zerofactory cron list         # view in-process periodic jobs (watchdog, scanner, PO-ideation, OpenWiki, Reflect)
+hermes zerofactory cron run <job_id> # run a cron job immediately
 
 # Profiles
 hermes zerofactory setup             # check/initialize zf-* profiles
@@ -205,15 +215,16 @@ CLI handler (the API `PATCH /tasks/{id}` refuses status changes with a 400,
 pointing at `POST /tasks/{id}/move`) so lifecycle side effects — worker stop,
 flag cleanup, dispatch trigger — always apply. `move` accepts `--assignee` to
 reassign ownership while transitioning columns
+<!-- openwiki: broken internal link [/openwiki/components/issues-importer.md] link "/openwiki/components/issues-importer.md" is root-absolute, which no real consumer resolves against the repository root (not a coding agent reading the page, not GitHub's Markdown renderer, not a local viewer); use a path relative to this file instead. Fix the href or restore the target, then delete this comment. -->
 ([External Issue Import](/openwiki/components/issues-importer.md)). `reject`
 records the revision request as a task comment and, as a side effect,
 auto-records the human feedback as a `rejected_path` board memory
-(`repo://dashboard/routes/tasks.py#L2569-L2571`,
-`repo://dashboard/memory_service.py#L559`) so future triage runs on the board
+(`repo://dashboard/routes/tasks.py#L2659-L2668`,
+`repo://dashboard/memory_service.py#L582-L697`) so future triage runs on the board
 avoid repeating the rejected approach. `dismiss` is the token-free counterpart
 for pre-approval proposals: `hermes zerofactory dismiss <task_id> [--reason
 "..."]` removes the task and records a `rejected_proposal` memory so similar
-proposals are not re-filed (`repo://__init__.py#L1477-L1493`); approved tasks
+proposals are not re-filed (`repo://__init__.py#L1589-L1606`); approved tasks
 are refused with a 400.
 
 OpenWiki architecture docs stay in sync automatically: the per-board
@@ -225,10 +236,11 @@ into **Scheduled PO Ideation** (`po_ideation_enabled`, per-board; proposal
 tasks are P3 `zf-orchestrator` tasks capped at one unapproved proposal per
 board); `hermes zerofactory doctor` warns when PO Ideation is enabled while
 the global `enable_cron_scheduler` is false, since the scheduled workers would
-never fire (`repo://profile_manager.py#L1251-L1265`). Triage can additionally
+never fire (`repo://profile_manager.py#L1547-L1562`). Triage can additionally
 run the interview-free **Standalone Auto EGM** (`--mode auto-egm`), which
 drafts a full spec in the background and parks it in `Human: spec_approval`
 for review. See
+<!-- openwiki: broken internal link [/openwiki/components/dashboard-cron.md] link "/openwiki/components/dashboard-cron.md" is root-absolute, which no real consumer resolves against the repository root (not a coding agent reading the page, not GitHub's Markdown renderer, not a local viewer); use a path relative to this file instead. Fix the href or restore the target, then delete this comment. -->
 [Dashboard, Cron & Automation](/openwiki/components/dashboard-cron.md).
 
 ## Task lifecycle
@@ -251,5 +263,7 @@ sends the task back to `todo` for `zf-builder` — before escalating to
 `blocked` for a human; triage/EGM/Goldfish tasks are excluded from autonomous
 recovery and park in `blocked` with `blocked_reason_type='human-gate'`
 instead. Details
+<!-- openwiki: broken internal link [/openwiki/architecture.md#session-per-handoff-model] link "/openwiki/architecture.md" is root-absolute, which no real consumer resolves against the repository root (not a coding agent reading the page, not GitHub's Markdown renderer, not a local viewer); use a path relative to this file instead. Fix the href or restore the target, then delete this comment. -->
 in [Architecture](/openwiki/architecture.md#session-per-handoff-model)
+<!-- openwiki: broken internal link [/openwiki/components/dispatcher.md] link "/openwiki/components/dispatcher.md" is root-absolute, which no real consumer resolves against the repository root (not a coding agent reading the page, not GitHub's Markdown renderer, not a local viewer); use a path relative to this file instead. Fix the href or restore the target, then delete this comment. -->
 and [Dispatch Engine](/openwiki/components/dispatcher.md).
