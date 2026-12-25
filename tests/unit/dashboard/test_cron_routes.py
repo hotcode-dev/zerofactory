@@ -590,3 +590,54 @@ def test_openwiki_and_memory_reflect_update_and_reset_cooldown(
             if j["id"] == jid
         )
         assert job_after["schedule"]["hours"] == 24
+
+
+def test_cron_summarize_endpoint(api_client: TestClient, default_board: str):
+    """POST /cron/summarize returns 400 without a configured model and returns LLM summary on success."""
+    import io
+    import json as _json
+    from unittest.mock import MagicMock, patch
+
+    with patch(
+        "dashboard.memory_service.get_hermes_model_defaults",
+        return_value=("", "", ""),
+    ):
+        resp_missing = api_client.post("/api/plugins/zerofactory/cron/summarize")
+        assert resp_missing.status_code == 400
+
+    fake_resp = MagicMock()
+    fake_resp.__enter__.return_value = io.BytesIO(
+        _json.dumps(
+            {
+                "choices": [
+                    {
+                        "message": {
+                            "content": "- Scanner in noop_backoff\n- OpenWiki due now"
+                        }
+                    }
+                ]
+            }
+        ).encode("utf-8")
+    )
+    fake_opener = MagicMock()
+    fake_opener.open.return_value = fake_resp
+
+    with (
+        patch(
+            "dashboard.memory_service.get_hermes_model_defaults",
+            return_value=("test-model", "https://example.local/v1", "sk-test"),
+        ),
+        patch("urllib.request.build_opener", return_value=fake_opener),
+    ):
+        resp = api_client.post("/api/plugins/zerofactory/cron/summarize")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["ok"] is True
+        assert data["model"] == "test-model"
+        assert "noop_backoff" in data["summary"]
+        assert data["generated_at"]
+        sent_req = fake_opener.open.call_args[0][0]
+        assert sent_req.full_url == "https://example.local/v1/chat/completions"
+        sent_payload = _json.loads(sent_req.data.decode("utf-8"))
+        assert sent_payload["model"] == "test-model"
+        assert default_board in sent_payload["messages"][1]["content"]

@@ -1147,7 +1147,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
           title: "Task Queue Watchdog & Dispatcher",
           interval: "Every 30 seconds",
           tokens: "0 Tokens when Idle",
-          desc: "Runs purely in Python inside the background dispatcher thread (0 LLM tokens). Audits running tasks, reaps crashed/timed-out subprocesses, recovers orphaned tasks, claims queued work, packages PRs, and evaluates all Step 4 built-in cron wake-gates (Improvement Scanner, PO Ideation, Memory Reflect, and OpenWiki Sync). Honors its Active/Paused toggle for scheduled ticks and persists durable last_run_at/last_status in SQLite.",
+          desc: "Runs purely in Python inside the background dispatcher thread (0 LLM tokens). Audits running tasks, reaps crashed/timed-out subprocesses, recovers orphaned tasks, claims queued work, packages PRs, and evaluates all Step 4 built-in cron wake-gates (Improvement Scanner, PO Ideation, Memory Reflect, and OpenWiki Sync). Honors its Active/Paused toggle for scheduled ticks and persists durable last_run_at/last_status in SQLite. The Cron tab shows all jobs in a compact Overview table (with per-category card tabs, stale-watchdog warning, and an on-demand AI Summary button).",
           badge: "Core • Deterministic Engine"
         },
         {
