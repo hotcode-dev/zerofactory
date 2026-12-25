@@ -1108,11 +1108,8 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
         {
           group: "Cron Automation & Migrations",
           cmds: [
-            { cmd: "hermes zerofactory cron list", desc: "View active periodic health & scanner jobs plus the Hermes cron registry footer (zf-orchestrator profile)" },
-            { cmd: "hermes zerofactory cron sync", desc: "Register the executor-less daily-stats job into the real Hermes cron store and reconcile drift (stale ids, deleted boards, paused jobs, legacy openwiki rows)" },
-            { cmd: "hermes zerofactory cron add --name <id> --schedule <s> [--prompt <p> | --script <s>] [--no-agent] [--workdir <dir>] [--deliver <target>] [--repeat <n>]", desc: "Register a custom cron job into the Hermes cron store (the 'zero-factory-' prefix is reserved for built-ins)" },
-            { cmd: "hermes zerofactory cron remove <zf_job_id>", desc: "Remove a registered custom cron job (registry row + Hermes job)" },
-            { cmd: "hermes zerofactory cron run <job_id>", desc: "Trigger the in-process path of a built-in job immediately (note: for Hermes-registered built-ins this is NOT a real Hermes fire — use 'hermes cron run <hermes_job_id>' for that)" },
+            { cmd: "hermes zerofactory cron list", desc: "View active in-process periodic health, scanner, PO ideation, memory reflect, and OpenWiki jobs" },
+            { cmd: "hermes zerofactory cron run <job_id>", desc: "Trigger immediate execution of an in-process built-in job" },
             { cmd: "hermes zerofactory migrate [--status]", desc: "Inspect or execute pending SQLite database migrations" }
           ]
         }
@@ -1150,7 +1147,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
           title: "Task Queue Watchdog & Dispatcher",
           interval: "Every 30 seconds",
           tokens: "0 Tokens when Idle",
-          desc: "Runs purely in Python inside the background dispatcher thread (0 LLM tokens). Audits running tasks, reaps crashed/timed-out subprocesses, recovers orphaned tasks, claims queued work, packages PRs, and evaluates all Step 4 built-in cron wake-gates (Improvement Scanner, PO Ideation, Memory Reflect, OpenWiki Sync, and Daily Stats). Honors its Active/Paused toggle for scheduled ticks and persists durable last_run_at/last_status in SQLite.",
+          desc: "Runs purely in Python inside the background dispatcher thread (0 LLM tokens). Audits running tasks, reaps crashed/timed-out subprocesses, recovers orphaned tasks, claims queued work, packages PRs, and evaluates all Step 4 built-in cron wake-gates (Improvement Scanner, PO Ideation, Memory Reflect, and OpenWiki Sync). Honors its Active/Paused toggle for scheduled ticks and persists durable last_run_at/last_status in SQLite.",
           badge: "Core • Deterministic Engine"
         },
         {
@@ -1170,19 +1167,11 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
           badge: "Opt-In • zf-orchestrator"
         },
         {
-          id: "zero-factory-daily-stats",
-          title: "Daily Activity Statistics",
-          interval: "Daily 09:00 (24h wake-gated)",
-          tokens: "0 Tokens in-process (optional Hermes agent synthesis)",
-          desc: "Evaluated deterministically in dispatcher Step 4e and via Run Now (scripts/zf_daily_stats.py), computing 24h velocity, column distribution, blockers, and in-flight tasks with durable last_run_at/last_status tracking. Also registered into the Hermes cron store by 'cron sync' as an AGENT job for executive briefing synthesis.",
-          badge: "Core • In-Process + Hermes cron"
-        },
-        {
           id: "zero-factory-openwiki-update-{slug}",
           title: "OpenWiki Drift Detector & Refresh Gate",
           interval: "Every 24h (configurable, wake-gated)",
           tokens: "0 Tokens (In-Process)",
-          desc: "Evaluated deterministically in dispatcher Step 4d (dashboard/openwiki_service.py -> scripts/zf_openwiki_gate.py) with no Hermes cron registration required. Syncs base repo main, updates ~/.openwiki/wiki-workspaces.json across sibling repositories, and checks commit drift against openwiki/ docs. When non-doc code changes accumulate, files a deterministic docs_only Todo refresh task for zf-builder (default quality mode, dispatcher auto-commit on handoff, docs-only automerge checks) and surfaces synced/queued/running/blocked status in the Cron tab.",
+          desc: "Evaluated deterministically in dispatcher Step 4d (dashboard/openwiki_service.py -> scripts/zf_openwiki_gate.py). Syncs base repo main, updates ~/.openwiki/wiki-workspaces.json across sibling repositories, and checks commit drift against openwiki/ docs. When non-doc code changes accumulate, files a deterministic docs_only Todo refresh task for zf-builder (default quality mode, dispatcher auto-commit on handoff, docs-only automerge checks) and surfaces synced/queued/running/blocked status in the Cron tab.",
           badge: "Wake-Gate • In-Process"
         },
         {
@@ -1198,13 +1187,6 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
       return React.createElement(
         "div",
         { className: "space-y-5" },
-        React.createElement(
-          "div",
-          { className: "bg-indigo-950/40 border border-indigo-800/60 rounded-2xl p-4 text-xs text-indigo-100 space-y-1.5" },
-          React.createElement("p", { className: "m-0 font-semibold" }, "ℹ️ Hermes cron registration"),
-          React.createElement("p", { className: "m-0" }, "The executor-less daily-stats job has no in-process daemon: run 'hermes zerofactory cron sync' (or the Cron tab's Sync All button) to register it into the real Hermes cron store of the zf-orchestrator profile. Per-board jobs (improvement scanner, PO ideation, auto-reflect, OpenWiki sync) run in-process inside the dispatcher loop. Sync is idempotent and reconciles drift: stale Hermes ids are re-registered, jobs of deleted boards are removed, legacy OpenWiki Hermes registrations are reaped, and paused families (cron_enabled=false) are unregistered in Hermes."),
-          React.createElement("p", { className: "m-0 text-indigo-300" }, "Note: 'Run Now' on a built-in job triggers its in-process path and is NOT a real Hermes fire. To fire a registered Hermes job for real, use 'hermes cron run <hermes_job_id>' inside the zf-orchestrator profile.")
-        ),
         crons.map((job) =>
           React.createElement(
             "div",

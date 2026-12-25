@@ -6,46 +6,6 @@ from fastapi.testclient import TestClient
 import dashboard.routes.cron as cron_mod
 
 
-class _FakeProc:
-    def __init__(self, returncode: int = 0, stdout: str = "", stderr: str = ""):
-        self.returncode = returncode
-        self.stdout = stdout
-        self.stderr = stderr
-
-
-@pytest.fixture(autouse=True)
-def _hermes_cron_cli(monkeypatch):
-    """Module-wide hermetic fake for the Hermes cron subprocess boundary.
-
-    N10: the default probe returns a well-formed EMPTY-STORE success (the
-    literal 'No scheduled jobs in profile' marker), so test_cron_sync's
-    `ok is True` / `synced >= 1` assertions hold against the real sync engine.
-    R3-Major3: ensure_script_files is patched too, so no test can copy repo
-    scripts into the real ~/.hermes profile dirs.
-    """
-    state = {"creates": []}
-
-    def fake_run(args, timeout=30):
-        if args[:2] == ["cron", "list"]:
-            return _FakeProc(
-                0,
-                "No scheduled jobs in profile 'zf-orchestrator'.\n"
-                "Create one with 'hermes cron create ...' or the /cron command in chat.\n",
-            )
-        if args[:2] == ["cron", "create"]:
-            state["creates"].append(args)
-            jid = f"fakejob{len(state['creates']):04d}"
-            return _FakeProc(
-                0,
-                f"Created job: {jid}\n  Name: {args[args.index('--name') + 1]}\n",
-            )
-        return _FakeProc(0, "ok")
-
-    monkeypatch.setattr(cron_mod, "_run_hermes_cron", fake_run)
-    monkeypatch.setattr(cron_mod, "ensure_script_files", lambda *a, **k: {"copied": []})
-    return state
-
-
 def test_get_cron_jobs(api_client: TestClient, default_board: str):
     """Verify listing cron jobs returns core watchdog and board scanners."""
     res = api_client.get("/api/plugins/zerofactory/cron")
@@ -103,15 +63,6 @@ def test_toggle_scheduler(api_client: TestClient):
     )
     assert res2.status_code == 200
     assert res2.json()["scheduler_enabled"] is True
-
-
-def test_cron_sync(api_client: TestClient):
-    """Verify syncing cron jobs."""
-    res = api_client.post("/api/plugins/zerofactory/cron/sync")
-    assert res.status_code == 200
-    data = res.json()
-    assert data["ok"] is True
-    assert data["synced"] >= 1
 
 
 def test_cron_job_update_and_reset(api_client: TestClient, default_board: str):
@@ -393,8 +344,8 @@ def test_cron_list_exposes_openwiki_and_scanner_status(api_client, test_db_path)
     assert sc_job["suppression_reason"] == "disabled"
 
 
-def test_cron_list_and_sync_exclude_disabled_boards(api_client, test_db_path):
-    """GET /cron and POST /cron/sync omit per-board jobs for disabled boards."""
+def test_cron_list_excludes_disabled_boards(api_client, test_db_path):
+    """GET /cron omits per-board jobs for disabled boards."""
     import sqlite3
 
     with sqlite3.connect(str(test_db_path)) as conn:
@@ -414,28 +365,6 @@ def test_cron_list_and_sync_exclude_disabled_boards(api_client, test_db_path):
     workdirs = {j.get("workdir") for j in jobs}
     assert "active-cron-board" in workdirs
     assert "disabled-cron-board" not in workdirs
-
-    sync_res = api_client.post("/api/plugins/zerofactory/cron/sync")
-    assert sync_res.status_code == 200
-    body = sync_res.json()
-    # POST /cron/sync registers executor-less cron FAMILIES (daily-stats) into
-    # the Hermes cron store; per-board families (scanner, po-ideation,
-    # auto-reflect, openwiki-update) run in-process in the dispatcher loop.
-    assert body["ok"] is True
-    assert {
-        "created",
-        "skipped",
-        "failed",
-        "stale",
-        "adopted",
-        "removed",
-        "abandoned",
-        "synced",
-        "profile",
-    } <= set(body)
-    blob = str(body)
-    assert "zero-factory-daily-stats" in blob
-    assert "disabled-cron-board" not in blob
 
 
 def test_scanner_last_run_at_is_iso_string(api_client, test_db_path, default_board):
@@ -504,10 +433,10 @@ def test_openwiki_and_scanner_tasks_bypass_triage_and_spec_approval(
     assert not meta.get("egm")
 
 
-def test_core_watchdog_and_daily_stats_durable_status_and_manual_run(
+def test_core_watchdog_durable_status_and_manual_run(
     api_client: TestClient, default_board: str
 ):
-    """Core watchdog & daily-stats jobs report real schedules, execute on Run Now, persist ISO last_run_at, and reset cleanly."""
+    """Core watchdog job reports real schedule, executes on Run Now, persists ISO last_run_at, and resets cleanly."""
     # Watchdog reports actual 30s cadence and persists durable last_run_at after Run Now
     run_wq = api_client.post(
         "/api/plugins/zerofactory/cron/zero-factory-task-queue-check/run"
@@ -545,25 +474,6 @@ def test_core_watchdog_and_daily_stats_durable_status_and_manual_run(
     assert wq_reset["enabled"] is True
     assert wq_reset["last_run_at"] is None
     assert wq_reset["last_status"] == "idle"
-
-    # Daily stats actually computes metrics on Run Now and records durable state
-    run_ds = api_client.post(
-        "/api/plugins/zerofactory/cron/zero-factory-daily-stats/run"
-    )
-    assert run_ds.status_code == 200
-    ds_body = run_ds.json()
-    assert ds_body["ok"] is True
-    assert "Daily stats computed:" in ds_body["message"]
-    assert ds_body["stats"]["active_boards"] >= 1
-
-    ds = next(
-        j
-        for j in api_client.get("/api/plugins/zerofactory/cron").json()["jobs"]
-        if j["id"] == "zero-factory-daily-stats"
-    )
-    assert ds["last_status"] == "ok"
-    assert isinstance(ds["last_run_at"], str) and ds["last_run_at"].endswith("+00:00")
-    assert ds["suppression_reason"] == "cooldown"
 
 
 def test_scanner_manual_run_bypasses_scan_on_idle_and_reports_skip_reason(
@@ -636,7 +546,6 @@ def test_all_crons_report_global_cron_paused_and_scanner_honors_board_mcr(
     jobs_paused = api_client.get("/api/plugins/zerofactory/cron").json()["jobs"]
     by_id = {j["id"]: j for j in jobs_paused}
     for jid in (
-        "zero-factory-daily-stats",
         f"zero-factory-improvement-scanner-{default_board}",
         f"zero-factory-po-ideation-{default_board}",
         f"zero-factory-openwiki-update-{default_board}",

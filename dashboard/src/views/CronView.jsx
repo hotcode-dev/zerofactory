@@ -24,7 +24,6 @@ export function CronView(props) {
     handleToggleScheduler,
     handleToggleCronScheduler = handleToggleScheduler || (() => {}),
     handleResetCronJob = () => {},
-    handleSyncAllCron = () => {},
     loadCronJobs = () => {}
   } = props;
 
@@ -46,7 +45,6 @@ export function CronView(props) {
       if (cronFilterTab === "po_ideation" && cat !== "po_ideation") return false;
       if (cronFilterTab === "openwiki" && cat !== "openwiki") return false;
       if (cronFilterTab === "memory" && cat !== "memory") return false;
-      if (cronFilterTab === "custom" && cat !== "custom") return false;
       if (cronSearchQuery && cronSearchQuery.trim()) {
         const q = cronSearchQuery.toLowerCase().trim();
         const matchesName = (job.name || "").toLowerCase().includes(q);
@@ -110,17 +108,6 @@ export function CronView(props) {
             title: "Refresh cron job statuses"
           },
           "↻ Refresh"
-        ),
-        React.createElement(
-          "button",
-          {
-            type: "button",
-            className:
-              "inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors cursor-pointer whitespace-nowrap",
-            onClick: handleSyncAllCron,
-            title: "Synchronize all built-in jobs across active profiles"
-          },
-          "🔄 Sync All"
         )
       )
     ),
@@ -225,14 +212,6 @@ export function CronView(props) {
             onClick: () => setCronFilterTab("memory")
           },
           "Memory (" + cronJobs.filter(j => getJobCategory(j) === "memory").length + ")"
-        ),
-        cronJobs.some(j => getJobCategory(j) === "custom") && React.createElement(
-          "button",
-          {
-            className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "custom" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
-            onClick: () => setCronFilterTab("custom")
-          },
-          "Custom (" + cronJobs.filter(j => getJobCategory(j) === "custom").length + ")"
         )
       ),
       React.createElement(
@@ -257,7 +236,6 @@ export function CronView(props) {
                   const cat = getJobCategory(job);
                   const isScanner = cat === "scanner";
                   const isPoIdeation = cat === "po_ideation";
-                  const isCustom = cat === "custom";
                   const isOpenWiki = cat === "openwiki";
                   const isMemory = cat === "memory";
                   const boardSlug = job.board_slug || (
@@ -329,13 +307,11 @@ export function CronView(props) {
                                   ? "bg-purple-950/80 text-purple-300 border border-purple-800/60"
                                   : isOpenWiki
                                     ? "bg-sky-950/80 text-sky-300 border border-sky-800/60"
-                                    : isCustom
-                                      ? "bg-teal-950/80 text-teal-300 border border-teal-800/60"
-                                      : isMemory
-                                        ? "bg-emerald-950/80 text-emerald-300 border border-emerald-800/60"
-                                        : "bg-indigo-950/80 text-indigo-300 border border-indigo-800/60")
+                                    : isMemory
+                                      ? "bg-emerald-950/80 text-emerald-300 border border-emerald-800/60"
+                                      : "bg-indigo-950/80 text-indigo-300 border border-indigo-800/60")
                           },
-                          isPoIdeation ? "PO Ideation" : isScanner ? "Scanner" : isOpenWiki ? "OpenWiki" : isCustom ? "Custom" : isMemory ? "Memory" : "Core"
+                          isPoIdeation ? "PO Ideation" : isScanner ? "Scanner" : isOpenWiki ? "OpenWiki" : isMemory ? "Memory" : "Core"
                         ),
                         React.createElement(
                           "div",
@@ -357,13 +333,12 @@ export function CronView(props) {
                           )
                         )
                       ),
-                      // Toggle Active / Paused switch (custom Hermes jobs are managed
-                      // via `hermes zerofactory cron remove` / the CLI — inert here)
+                      // Toggle Active / Paused switch
                       React.createElement(
                         "div",
                         { className: "flex items-center gap-2.5 shrink-0 self-end sm:self-auto" },
                         React.createElement("span", { className: "text-xs font-semibold " + (job.enabled ? "text-emerald-400" : "text-slate-500") }, job.enabled ? "Active" : "Paused"),
-                        !isCustom && React.createElement(
+                        React.createElement(
                           "button",
                           {
                             type: "button",
@@ -410,9 +385,8 @@ export function CronView(props) {
                         // Customized badge
                         job.custom_config && React.createElement("span", { className: "px-1.5 py-0.5 rounded text-[10px] font-semibold bg-sky-950 text-sky-300 border border-sky-800/60" }, "Customized")
                       ),
-                      // Action Buttons (custom Hermes-registered jobs are read-only
-                      // here — manage them via `hermes zerofactory cron remove`)
-                      !isCustom && React.createElement(
+                      // Action Buttons
+                      React.createElement(
                         "div",
                         { className: "flex items-center gap-2 shrink-0 ml-auto" },
                         React.createElement(

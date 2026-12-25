@@ -549,36 +549,3 @@ class CronJobUpdate(BaseModel):
     model: str | None = Field(default=None, description="LLM model override")
     workdir: str | None = Field(default=None, description="Working directory path")
     name: str | None = Field(default=None, description="Display name of the job")
-
-
-class CronAddRequest(BaseModel):
-    name: str = Field(
-        description="Unique job name/id (the 'zero-factory-' prefix is reserved for built-ins)"
-    )
-    schedule: str = Field(
-        description="Hermes schedule grammar: '30m', 'every 2h', or a cron expression"
-    )
-    prompt: str | None = Field(
-        default=None, description="Agent prompt (required when no --script is given)"
-    )
-    script: str | None = Field(
-        default=None,
-        description="Bare script name resolved inside the zf-orchestrator profile scripts dir",
-    )
-    no_agent: bool = Field(
-        default=False,
-        description="Run the script with no LLM (stdout delivered verbatim)",
-    )
-    workdir: str | None = Field(
-        default=None, description="Absolute workdir for the job"
-    )
-    deliver: str | None = Field(
-        default=None, description="Delivery target (Hermes grammar)"
-    )
-    repeat_count: int | None = Field(
-        default=None, ge=1, description="Optional repeat count"
-    )
-
-
-class CronRemoveRequest(BaseModel):
-    zf_job_id: str = Field(description="Registry job id to remove")

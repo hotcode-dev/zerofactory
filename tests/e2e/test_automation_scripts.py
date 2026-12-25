@@ -108,39 +108,6 @@ class TestAutomationScriptsE2E(unittest.TestCase):
         )
         return res.returncode, res.stdout.strip()
 
-    def test_03_daily_stats_single_turn_synthesis(self):
-        """zf_daily_stats computes 24h metrics, velocity, and cycle time directly to context."""
-        create_board(BoardCreate(git_url="https://github.com/example/stats-demo.git"))
-
-        # Create tasks across various columns
-        t1 = create_task(
-            TaskCreate(board_slug="example-stats-demo", title="Task 1", status="done")
-        )["id"]
-        t2 = create_task(
-            TaskCreate(
-                board_slug="example-stats-demo", title="Task 2", status="running"
-            )
-        )["id"]
-        t3 = create_task(
-            TaskCreate(
-                board_slug="example-stats-demo", title="Task 3", status="blocked"
-            )
-        )["id"]
-
-        add_comment(
-            t1, CommentCreate(author="zf-builder", body="Implemented and tested")
-        )
-
-        rc, out = self._run_script("zf_daily_stats.py")
-        self.assertEqual(rc, 0)
-        self.assertIn("Pre-Calculated ZeroFactory Daily Metrics", out)
-        self.assertIn("Column Distribution:", out)
-        self.assertIn("| `done` | 1 |", out)
-        self.assertIn("| `running` | 1 |", out)
-        self.assertIn("| `blocked` | 1 |", out)
-        self.assertIn("Tasks Completed in Last 24h", out)
-        self.assertIn("Active Blockers (1 tasks)", out)
-
     def test_04_openwiki_gate_suppression_and_wake(self):
         """zf_openwiki_gate: missing openwiki/ or dirty tree or unchanged repo suppresses; new commits wake agent."""
         wiki_repo = Path(self.td) / "wiki_repo"

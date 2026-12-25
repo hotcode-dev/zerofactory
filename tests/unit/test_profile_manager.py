@@ -46,29 +46,6 @@ class TestProfileManagerUnit(unittest.TestCase):
                         ).is_symlink()
                     )
 
-    def test_ensure_script_files(self):
-        """Copies background scripts as real files only into zf-* profile scripts/."""
-        with tempfile.TemporaryDirectory() as td:
-            fake_home = Path(td)
-            with patch("profile_manager.get_hermes_home", return_value=fake_home):
-                # Ensure profile directories exist first
-                PM.ensure_zf_profiles()
-                res = PM.ensure_script_files()
-                self.assertIsInstance(res, dict)
-                copied = res.get("copied", [])
-                self.assertGreater(len(copied), 0)
-                self.assertFalse((fake_home / "scripts").exists())
-
-                expected_scripts = [
-                    "zf_daily_stats.py",
-                    "zf_openwiki_gate.py",
-                ]
-                for s in expected_scripts:
-                    for role in PM.ZF_PROFILES:
-                        prof_s = fake_home / "profiles" / role / "scripts" / s
-                        self.assertTrue(prof_s.exists(), f"Missing {prof_s}")
-                        self.assertFalse(prof_s.is_symlink())
-
     def test_update_env_file(self):
         """update_env_file preserves unrelated keys and comments."""
         with tempfile.TemporaryDirectory() as td:

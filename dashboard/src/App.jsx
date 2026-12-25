@@ -864,29 +864,6 @@ export function ZeroFactoryKanbanApp() {
       }
     }, [loadCronJobs, showToast]);
 
-    const handleSyncAllCron = useCallback(async () => {
-      try {
-        showToast("Registering cron jobs in the Hermes cron store...", "info");
-        const res = await fetchJSON(API_BASE + `/cron/sync`, {
-          method: "POST"
-        });
-        if (res && res.ok) {
-          const created = (res.created || []).length;
-          const skipped = (res.skipped || []).length;
-          const failed = (res.failed || []).length;
-          showToast(
-            `Cron sync (${res.profile || "zf-orchestrator"}): ${created} created, ${skipped} skipped, ${failed} failed`,
-            failed > 0 ? "error" : "success"
-          );
-          loadCronJobs();
-        } else {
-          showToast("Failed to sync cron jobs: " + (res.error || "Unknown error"), "error");
-        }
-      } catch (err) {
-        showToast("Error syncing cron jobs: " + err.message, "error");
-      }
-    }, [loadCronJobs, showToast]);
-
     // Load Activities
     const loadActivities = useCallback(async (opts = {}) => {
       try {
@@ -2129,7 +2106,6 @@ export function ZeroFactoryKanbanApp() {
               handleToggleCronJob,
               handleToggleCronScheduler,
               handleResetCronJob,
-              handleSyncAllCron,
               loadCronJobs
             })
         : activeView === "instructions"

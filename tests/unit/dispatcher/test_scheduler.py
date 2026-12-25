@@ -1390,10 +1390,10 @@ def test_watchdog_pause_skips_scheduled_cycle_and_records_durable_status(tmp_pat
         assert int(kv["task_queue_check_last_run_at"]) > 0
 
 
-def test_step4d_openwiki_skip_does_not_starve_next_board_and_step4e_runs_daily_stats(
+def test_step4d_openwiki_skip_does_not_starve_next_board(
     tmp_path,
 ):
-    """A skipped OpenWiki board does not starve subsequent boards, and Step 4e computes daily stats on 24h cooldown without inserting tasks."""
+    """A skipped OpenWiki board does not starve subsequent boards in Step 4d."""
     import dispatcher
 
     db_path = tmp_path / "step4_all_crons.db"
@@ -1448,16 +1448,3 @@ def test_step4d_openwiki_skip_does_not_starve_next_board_and_step4e_runs_daily_s
         assert res1["ok"] is True
         assert ow_calls == ["b-missing", "b-ready"]
         assert res1["openwiki_triggered"] == 1
-        assert res1["daily_stats_triggered"] == 1
-
-        # Second cycle within 24h cooldown skips daily_stats
-        res2 = run_dispatch_cycle(db_path)
-        assert res2["ok"] is True
-        assert res2["daily_stats_triggered"] == 0
-
-    with sqlite3.connect(str(db_path)) as conn:
-        # Daily stats snapshot must never pollute tasks table
-        assert conn.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] == 0
-        kv = dict(conn.execute("SELECT key, value FROM settings").fetchall())
-        assert kv["daily_stats_last_status"] == "ok"
-        assert int(kv["daily_stats_last_run_at"]) > 0

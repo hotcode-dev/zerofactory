@@ -104,7 +104,6 @@ def run_dispatch_cycle(
     po_ideations_triggered = 0
     reflects_triggered = 0
     openwiki_triggered = 0
-    daily_stats_triggered = 0
     now = int(time.time())
 
     with _dispatcher_lock:
@@ -1142,27 +1141,6 @@ def run_dispatch_cycle(
                                 )
                             break
 
-                    # 4e. Wake-gated Daily Activity Statistics (0 tokens, deterministic SQLite snapshot)
-                    try:
-                        from dashboard.routes.cron import (
-                            evaluate_daily_stats_wake_gate,
-                            run_daily_stats_job,
-                        )
-                    except Exception:
-                        evaluate_daily_stats_wake_gate = None  # type: ignore
-                        run_daily_stats_job = None  # type: ignore
-
-                    if evaluate_daily_stats_wake_gate and run_daily_stats_job:
-                        ds_ok, _ds_skip = evaluate_daily_stats_wake_gate(cursor, now)
-                        if ds_ok:
-                            ds_res = run_daily_stats_job(db_path=db_path, now=now)
-                            if ds_res.get("ok"):
-                                daily_stats_triggered += 1
-                                _log.info(
-                                    "Computed daily activity statistics snapshot: %s",
-                                    ds_res.get("message", ""),
-                                )
-
                 _record_watchdog_status(db_path, now, status="ok", cursor=cursor)
                 conn.commit()
 
@@ -1170,7 +1148,7 @@ def run_dispatch_cycle(
                 f"{unblocked} unblocked, {promoted} promoted, {dispatched} dispatched, "
                 f"{reaped} reaped, {prs_opened} PRs, {scans_triggered} scans, "
                 f"{po_ideations_triggered} po_ideations, {reflects_triggered} reflects, "
-                f"{openwiki_triggered} openwiki, {daily_stats_triggered} daily_stats"
+                f"{openwiki_triggered} openwiki"
             )
             # Rate-limited heartbeat: repeats of an identical outcome log at most
             # once per interval; any change logs immediately.
@@ -1187,7 +1165,6 @@ def run_dispatch_cycle(
                 "po_ideations_triggered": po_ideations_triggered,
                 "reflects_triggered": reflects_triggered,
                 "openwiki_triggered": openwiki_triggered,
-                "daily_stats_triggered": daily_stats_triggered,
                 "message": f"Dispatch cycle complete: {cycle_summary}.",
             }
         except Exception as e:
