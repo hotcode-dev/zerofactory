@@ -24,7 +24,11 @@ export function CronView(props) {
     handleToggleScheduler,
     handleToggleCronScheduler = handleToggleScheduler || (() => {}),
     handleResetCronJob = () => {},
-    loadCronJobs = () => {}
+    loadCronJobs = () => {},
+    cronSummary = null,
+    setCronSummary = () => {},
+    isSummarizingCron = false,
+    handleSummarizeCron = () => {}
   } = props;
 
   const getJobCategory = (job) => {
@@ -36,6 +40,71 @@ export function CronView(props) {
     if (jid.startsWith("zero-factory-memory-reflect-")) return "memory";
     return "core";
   };
+
+  const categoryToTab = (cat) => (cat === "scanner" ? "scanners" : cat);
+
+  const getBoardSlug = (job, cat) =>
+    (job && job.board_slug) ||
+    (cat === "scanner"
+      ? job.id.replace("zero-factory-improvement-scanner-", "")
+      : cat === "po_ideation"
+        ? job.id.replace("zero-factory-po-ideation-", "")
+        : cat === "openwiki"
+          ? job.id.replace("zero-factory-openwiki-update-", "")
+          : cat === "memory"
+            ? job.id.replace("zero-factory-memory-reflect-", "")
+            : null);
+
+  const formatLocalTimestamp = (val) => {
+    if (!val) return null;
+    const d = typeof val === "number" ? new Date(val > 1e12 ? val : val * 1000) : new Date(val);
+    if (Number.isNaN(d.getTime())) return null;
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  const getStatusPill = (job, cat) => {
+    const poStatusMap = {
+      filed: { label: "💡 Filed", cls: "bg-emerald-950/60 text-emerald-300 border-emerald-800/60" },
+      no_proposal: { label: "✓ No Proposal", cls: "bg-sky-950/60 text-sky-300 border-sky-800/60" },
+      timed_out: { label: "⏱ Timed Out", cls: "bg-rose-950/60 text-rose-300 border-rose-800/60" },
+      failed: { label: "✕ Failed", cls: "bg-rose-950/60 text-rose-300 border-rose-800/60" }
+    };
+    const scannerStatusMap = {
+      filed: { label: "✓ Filed", cls: "bg-emerald-950/60 text-emerald-300 border-emerald-800/60" },
+      no_finding: { label: "✓ No Finding", cls: "bg-sky-950/60 text-sky-300 border-sky-800/60" },
+      timed_out: { label: "⏱ Timed Out", cls: "bg-rose-950/60 text-rose-300 border-rose-800/60" },
+      failed: { label: "✕ Failed", cls: "bg-rose-950/60 text-rose-300 border-rose-800/60" }
+    };
+    const openwikiStatusMap = {
+      synced: { label: "✓ Synced", cls: "bg-emerald-950/60 text-emerald-300 border-emerald-800/60" },
+      queued: { label: "📋 Queued", cls: "bg-sky-950/60 text-sky-300 border-sky-800/60" },
+      running: { label: "⚡ Running", cls: "bg-indigo-950/60 text-indigo-300 border-indigo-800/60" },
+      failed: { label: "✕ Blocked", cls: "bg-rose-950/60 text-rose-300 border-rose-800/60" }
+    };
+    if (!job.enabled) return { label: "⏸ Paused", cls: "bg-amber-950/60 text-amber-300 border-amber-800/60" };
+    if (job.last_status === "running") return { label: "⚡ Running", cls: "bg-indigo-950/60 text-indigo-300 border-indigo-800/60" };
+    if (cat === "po_ideation" && poStatusMap[job.last_status]) return poStatusMap[job.last_status];
+    if (cat === "scanner" && scannerStatusMap[job.last_status]) return scannerStatusMap[job.last_status];
+    if (cat === "openwiki" && openwikiStatusMap[job.last_status]) return openwikiStatusMap[job.last_status];
+    if (job.last_status === "ok") return { label: "✓ OK", cls: "bg-emerald-950/60 text-emerald-300 border-emerald-800/60" };
+    if (job.last_status === "error" || job.last_status === "failed") return { label: "✕ Failed", cls: "bg-rose-950/60 text-rose-300 border-rose-800/60" };
+    return { label: "⏳ Scheduled", cls: "bg-slate-950 text-slate-300 border-slate-800" };
+  };
+
+  const watchdogJob = (cronJobs || []).find((j) => j.id === "zero-factory-task-queue-check");
+  const watchdogLastMs = watchdogJob && watchdogJob.last_run_at
+    ? (typeof watchdogJob.last_run_at === "number"
+        ? (watchdogJob.last_run_at > 1e12 ? watchdogJob.last_run_at : watchdogJob.last_run_at * 1000)
+        : new Date(watchdogJob.last_run_at).getTime())
+    : 0;
+  const isWatchdogStale = Boolean(
+    !loadingCron &&
+    cronSchedulerEnabled &&
+    watchdogJob &&
+    watchdogJob.enabled &&
+    (!watchdogLastMs || Number.isNaN(watchdogLastMs) || (Date.now() - watchdogLastMs) > 120000)
+  );
 
   const filteredCronJobs = React.useMemo(() => {
     return (cronJobs || []).filter((job) => {
@@ -102,6 +171,19 @@ export function CronView(props) {
           "button",
           {
             type: "button",
+            disabled: isSummarizingCron || loadingCron,
+            className:
+              "inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600/90 hover:bg-indigo-600 text-white border border-indigo-500/40 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50",
+            onClick: handleSummarizeCron,
+            title: "Run an on-demand AI summary of all cron statuses and wake-gates"
+          },
+          isSummarizingCron ? React.createElement("span", { className: "zfk-spinning inline-block" }, "⏳") : "✨",
+          isSummarizingCron ? " Summarizing..." : " AI Summary"
+        ),
+        React.createElement(
+          "button",
+          {
+            type: "button",
             className:
               "inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors cursor-pointer whitespace-nowrap",
             onClick: loadCronJobs,
@@ -158,6 +240,18 @@ export function CronView(props) {
         )
       )
     ),
+    // Stale Gateway Warning Banner
+    isWatchdogStale && React.createElement(
+      "div",
+      { className: "px-4 sm:px-6 py-2.5 bg-amber-950/40 border-b border-amber-800/60 flex items-center justify-between gap-2 text-xs text-amber-200 shrink-0" },
+      React.createElement(
+        "span",
+        null,
+        "⚠️ Task queue watchdog has not recorded a tick in over 2 minutes — run ",
+        React.createElement("code", { className: "px-1.5 py-0.5 rounded bg-amber-950/80 border border-amber-800/60 font-mono text-[11px] text-amber-100" }, "hermes gateway restart"),
+        " if you updated plugin code."
+      )
+    ),
     // Filter Tabs & Search Bar
     React.createElement(
       "div",
@@ -171,7 +265,7 @@ export function CronView(props) {
             className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "all" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
             onClick: () => setCronFilterTab("all")
           },
-          "All (" + cronJobs.length + ")"
+          "Overview (" + cronJobs.length + ")"
         ),
         React.createElement(
           "button",
@@ -224,13 +318,148 @@ export function CronView(props) {
         }
       )
     ),
-    // Job Cards Body
+    // Job Overview Table / Category Cards Body
     React.createElement(
       "div",
       { className: "p-4 sm:p-6 space-y-4 bg-slate-950/20" },
+                cronSummary && cronSummary.summary && React.createElement(
+                  "div",
+                  { className: "rounded-xl bg-indigo-950/30 border border-indigo-800/60 p-4 space-y-2" },
+                  React.createElement(
+                    "div",
+                    { className: "flex items-center justify-between gap-2" },
+                    React.createElement(
+                      "div",
+                      { className: "flex items-center gap-2 text-xs font-semibold text-indigo-200" },
+                      React.createElement("span", null, "✨ AI Cron Summary"),
+                      cronSummary.model && React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-slate-900/80 border border-slate-700/80 font-mono text-[10px] text-slate-400" }, cronSummary.model)
+                    ),
+                    React.createElement(
+                      "button",
+                      {
+                        type: "button",
+                        className: "text-xs text-slate-400 hover:text-white px-1.5 py-0.5 rounded cursor-pointer",
+                        onClick: () => setCronSummary(null),
+                        title: "Dismiss summary"
+                      },
+                      "✕"
+                    )
+                  ),
+                  React.createElement(
+                    "div",
+                    { className: "text-xs text-slate-200 whitespace-pre-wrap leading-relaxed" },
+                    cronSummary.summary
+                  )
+                ),
                 loadingCron && React.createElement("div", { className: "text-center py-12 text-slate-400 text-xs" }, React.createElement("span", { className: "zfk-spinning inline-block mr-2" }, "⏳"), "Loading cron schedules..."),
                 !loadingCron && filteredCronJobs.length === 0 && React.createElement("div", { className: "text-center py-12 text-slate-500 text-xs" }, "No cron jobs match the selected filter."),
-                !loadingCron && filteredCronJobs.map(job => {
+                !loadingCron && filteredCronJobs.length > 0 && cronFilterTab === "all" && React.createElement(
+                  "div",
+                  { className: "overflow-x-auto rounded-xl border border-slate-800/80 bg-slate-900/70" },
+                  React.createElement(
+                    "table",
+                    { className: "w-full text-left border-collapse text-xs" },
+                    React.createElement(
+                      "thead",
+                      null,
+                      React.createElement(
+                        "tr",
+                        { className: "border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400 bg-slate-950/60" },
+                        React.createElement("th", { className: "py-2.5 px-3 font-semibold" }, "Job"),
+                        React.createElement("th", { className: "py-2.5 px-3 font-semibold" }, "Board"),
+                        React.createElement("th", { className: "py-2.5 px-3 font-semibold" }, "Status / Last Run"),
+                        React.createElement("th", { className: "py-2.5 px-3 font-semibold" }, "Wake-Gate"),
+                        React.createElement("th", { className: "py-2.5 px-3 font-semibold text-right" }, "Action")
+                      )
+                    ),
+                    React.createElement(
+                      "tbody",
+                      { className: "divide-y divide-slate-800/70" },
+                      filteredCronJobs.map((job) => {
+                        const cat = getJobCategory(job);
+                        const boardSlug = getBoardSlug(job, cat);
+                        const statusPill = getStatusPill(job, cat);
+                        const localTs = formatLocalTimestamp(job.last_run_at);
+                        const isRunning = runningCronId === job.id;
+                        const wakeText = job.suppression_reason
+                          ? job.suppression_reason
+                          : job.last_error
+                            ? job.last_error
+                            : (job.enabled && job.last_status !== "running")
+                              ? "due"
+                              : "—";
+                        const wakeCls = job.last_error && !job.suppression_reason
+                          ? "text-rose-300"
+                          : job.suppression_reason
+                            ? "text-amber-300"
+                            : wakeText === "due"
+                              ? "text-emerald-300"
+                              : "text-slate-500";
+                        return React.createElement(
+                          "tr",
+                          {
+                            key: job.id,
+                            className: "hover:bg-slate-800/40 transition-colors cursor-pointer " + (job.enabled ? "" : "opacity-70"),
+                            onClick: () => setCronFilterTab(categoryToTab(cat))
+                          },
+                          React.createElement(
+                            "td",
+                            { className: "py-2.5 px-3 font-medium text-slate-100 whitespace-nowrap" },
+                            React.createElement(
+                              "span",
+                              {
+                                className: "inline-block px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider mr-2 " +
+                                  (cat === "po_ideation"
+                                    ? "bg-fuchsia-950/80 text-fuchsia-300 border border-fuchsia-800/60"
+                                    : cat === "scanner"
+                                      ? "bg-purple-950/80 text-purple-300 border border-purple-800/60"
+                                      : cat === "openwiki"
+                                        ? "bg-sky-950/80 text-sky-300 border border-sky-800/60"
+                                        : cat === "memory"
+                                          ? "bg-emerald-950/80 text-emerald-300 border border-emerald-800/60"
+                                          : "bg-indigo-950/80 text-indigo-300 border border-indigo-800/60")
+                              },
+                              cat === "po_ideation" ? "PO" : cat === "scanner" ? "Scanner" : cat === "openwiki" ? "OpenWiki" : cat === "memory" ? "Memory" : "Core"
+                            ),
+                            job.name
+                          ),
+                          React.createElement(
+                            "td",
+                            { className: "py-2.5 px-3 font-mono text-[11px] text-amber-300/90 whitespace-nowrap" },
+                            boardSlug || "—"
+                          ),
+                          React.createElement(
+                            "td",
+                            { className: "py-2.5 px-3 whitespace-nowrap" },
+                            React.createElement("span", { className: "px-2 py-0.5 rounded-md text-[11px] font-medium border " + statusPill.cls }, statusPill.label),
+                            localTs && React.createElement("span", { className: "ml-2 font-mono text-[11px] text-slate-400" }, localTs)
+                          ),
+                          React.createElement(
+                            "td",
+                            { className: "py-2.5 px-3 font-mono text-[11px] max-w-xs truncate " + wakeCls, title: wakeText },
+                            wakeText
+                          ),
+                          React.createElement(
+                            "td",
+                            { className: "py-2.5 px-3 text-right whitespace-nowrap", onClick: (e) => e.stopPropagation() },
+                            React.createElement(
+                              "button",
+                              {
+                                type: "button",
+                                disabled: isRunning,
+                                onClick: () => handleRunCronJob(job.id),
+                                className: "inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold bg-emerald-600/90 hover:bg-emerald-600 text-white transition-colors cursor-pointer disabled:opacity-50",
+                                title: "Run this job immediately"
+                              },
+                              isRunning ? "⏳" : "▶ Run"
+                            )
+                          )
+                        );
+                      })
+                    )
+                  )
+                ),
+                !loadingCron && cronFilterTab !== "all" && filteredCronJobs.map(job => {
                   const isEditing = editingCronId === job.id;
                   const form = cronEditForms[job.id] || {};
                   const cat = getJobCategory(job);
@@ -238,51 +467,9 @@ export function CronView(props) {
                   const isPoIdeation = cat === "po_ideation";
                   const isOpenWiki = cat === "openwiki";
                   const isMemory = cat === "memory";
-                  const boardSlug = job.board_slug || (
-                    isScanner
-                      ? job.id.replace("zero-factory-improvement-scanner-", "")
-                      : isPoIdeation
-                        ? job.id.replace("zero-factory-po-ideation-", "")
-                        : isOpenWiki
-                          ? job.id.replace("zero-factory-openwiki-update-", "")
-                          : isMemory
-                            ? job.id.replace("zero-factory-memory-reflect-", "")
-                            : null
-                  );
+                  const boardSlug = getBoardSlug(job, cat);
                   const isRunning = runningCronId === job.id;
-                  const poStatusMap = {
-                    filed: { label: "💡 Filed", cls: "bg-emerald-950/60 text-emerald-300 border-emerald-800/60" },
-                    no_proposal: { label: "✓ No Proposal", cls: "bg-sky-950/60 text-sky-300 border-sky-800/60" },
-                    timed_out: { label: "⏱ Timed Out", cls: "bg-rose-950/60 text-rose-300 border-rose-800/60" },
-                    failed: { label: "✕ Failed", cls: "bg-rose-950/60 text-rose-300 border-rose-800/60" }
-                  };
-                  const scannerStatusMap = {
-                    filed: { label: "✓ Filed", cls: "bg-emerald-950/60 text-emerald-300 border-emerald-800/60" },
-                    no_finding: { label: "✓ No Finding", cls: "bg-sky-950/60 text-sky-300 border-sky-800/60" },
-                    timed_out: { label: "⏱ Timed Out", cls: "bg-rose-950/60 text-rose-300 border-rose-800/60" },
-                    failed: { label: "✕ Failed", cls: "bg-rose-950/60 text-rose-300 border-rose-800/60" }
-                  };
-                  const openwikiStatusMap = {
-                    synced: { label: "✓ Synced", cls: "bg-emerald-950/60 text-emerald-300 border-emerald-800/60" },
-                    queued: { label: "📋 Queued", cls: "bg-sky-950/60 text-sky-300 border-sky-800/60" },
-                    running: { label: "⚡ Running", cls: "bg-indigo-950/60 text-indigo-300 border-indigo-800/60" },
-                    failed: { label: "✕ Blocked", cls: "bg-rose-950/60 text-rose-300 border-rose-800/60" }
-                  };
-                  const statusPill = !job.enabled
-                    ? { label: "⏸ Paused", cls: "bg-amber-950/60 text-amber-300 border-amber-800/60" }
-                    : job.last_status === "running"
-                      ? { label: "⚡ Running", cls: "bg-indigo-950/60 text-indigo-300 border-indigo-800/60" }
-                      : (isPoIdeation && poStatusMap[job.last_status])
-                        ? poStatusMap[job.last_status]
-                        : (isScanner && scannerStatusMap[job.last_status])
-                          ? scannerStatusMap[job.last_status]
-                          : (isOpenWiki && openwikiStatusMap[job.last_status])
-                            ? openwikiStatusMap[job.last_status]
-                            : job.last_status === "ok"
-                              ? { label: "✓ OK", cls: "bg-emerald-950/60 text-emerald-300 border-emerald-800/60" }
-                              : (job.last_status === "error" || job.last_status === "failed")
-                                ? { label: "✕ Failed", cls: "bg-rose-950/60 text-rose-300 border-rose-800/60" }
-                                : { label: "⏳ Scheduled", cls: "bg-slate-950 text-slate-300 border-slate-800" };
+                  const statusPill = getStatusPill(job, cat);
 
                   return React.createElement(
                     "div",

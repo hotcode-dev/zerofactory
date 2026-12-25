@@ -77,6 +77,8 @@ export function ZeroFactoryKanbanApp() {
     const [editingCronId, setEditingCronId] = useState(null);
     const [cronEditForms, setCronEditForms] = useState({});
     const [cronSearchQuery, setCronSearchQuery] = useState("");
+    const [cronSummary, setCronSummary] = useState(null);
+    const [isSummarizingCron, setIsSummarizingCron] = useState(false);
     const [newCommentText, setNewCommentText] = useState("");
     const [activeView, setActiveView] = useState("board"); // "board" | "activities" | "sessions" | "cron" | "instructions"
     const [instructionTab, setInstructionTab] = useState("overview");
@@ -756,6 +758,25 @@ export function ZeroFactoryKanbanApp() {
         showToast("Error toggling cron job: " + err.message, "error");
       }
     }, [loadCronJobs, showToast]);
+
+    const handleSummarizeCron = useCallback(async () => {
+      setIsSummarizingCron(true);
+      try {
+        const res = await fetchJSON(API_BASE + "/cron/summarize", {
+          method: "POST",
+          timeoutMs: 90000
+        });
+        if (res && res.ok && res.summary) {
+          setCronSummary(res);
+        } else {
+          showToast("Failed to summarize cron jobs: " + ((res && (res.detail || res.error)) || "Unknown error"), "error");
+        }
+      } catch (err) {
+        showToast("AI summary failed: " + (err.message || String(err)), "error");
+      } finally {
+        setIsSummarizingCron(false);
+      }
+    }, [showToast]);
 
     const handleRunCronJob = useCallback(async (jobId) => {
       try {
@@ -2110,7 +2131,11 @@ export function ZeroFactoryKanbanApp() {
               handleToggleCronJob,
               handleToggleCronScheduler,
               handleResetCronJob,
-              loadCronJobs
+              loadCronJobs,
+              cronSummary,
+              setCronSummary,
+              isSummarizingCron,
+              handleSummarizeCron
             })
         : activeView === "instructions"
           ? React.createElement(InstructionsView, {

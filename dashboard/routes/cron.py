@@ -9,9 +9,12 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import sqlite3
 import sys
 import time
+import urllib.error
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -1032,6 +1035,121 @@ def toggle_cron_scheduler(req: CronToggleRequest | None = None):
     return {
         "ok": True,
         "scheduler_enabled": enabled,
+    }
+
+
+@router.post("/cron/summarize")
+def summarize_builtin_cron_jobs():
+    """Run a single on-demand LLM summary over the live cron job states (0 tokens unless invoked)."""
+    try:
+        from ..memory_service import (
+            _SameOriginRedirectHandler,
+            _is_openai_official_url,
+            _lookup_scoped_secret,
+            get_hermes_model_defaults,
+        )
+    except (ImportError, ValueError):
+        from memory_service import (  # type: ignore
+            _SameOriginRedirectHandler,
+            _is_openai_official_url,
+            _lookup_scoped_secret,
+            get_hermes_model_defaults,
+        )
+
+    model, base_url, api_key = get_hermes_model_defaults()
+    if not model:
+        raise HTTPException(
+            status_code=400,
+            detail="No Hermes model configured (check ~/.hermes/config.yaml)",
+        )
+
+    status_payload = get_builtin_cron_jobs()
+    compact_jobs = [
+        {
+            "name": j.get("name"),
+            "category": j.get("category"),
+            "board": j.get("workdir") or None,
+            "enabled": j.get("enabled"),
+            "schedule": j.get("schedule_display"),
+            "last_status": j.get("last_status"),
+            "last_run_at": j.get("last_run_at"),
+            "suppression_reason": j.get("suppression_reason"),
+            "noop_streak": j.get("noop_streak"),
+            "last_error": j.get("last_error"),
+        }
+        for j in status_payload.get("jobs", [])
+    ]
+    now_iso = datetime.now(timezone.utc).isoformat()
+    prompt = (
+        f"Current UTC time: {now_iso}\n"
+        f"Master cron scheduler enabled: {status_payload.get('scheduler_enabled')}\n"
+        "Summarize the Zero Factory cron jobs below in concise bullet points for an operator:\n"
+        "- What ran recently (and outcomes/errors)\n"
+        "- Why each suppressed/idle job is waiting (e.g. noop_backoff = cooldown * 2^streak capped at 24h, cadence_not_due, below_threshold)\n"
+        "- Anything due now or needing attention (e.g. task-queue-check missing/stale last_run_at suggests `hermes gateway restart`)\n\n"
+        f"Jobs:\n{json.dumps(compact_jobs, ensure_ascii=False)}"
+    )
+    endpoint = (base_url or "https://api.openai.com/v1").rstrip(
+        "/"
+    ) + "/chat/completions"
+    payload = json.dumps(
+        {
+            "model": model,
+            "temperature": 0.2,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": "You write brief, factual operational summaries of Zero Factory cron status. Use plain concise bullets, no filler.",
+                },
+                {"role": "user", "content": prompt},
+            ],
+        }
+    ).encode("utf-8")
+
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+    if api_key:
+        if _is_openai_official_url(endpoint):
+            headers["Authorization"] = f"Bearer {api_key}"
+        else:
+            scoped_openai_key = _lookup_scoped_secret("OPENAI_API_KEY")
+            if not scoped_openai_key or api_key != scoped_openai_key:
+                headers["Authorization"] = f"Bearer {api_key}"
+
+    timeout = float(os.environ.get("ZEROFACTORY_CRON_SUMMARY_TIMEOUT_SECONDS", "60"))
+    req = urllib.request.Request(endpoint, data=payload, headers=headers, method="POST")
+    opener = urllib.request.build_opener(_SameOriginRedirectHandler())
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        err_body = ""
+        try:
+            err_body = e.read().decode("utf-8", errors="replace")[:200]
+        except Exception:
+            pass
+        raise HTTPException(
+            status_code=502,
+            detail=f"LLM summary request failed (HTTP {e.code}): {err_body or e.reason}",
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=502,
+            detail=f"LLM summary request failed: {e}",
+        )
+
+    summary = (
+        body.get("choices", [{}])[0].get("message", {}).get("content", "") or ""
+    ).strip()
+    if not summary:
+        raise HTTPException(status_code=502, detail="LLM returned an empty summary")
+    return {
+        "ok": True,
+        "summary": summary,
+        "model": model,
+        "generated_at": now_iso,
     }
 
 
