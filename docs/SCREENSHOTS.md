@@ -48,7 +48,7 @@ Manage linked repositories, target branches, trusted reviewers, `.zerofactory/pr
 ![Edit Board Modal](screenshots/modal-board-config.png)
 
 ### Cron Automation
-Configure and trigger the task queue watchdog, daily stats, per-board improvement scanners, and OpenWiki sync jobs.
+Configure and trigger the task queue watchdog, per-board improvement scanners, PO ideation, memory reflect, and OpenWiki sync jobs.
 
 ![Cron Automation Modal](screenshots/modal-cron.png)
 

@@ -51,11 +51,6 @@ def start_dispatcher():
         from profile_manager import check_setup_status  # type: ignore
         from dispatcher import start_background_dispatcher  # type: ignore
 
-    try:
-        from .cron import ensure_builtin_cron_jobs
-    except (ImportError, ValueError):
-        from routes.cron import ensure_builtin_cron_jobs  # type: ignore
-
     status = check_setup_status(use_cache=False)
     if not status.get("profiles_ready"):
         missing = ", ".join(status.get("missing_profiles") or [])
@@ -64,7 +59,6 @@ def start_dispatcher():
             detail=f"Zero Factory profiles are not set up ({missing}). Run 'hermes zerofactory setup' first.",
         )
 
-    ensure_builtin_cron_jobs()
     started = bool(start_background_dispatcher())
     return {
         "ok": True,

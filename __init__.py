@@ -207,21 +207,16 @@ except ImportError:
 
 try:
     from .dashboard.routes.cron import (
-        ensure_builtin_cron_jobs,
         list_builtin_jobs,
         trigger_builtin_job,
     )
 except ImportError:
     try:
         from dashboard.routes.cron import (
-            ensure_builtin_cron_jobs,
             list_builtin_jobs,
             trigger_builtin_job,
         )  # type: ignore
     except ImportError:
-
-        def ensure_builtin_cron_jobs(*args, **kwargs):  # type: ignore
-            return {"ok": True, "synced": 0, "synced_targets": []}
 
         def list_builtin_jobs(*args, **kwargs):  # type: ignore
             return []
@@ -332,7 +327,6 @@ def register(ctx: Any):
     try:
         if _should_auto_start_dispatcher():
             init_db()
-            ensure_builtin_cron_jobs()
             start_background_dispatcher()
     except Exception as e:
         print(f"[zerofactory] Initialization error: {e}")
@@ -1208,7 +1202,6 @@ def register(ctx: Any):
             import signal
             import time
 
-            ensure_builtin_cron_jobs()
             start_background_dispatcher()
             stop_requested = False
 

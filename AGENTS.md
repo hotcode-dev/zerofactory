@@ -23,7 +23,6 @@ Zero Factory is a native **Hermes Agent Plugin** (`requires_hermes: >=0.23.0`) i
 - `profile_manager.py` — Provisioning, template sync, and `doctor` preflight checks for `zf-*` profiles.
 - `settings.py` — Global settings defaults and SQLite loader.
 - `dispatcher/` — Autonomous dispatch loop, Git worktree manager, precommit/slop gate, and recovery.
-- `cron/` — Periodic improvement scanner and OpenWiki refresh schedulers.
 - `dashboard/` — FastAPI REST API (`plugin_api.py`, `routes/`) and React/Vite/Tailwind UI (`src/`, `dist/`).
 - `desktop/` — Built `@hermes/plugin-sdk` ESM bundle (`plugin.js`) for `hermes webapp` and Hermes Desktop.
 - `scripts/` — Zero-token wake-gate and GitHub setup scripts.

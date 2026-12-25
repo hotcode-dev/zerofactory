@@ -3,11 +3,8 @@
 from __future__ import annotations
 
 import logging
-import os
-import sqlite3
 import sys
 import time
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -116,89 +113,6 @@ def get_stats(board: str | None = None):
         }
 
 
-def _get_orchestrator_executions_db_path() -> str:
-    try:
-        from ...paths import get_hermes_home  # type: ignore
-    except (ImportError, ValueError):
-        from paths import get_hermes_home  # type: ignore
-    return str(
-        get_hermes_home() / "profiles" / "zf-orchestrator" / "cron" / "executions.db"
-    )
-
-
-def get_orchestrator_scan_activities(
-    board_slug: str | None = None, limit: int = 20
-) -> list[dict[str, Any]]:
-    db_path = _get_orchestrator_executions_db_path()
-    if not os.path.exists(db_path):
-        return []
-    try:
-        with sqlite3.connect(db_path) as conn:
-            conn.row_factory = sqlite3.Row
-            q = "SELECT * FROM executions WHERE job_id LIKE '%scanner%' "
-            p: list[Any] = []
-            if board_slug and board_slug != "all":
-                q += "AND job_id LIKE ? "
-                p.append(f"%{board_slug}%")
-            q += "ORDER BY claimed_at DESC LIMIT ?"
-            p.append(limit)
-            rows = conn.execute(q, p).fetchall()
-            res = []
-            for r in rows:
-                try:
-                    ts = int(datetime.fromisoformat(r["claimed_at"]).timestamp())
-                except Exception:
-                    ts = int(time.time())
-                b_slug = r["job_id"].replace("zero-factory-improvement-scanner-", "")
-                res.append(
-                    {
-                        "id": f"scan-{r['id'][:8]}",
-                        "task_id": None,
-                        "actor": "zf-orchestrator",
-                        "action": "scan",
-                        "details": f"Codebase Improvement Scan ({r['status']}): inspected repository for tech debt, bugs & test gaps",
-                        "created_at": ts,
-                        "task_title": "Codebase Improvement Scanner",
-                        "board_slug": b_slug,
-                        "task_status": "completed",
-                        "task_priority": "P0",
-                        "task_assignee": "zf-orchestrator",
-                    }
-                )
-            return res
-    except Exception:
-        return []
-
-
-def count_orchestrator_scans_today(board_slug: str | None = None) -> int:
-    db_path = _get_orchestrator_executions_db_path()
-    if not os.path.exists(db_path):
-        return 0
-    try:
-        with sqlite3.connect(db_path) as conn:
-            one_day_ago_ts = time.time() - 86400
-            q = "SELECT claimed_at FROM executions WHERE job_id LIKE '%scanner%'"
-            p: list[Any] = []
-            if board_slug and board_slug != "all":
-                q += " AND job_id LIKE ?"
-                p.append(f"%{board_slug}%")
-            rows = conn.execute(q, p).fetchall()
-            count = 0
-            for r in rows:
-                claimed = r[0]
-                if not claimed:
-                    continue
-                try:
-                    dt = datetime.fromisoformat(claimed)
-                    if dt.timestamp() >= one_day_ago_ts:
-                        count += 1
-                except Exception:
-                    pass
-            return count
-    except Exception:
-        return 0
-
-
 @router.get("/activities")
 def get_activities(
     limit: int = Query(15, ge=1, le=200),
@@ -303,18 +217,6 @@ def get_activities(
         query_params = list(known_actors) + list(params) + [actual_limit, actual_offset]
         cursor.execute(query_sql, query_params)
         activities = [dict(r) for r in cursor.fetchall()]
-
-        if (not actor or actor in ("all", "zf-orchestrator")) and (
-            not action or action in ("all", "scan")
-        ):
-            scan_acts = get_orchestrator_scan_activities(board_slug, limit=actual_limit)
-            if scan_acts:
-                activities = sorted(
-                    activities + scan_acts,
-                    key=lambda x: x.get("created_at", 0),
-                    reverse=True,
-                )[:actual_limit]
-                total_count += len(scan_acts)
 
         cursor.execute(
             "SELECT DISTINCT action FROM task_activity WHERE action != '' ORDER BY action ASC"
@@ -440,13 +342,6 @@ def get_activities(
                     last_act_row = cursor.fetchone()
                     last_activity = dict(last_act_row) if last_act_row else None
 
-                    scan_acts = get_orchestrator_scan_activities(board_slug, limit=1)
-                    if scan_acts:
-                        if not last_activity or scan_acts[0][
-                            "created_at"
-                        ] > last_activity.get("created_at", 0):
-                            last_activity = scan_acts[0]
-
                     cursor.execute(
                         """
                         SELECT COUNT(*) as cnt FROM task_activity a
@@ -456,9 +351,7 @@ def get_activities(
                     """,
                         (one_day_ago,),
                     )
-                    actions_today_cnt = cursor.fetchone()[
-                        "cnt"
-                    ] + count_orchestrator_scans_today(board_slug)
+                    actions_today_cnt = cursor.fetchone()["cnt"]
 
                 elif agent_id == "zf-builder":
                     cursor.execute("""
@@ -559,12 +452,6 @@ def get_activities(
             "SELECT action, COUNT(*) as cnt FROM task_activity GROUP BY action ORDER BY cnt DESC"
         )
         action_breakdown = {r["action"]: r["cnt"] for r in cursor.fetchall()}
-
-        total_scans = count_orchestrator_scans_today()
-        overall_total += total_scans
-        overall_today += total_scans
-        if total_scans > 0:
-            action_breakdown["scan"] = total_scans
 
         active_agents_count = sum(
             1

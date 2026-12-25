@@ -292,7 +292,6 @@ try:
         update_board,
     )
     from .routes.cron import (
-        ensure_builtin_cron_jobs,
         get_builtin_cron_jobs,
         list_builtin_jobs,
         reset_builtin_cron_job,
@@ -325,9 +324,7 @@ try:
         update_settings,
     )
     from .routes.stats import (
-        count_orchestrator_scans_today,
         get_activities,
-        get_orchestrator_scan_activities,
         get_stats,
     )
     from .routes.tasks import (
@@ -371,7 +368,6 @@ except (ImportError, ValueError):
         update_board,
     )
     from routes.cron import (  # type: ignore
-        ensure_builtin_cron_jobs,
         get_builtin_cron_jobs,
         list_builtin_jobs,
         reset_builtin_cron_job,
@@ -404,9 +400,7 @@ except (ImportError, ValueError):
         update_settings,
     )
     from routes.stats import (  # type: ignore
-        count_orchestrator_scans_today,
         get_activities,
-        get_orchestrator_scan_activities,
         get_stats,
     )
     from routes.tasks import (  # type: ignore

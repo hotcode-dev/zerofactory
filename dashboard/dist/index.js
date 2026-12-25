@@ -2164,7 +2164,7 @@ var ZeroFactoryDashboard = (function(exports) {
 				{
 					icon: "⚡",
 					title: "Zero-Token Idle Watchdogs",
-					desc: "Hermes No-Agent Mode and Wake-Gate suppress LLM queries when repositories are idle, saving up to 95% token usage."
+					desc: "In-process Python watchdogs and wake-gates suppress LLM queries when repositories are idle, saving up to 95% token usage."
 				},
 				{
 					icon: "🛠️",

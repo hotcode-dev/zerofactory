@@ -20,7 +20,7 @@ flowchart TD
         LOOP --> CLAIM["scheduler.py step 2<br/>claim todo -> running"]
         LOOP --> PR["scheduler.py step 3<br/>precommit / commit / PR / review routing"]
         LOOP --> SCAN["scheduler.py step 4<br/>idle scanner gating"]
-        CRON["builtin_cron + scripts/<br/>watchdog / gates — no-agent mode"] --> LOOP
+        CRON["in-process wake-gates<br/>dispatcher Step 4 (0 LLM tokens)"] --> LOOP
         DB[("kanban.db — SQLite WAL<br/>tasks, comments, activity, memories")]
         LOOP --- DB
         CRON --- DB
@@ -476,7 +476,7 @@ When packaging successfully opens a PR for a task with `metadata.external_issue`
 
 ---
 
-## 11. Scheduled Automation (cron, no-agent mode, wake gates)
+## 11. Scheduled Automation (in-process wake gates)
 
 ```mermaid
 flowchart TD
@@ -582,11 +582,10 @@ On `thorough` boards, workers also receive `--reasoning high` as a floor (omitte
 | `ZEROFACTORY_TASK_TIMEOUT_SECONDS` | `3600` | max worker runtime |
 | (inactivity) | `900` | max silence before stuck |
 | `ZEROFACTORY_MAX_WORKER_RETRIES` | `3` | crash/timeout attempts before `permanently_blocked` |
-| `ZEROFACTORY_SKIP_CRON_SYNC` | unset | skip cron job sync on board changes |
 | `ZEROFACTORY_SKIP_PRECOMMIT_SETUP` | unset | skip auto precommit-setup task on board create |
 | `ZEROFACTORY_SKIP_GH_API` | unset | skip GitHub API calls |
 
-- **Storage & Migrations**: Backed by embedded SQLite (`kanban.db` / `zerofactory.db`) in WAL mode. Schema is managed via ordered migrations (`migrations/0001_initial_schema.sql` through `migrations/0003_po_ideation_and_auto_egm.sql`).
+- **Storage & Migrations**: Backed by embedded SQLite (`kanban.db` / `zerofactory.db`) in WAL mode. Schema is managed via ordered migrations (`migrations/0001_initial_schema.sql` through `migrations/0007_drop_cron_registry.sql`).
 - **Board Settings (`boards`)**: `slug`, `description` (product goals for PO Ideation), `architecture`, `max_concurrent_running`, `auto_record_memory`, `automerge`, `quality_mode`, `auto_egm_enabled`, `enabled`.
 - **Repository Settings (`board_repositories`)**: `repo_alias`, `git_url`, `target_branch`, `additional_reviewer_usernames`.
 - **Global Settings (dashboard)**: `max_active_tasks`, `max_concurrent_llm_workers`, Langfuse tracing, auto-record toggle.

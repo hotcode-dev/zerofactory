@@ -342,7 +342,6 @@ class TestPathsResolution(unittest.TestCase):
         import dispatcher.config as disp_cfg
         import migrations.runner as mig_runner
         import scripts.zf_openwiki_gate as ow_gate
-        import dashboard.routes.stats as stats_route
 
         with tempfile.TemporaryDirectory() as td:
             hermes_home = Path(td) / "custom_hermes"
@@ -359,16 +358,6 @@ class TestPathsResolution(unittest.TestCase):
                 self.assertEqual(
                     ow_gate._get_state_file(),
                     hermes_home.resolve() / "openwiki_state.json",
-                )
-                self.assertEqual(
-                    stats_route._get_orchestrator_executions_db_path(),
-                    str(
-                        hermes_home.resolve()
-                        / "profiles"
-                        / "zf-orchestrator"
-                        / "cron"
-                        / "executions.db"
-                    ),
                 )
 
     def test_get_zerofactory_db_path_strips_only_zf_profiles(self):

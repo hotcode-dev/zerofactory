@@ -585,18 +585,6 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
     return jobs
 
 
-def ensure_builtin_cron_jobs(
-    conn: Optional[sqlite3.Connection] = None,
-) -> Dict[str, Any]:
-    """Ensure all built-in Zero Factory periodic jobs are registered."""
-    jobs = list_builtin_jobs(conn)
-    return {
-        "ok": True,
-        "synced": len(jobs),
-        "synced_targets": [j["id"] for j in jobs],
-    }
-
-
 def trigger_builtin_job(job_id: str) -> Dict[str, Any]:
     """Trigger an immediate run of a periodic automation job."""
     init_db()

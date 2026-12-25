@@ -23,7 +23,6 @@ import tests  # noqa: E402
 
 # Ensure hermetic defaults before any tests run
 os.environ.setdefault("ZEROFACTORY_SKIP_GIT", "1")
-os.environ.setdefault("ZEROFACTORY_SKIP_CRON_SYNC", "1")
 os.environ.setdefault("ZEROFACTORY_DISABLE_DISPATCHER", "1")
 os.environ.setdefault("ZEROFACTORY_SKIP_WORKER_SPAWN", "1")
 os.environ.setdefault("ZEROFACTORY_SKIP_PO_IDEATION", "1")

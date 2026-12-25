@@ -54,37 +54,6 @@ _log = logging.getLogger(__name__)
 router = APIRouter()
 
 
-def _get_cron_helpers():
-    """Return cron helper functions from dashboard/routes/cron.py."""
-    try:
-        from .cron import (
-            ensure_builtin_cron_jobs,
-            list_builtin_jobs,
-            reset_builtin_job,
-            toggle_builtin_job,
-            trigger_builtin_job,
-            update_builtin_job,
-        )
-    except (ImportError, ValueError):
-        from routes.cron import (  # type: ignore
-            ensure_builtin_cron_jobs,
-            list_builtin_jobs,
-            reset_builtin_job,
-            toggle_builtin_job,
-            trigger_builtin_job,
-            update_builtin_job,
-        )
-
-    return (
-        ensure_builtin_cron_jobs,
-        trigger_builtin_job,
-        list_builtin_jobs,
-        update_builtin_job,
-        toggle_builtin_job,
-        reset_builtin_job,
-    )
-
-
 def _serialize_board_row(
     cursor: Any,
     row_dict: dict[str, Any],
@@ -323,16 +292,6 @@ def create_board(req: BoardCreate):
         sync_board_openwiki_workspace(slug)
     except Exception as e:
         _log.debug("Failed to sync OpenWiki workspace for board %s: %s", slug, e)
-
-    if not os.environ.get("ZEROFACTORY_SKIP_CRON_SYNC"):
-        ensure_cron, *_ = _get_cron_helpers()
-        if ensure_cron:
-            try:
-                ensure_cron()
-            except Exception as e:
-                _log.warning(
-                    "Failed to sync cron jobs after creating board %s: %s", slug, e
-                )
 
     setup_task_id = None
     if getattr(req, "auto_setup_precommit", False) and not os.environ.get(
@@ -699,16 +658,6 @@ def update_board(slug: str, req: BoardUpdate):
     except Exception as e:
         _log.debug("Failed to sync OpenWiki workspace for board %s: %s", slug, e)
 
-    if not os.environ.get("ZEROFACTORY_SKIP_CRON_SYNC"):
-        ensure_cron, *_ = _get_cron_helpers()
-        if ensure_cron:
-            try:
-                ensure_cron()
-            except Exception as e:
-                _log.warning(
-                    "Failed to sync cron jobs after updating board %s: %s", slug, e
-                )
-
     resp: dict[str, Any] = {"ok": True, "slug": slug, "board": board_data}
     if req.enabled is False:
         resp["stopped_tasks"] = stopped_tasks
@@ -957,16 +906,6 @@ def delete_board(slug: str):
             [(k,) for k in po_setting_keys],
         )
         conn.commit()
-
-    if not os.environ.get("ZEROFACTORY_SKIP_CRON_SYNC"):
-        ensure_cron, *_ = _get_cron_helpers()
-        if ensure_cron:
-            try:
-                ensure_cron()
-            except Exception as e:
-                _log.warning(
-                    "Failed to sync cron jobs after deleting board %s: %s", slug, e
-                )
 
     return {"ok": True, "deleted": slug}
 
