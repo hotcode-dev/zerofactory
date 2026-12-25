@@ -385,6 +385,11 @@ class SettingsUpdate(BaseModel):
         ge=1,
         description="Max idle duration (seconds) with no log output before worker is considered hung (default 900)",
     )
+    max_turns: int | None = Field(
+        default=None,
+        ge=1,
+        description="Global max turns limit applied uniformly across all spawned agent workers and background cron jobs (default 100)",
+    )
     langfuse_enabled: bool | None = Field(
         default=None,
         description="Enable Langfuse observability tracing across profiles",

@@ -410,10 +410,10 @@ export function NewBoardModal(props) {
               value: newBoardForm.quality_mode === "thorough" ? "thorough" : "default",
               onChange: (e) => setNewBoardForm({ ...newBoardForm, quality_mode: e.target.value })
             },
-            React.createElement("option", { value: "default" }, "Default (profile reasoning, 120/90/60/30 turns, 2 review rounds)"),
-            React.createElement("option", { value: "thorough" }, "Thorough (reasoning floor high, 150/120/80/45 turns, 3 review rounds)")
+            React.createElement("option", { value: "default" }, "Default (profile reasoning, 2 review rounds)"),
+            React.createElement("option", { value: "thorough" }, "Thorough (reasoning floor high, 3 review rounds)")
           ),
-          React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Thorough bumps below-high reasoning to high (respecting none and preserving high/xhigh/max/ultra), increases turn floors, and allows 3 PR review rounds.")
+          React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Thorough bumps below-high reasoning to high (respecting none and preserving high/xhigh/max/ultra) and allows 3 PR review rounds. Turn limits are configured globally in Settings.")
         ),
 
         React.createElement(

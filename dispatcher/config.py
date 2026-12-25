@@ -21,6 +21,7 @@ try:
         DEFAULT_MAX_ACTIVE_TASKS,
         DEFAULT_MAX_CONCURRENT_LLM_WORKERS,
         DEFAULT_MAX_CONCURRENT_WORKERS,
+        DEFAULT_MAX_TURNS,
         DEFAULT_SCAN_ON_IDLE,
         DEFAULT_TASK_TIMEOUT_SECONDS,
         load_settings,
@@ -35,6 +36,7 @@ except (ImportError, ValueError):
         DEFAULT_MAX_ACTIVE_TASKS,
         DEFAULT_MAX_CONCURRENT_LLM_WORKERS,
         DEFAULT_MAX_CONCURRENT_WORKERS,
+        DEFAULT_MAX_TURNS,
         DEFAULT_SCAN_ON_IDLE,
         DEFAULT_TASK_TIMEOUT_SECONDS,
         load_settings,
@@ -119,24 +121,18 @@ AUTO_EGM_BOARD_WIP_CAP = 2
 
 # Idle improvement scanner operational bounds.
 IDLE_SCAN_MAX_BACKOFF_SECONDS = 86400
-IDLE_SCAN_MAX_TURNS = 25
+IDLE_SCAN_MAX_TURNS = DEFAULT_MAX_TURNS
 IDLE_SCAN_TIMEOUT_SECONDS = 600
 
 # Scheduled PO Ideation bounds and defaults.
 PO_IDEATION_DEFAULT_INTERVAL_HOURS = 24
 PO_IDEATION_MIN_INTERVAL_HOURS = 6
 PO_IDEATION_MAX_INTERVAL_HOURS = 168
-PO_IDEATION_MAX_TURNS = 25
+PO_IDEATION_MAX_TURNS = DEFAULT_MAX_TURNS
 PO_IDEATION_TIMEOUT_SECONDS = 600
 PO_IDEATION_MAX_DIGEST_BYTES = 32768
 
 # Per-board quality_mode dispatch policy constants.
-THOROUGH_MAX_TURNS: dict[str, int] = {
-    "zf-orchestrator": 150,
-    "zf-builder": 120,
-    "zf-reviewer": 80,
-    "zf-goldfish": 45,
-}
 QUALITY_MODE_REVIEW_ROUNDS: dict[str, int] = {
     "default": 2,
     "thorough": 3,
@@ -221,24 +217,41 @@ def resolve_max_review_rounds(quality_mode: Any) -> int:
     return QUALITY_MODE_REVIEW_ROUNDS[mode]
 
 
-def resolve_worker_max_turns(
-    quality_mode: Any, role: str, profile_max_turns: Any = None
-) -> int | None:
-    """Resolve per-run ``--max-turns`` floor override for a worker role.
+def get_global_max_turns(
+    conn_or_cursor: Any = None, db_path: Path | None = None
+) -> int:
+    """Return centralized global ``max_turns`` from SQLite settings (fallback ``DEFAULT_MAX_TURNS``)."""
+    if conn_or_cursor is not None:
+        try:
+            return max(
+                1,
+                int(load_settings(conn_or_cursor).get("max_turns", DEFAULT_MAX_TURNS)),
+            )
+        except Exception:
+            return DEFAULT_MAX_TURNS
+    try:
+        import sqlite3
 
-    Returns ``None`` for ``"default"`` mode, unknown roles, or when the profile's
-    configured ``agent.max_turns`` is already ``>=`` the ``thorough`` floor.
-    """
-    if normalize_quality_mode(quality_mode) != "thorough":
-        return None
-    role_key = (role or "").strip().lower()
-    target = THOROUGH_MAX_TURNS.get(role_key)
-    if target is None:
-        return None
-    if isinstance(profile_max_turns, int) and not isinstance(profile_max_turns, bool):
-        if profile_max_turns >= target:
-            return None
-    return target
+        eff_db = db_path or Path(os.environ.get("ZEROFACTORY_DB") or get_db_path())
+        if not eff_db.exists():
+            return DEFAULT_MAX_TURNS
+        with sqlite3.connect(str(eff_db), timeout=2.0) as conn:
+            conn.row_factory = sqlite3.Row
+            return max(1, int(load_settings(conn).get("max_turns", DEFAULT_MAX_TURNS)))
+    except Exception:
+        return DEFAULT_MAX_TURNS
+
+
+def resolve_worker_max_turns(
+    quality_mode: Any = None,
+    role: str = "",
+    profile_max_turns: Any = None,
+    *,
+    conn_or_cursor: Any = None,
+    db_path: Path | None = None,
+) -> int:
+    """Resolve centralized global ``--max-turns`` limit applied uniformly across all worker runs."""
+    return get_global_max_turns(conn_or_cursor=conn_or_cursor, db_path=db_path)
 
 
 def resolve_worker_reasoning_override(
@@ -300,34 +313,33 @@ def resolve_thorough_worker_overrides(
     assignee: str,
     reasoning: str | None = None,
     max_turns: int | None = None,
+    *,
+    conn_or_cursor: Any = None,
+    db_path: Path | None = None,
 ) -> tuple[str | None, int | None]:
-    """Resolve ``--reasoning``/``--max-turns`` overrides for thorough boards.
+    """Resolve per-run ``--reasoning`` (thorough floor) and global ``--max-turns`` overrides.
 
     Single source of truth shared by the dispatch loop (scheduler) and
     ``spawn_agent_worker`` so the two sites cannot drift. Honors pre-set
     values: a non-``None`` ``reasoning``/``max_turns`` is returned untouched.
-    Returns the inputs unchanged for non-thorough modes.
+    ``max_turns`` always resolves from the centralized global ``max_turns``
+    setting; ``reasoning`` is only bumped on ``thorough`` boards.
     """
+    if max_turns is None:
+        max_turns = get_global_max_turns(conn_or_cursor=conn_or_cursor, db_path=db_path)
     if normalize_quality_mode(quality_mode) != "thorough":
         return reasoning, max_turns
-    try:
-        try:
-            from ..profile_manager import read_profile_config
-        except (ImportError, ValueError):
-            from profile_manager import read_profile_config  # type: ignore
-
-        _prof_cfg: dict[str, Any] = read_profile_config(assignee)
-    except Exception:
-        _prof_cfg = {}
     if reasoning is None:
+        try:
+            try:
+                from ..profile_manager import read_profile_config
+            except (ImportError, ValueError):
+                from profile_manager import read_profile_config  # type: ignore
+
+            _prof_cfg: dict[str, Any] = read_profile_config(assignee)
+        except Exception:
+            _prof_cfg = {}
         reasoning = resolve_worker_reasoning_override(quality_mode, _prof_cfg)
-    if max_turns is None:
-        _prof_agent = (
-            _prof_cfg.get("agent") if isinstance(_prof_cfg.get("agent"), dict) else {}
-        )
-        max_turns = resolve_worker_max_turns(
-            quality_mode, assignee, _prof_agent.get("max_turns")
-        )
     return reasoning, max_turns
 
 

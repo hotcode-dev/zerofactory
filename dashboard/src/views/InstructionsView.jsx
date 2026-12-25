@@ -1155,7 +1155,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
           title: "Improvement Scanner (Tech Debt -> Todo)",
           interval: "On Idle (15m base, up to 24h backoff)",
           tokens: "0 Tokens when Busy / Backoff",
-          desc: "Opt-in per board (DEFAULT_SCAN_ON_IDLE = false). Evaluated deterministically in dispatcher Step 4a (evaluate_idle_scan_wake_gate) with a global 1-scanner cap, durable SQLite KV state, composite remote HEAD-SHA reset, and capped exponential no-op backoff up to 24h. Manual Run Now works even while scan_on_idle is off (still enforcing mutual exclusion and global LLM capacity). Wakes zf-orchestrator (max 25 turns, 600s timeout) to file up to remaining max_todo slots or exit cleanly with 0 tasks.",
+          desc: "Opt-in per board (DEFAULT_SCAN_ON_IDLE = false). Evaluated deterministically in dispatcher Step 4a (evaluate_idle_scan_wake_gate) with a global 1-scanner cap, durable SQLite KV state, composite remote HEAD-SHA reset, and capped exponential no-op backoff up to 24h. Manual Run Now works even while scan_on_idle is off (still enforcing mutual exclusion and global LLM capacity). Wakes zf-orchestrator (using Global Max Turns, default 100, 600s timeout) to file up to remaining max_todo slots or exit cleanly with 0 tasks.",
           badge: "Wake-Gate • zf-orchestrator"
         },
         {
@@ -1163,7 +1163,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
           title: "PO Ideation (Product Proposals -> Human: triage)",
           interval: "Every 24h (Opt-In, 6–168h)",
           tokens: "0 Tokens when Suppressed",
-          desc: "Off by default; opt in per board in Cron Automation. Evaluates a 6-gate zero-token wake-gate (enabled, no active PO/scanner worker, no unapproved PO proposal pending, cadence elapsed, no queued P0–P2 triage/recovery work, global LLM capacity). Builds a synchronous <= 32 KB pre-digest (board description, ROADMAP.md, openwiki/quickstart.md, recent tasks, and rejected_proposal memories) and wakes zf-orchestrator (max 25 turns, 600s timeout) to file at most 1 P3 proposal in Human: triage (or route into Auto EGM if enabled). Dismissing a proposal records a SQLite-only rejected_proposal memory to prevent repeat ideas.",
+          desc: "Off by default; opt in per board in Cron Automation. Evaluates a 6-gate zero-token wake-gate (enabled, no active PO/scanner worker, no unapproved PO proposal pending, cadence elapsed, no queued P0–P2 triage/recovery work, global LLM capacity). Builds a synchronous <= 32 KB pre-digest (board description, ROADMAP.md, openwiki/quickstart.md, recent tasks, and rejected_proposal memories) and wakes zf-orchestrator (using Global Max Turns, default 100, 600s timeout) to file at most 1 P3 proposal in Human: triage (or route into Auto EGM if enabled). Dismissing a proposal records a SQLite-only rejected_proposal memory to prevent repeat ideas.",
           badge: "Opt-In • zf-orchestrator"
         },
         {

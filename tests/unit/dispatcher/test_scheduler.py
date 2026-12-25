@@ -1289,7 +1289,7 @@ def test_run_dispatch_cycle_pins_docs_only_tasks_to_default_quality_mode(
         assert len(captured_kwargs) == 1
         assert captured_kwargs[0]["quality_mode"] == "default"
         assert captured_kwargs[0]["reasoning_override"] is None
-        assert captured_kwargs[0]["max_turns_override"] is None
+        assert captured_kwargs[0]["max_turns_override"] == 100
 
 
 def test_dispatch_cycle_step4d_triggers_openwiki_sync_and_respects_cooldown(tmp_path):

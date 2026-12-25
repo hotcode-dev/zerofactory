@@ -3032,7 +3032,7 @@ var ZeroFactoryDashboard = (function(exports) {
 					title: "Improvement Scanner (Tech Debt -> Todo)",
 					interval: "On Idle (15m base, up to 24h backoff)",
 					tokens: "0 Tokens when Busy / Backoff",
-					desc: "Opt-in per board (DEFAULT_SCAN_ON_IDLE = false). Evaluated deterministically in dispatcher Step 4a (evaluate_idle_scan_wake_gate) with a global 1-scanner cap, durable SQLite KV state, composite remote HEAD-SHA reset, and capped exponential no-op backoff up to 24h. Manual Run Now works even while scan_on_idle is off (still enforcing mutual exclusion and global LLM capacity). Wakes zf-orchestrator (max 25 turns, 600s timeout) to file up to remaining max_todo slots or exit cleanly with 0 tasks.",
+					desc: "Opt-in per board (DEFAULT_SCAN_ON_IDLE = false). Evaluated deterministically in dispatcher Step 4a (evaluate_idle_scan_wake_gate) with a global 1-scanner cap, durable SQLite KV state, composite remote HEAD-SHA reset, and capped exponential no-op backoff up to 24h. Manual Run Now works even while scan_on_idle is off (still enforcing mutual exclusion and global LLM capacity). Wakes zf-orchestrator (using Global Max Turns, default 100, 600s timeout) to file up to remaining max_todo slots or exit cleanly with 0 tasks.",
 					badge: "Wake-Gate • zf-orchestrator"
 				},
 				{
@@ -3040,7 +3040,7 @@ var ZeroFactoryDashboard = (function(exports) {
 					title: "PO Ideation (Product Proposals -> Human: triage)",
 					interval: "Every 24h (Opt-In, 6–168h)",
 					tokens: "0 Tokens when Suppressed",
-					desc: "Off by default; opt in per board in Cron Automation. Evaluates a 6-gate zero-token wake-gate (enabled, no active PO/scanner worker, no unapproved PO proposal pending, cadence elapsed, no queued P0–P2 triage/recovery work, global LLM capacity). Builds a synchronous <= 32 KB pre-digest (board description, ROADMAP.md, openwiki/quickstart.md, recent tasks, and rejected_proposal memories) and wakes zf-orchestrator (max 25 turns, 600s timeout) to file at most 1 P3 proposal in Human: triage (or route into Auto EGM if enabled). Dismissing a proposal records a SQLite-only rejected_proposal memory to prevent repeat ideas.",
+					desc: "Off by default; opt in per board in Cron Automation. Evaluates a 6-gate zero-token wake-gate (enabled, no active PO/scanner worker, no unapproved PO proposal pending, cadence elapsed, no queued P0–P2 triage/recovery work, global LLM capacity). Builds a synchronous <= 32 KB pre-digest (board description, ROADMAP.md, openwiki/quickstart.md, recent tasks, and rejected_proposal memories) and wakes zf-orchestrator (using Global Max Turns, default 100, 600s timeout) to file at most 1 P3 proposal in Human: triage (or route into Auto EGM if enabled). Dismissing a proposal records a SQLite-only rejected_proposal memory to prevent repeat ideas.",
 					badge: "Opt-In • zf-orchestrator"
 				},
 				{
@@ -4352,7 +4352,7 @@ var ZeroFactoryDashboard = (function(exports) {
 				...newBoardForm,
 				quality_mode: e.target.value
 			})
-		}, React.createElement("option", { value: "default" }, "Default (profile reasoning, 120/90/60/30 turns, 2 review rounds)"), React.createElement("option", { value: "thorough" }, "Thorough (reasoning floor high, 150/120/80/45 turns, 3 review rounds)")), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Thorough bumps below-high reasoning to high (respecting none and preserving high/xhigh/max/ultra), increases turn floors, and allows 3 PR review rounds.")), React.createElement("div", { className: "pt-1 flex items-center justify-between" }, React.createElement("div", null, React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "🧠 Auto-Record Memory"), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Capture gotchas & conventions automatically from reviewer feedback.")), React.createElement("input", {
+		}, React.createElement("option", { value: "default" }, "Default (profile reasoning, 2 review rounds)"), React.createElement("option", { value: "thorough" }, "Thorough (reasoning floor high, 3 review rounds)")), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Thorough bumps below-high reasoning to high (respecting none and preserving high/xhigh/max/ultra) and allows 3 PR review rounds. Turn limits are configured globally in Settings.")), React.createElement("div", { className: "pt-1 flex items-center justify-between" }, React.createElement("div", null, React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "🧠 Auto-Record Memory"), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Capture gotchas & conventions automatically from reviewer feedback.")), React.createElement("input", {
 			type: "checkbox",
 			className: "h-4 w-4 rounded border-slate-700 bg-slate-950 text-indigo-600 focus:ring-indigo-500 cursor-pointer",
 			checked: Boolean(newBoardForm.auto_record_memory !== false),
@@ -4577,7 +4577,7 @@ var ZeroFactoryDashboard = (function(exports) {
 				...editBoardForm,
 				quality_mode: e.target.value
 			})
-		}, React.createElement("option", { value: "default" }, "Default (profile reasoning, 120/90/60/30 turns, 2 review rounds)"), React.createElement("option", { value: "thorough" }, "Thorough (reasoning floor high, 150/120/80/45 turns, 3 review rounds)")), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Thorough bumps below-high reasoning to high (respecting none and preserving high/xhigh/max/ultra), increases turn floors, and allows 3 PR review rounds.")), React.createElement("div", { className: "pt-2 border-t border-slate-800/60 flex flex-col gap-1.5" }, React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-1" }, React.createElement("div", null, React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "▶️ Board Enabled"), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Uncheck to pause all autonomous dispatch, scanners, PO ideation, and OpenWiki sync for this board.")), React.createElement("input", {
+		}, React.createElement("option", { value: "default" }, "Default (profile reasoning, 2 review rounds)"), React.createElement("option", { value: "thorough" }, "Thorough (reasoning floor high, 3 review rounds)")), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Thorough bumps below-high reasoning to high (respecting none and preserving high/xhigh/max/ultra) and allows 3 PR review rounds. Turn limits are configured globally in Settings.")), React.createElement("div", { className: "pt-2 border-t border-slate-800/60 flex flex-col gap-1.5" }, React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-1" }, React.createElement("div", null, React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "▶️ Board Enabled"), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Uncheck to pause all autonomous dispatch, scanners, PO ideation, and OpenWiki sync for this board.")), React.createElement("input", {
 			type: "checkbox",
 			className: "h-4 w-4 rounded border-slate-700 bg-slate-950 text-indigo-600 focus:ring-indigo-500 cursor-pointer",
 			checked: Boolean(editBoardForm.enabled !== false),
@@ -4669,7 +4669,17 @@ var ZeroFactoryDashboard = (function(exports) {
 				...settingsForm,
 				max_concurrent_llm_workers: e.target.value
 			})
-		}), React.createElement("p", { className: "text-[11px] text-slate-400 m-0 leading-relaxed" }, "Caps task workers and improvement scans combined across all boards; per-board limits and task WIP still apply. Default: 10.")), React.createElement("div", { className: "space-y-1.5" }, React.createElement("label", { className: "block text-xs font-semibold text-slate-300 tracking-wide" }, "Task Timeout (Seconds)"), React.createElement("input", {
+		}), React.createElement("p", { className: "text-[11px] text-slate-400 m-0 leading-relaxed" }, "Caps task workers and improvement scans combined across all boards; per-board limits and task WIP still apply. Default: 10.")), React.createElement("div", { className: "space-y-1.5" }, React.createElement("label", { className: "block text-xs font-semibold text-slate-300 tracking-wide" }, "Global Max Turns (All Agents & Cron Jobs)"), React.createElement("input", {
+			type: "number",
+			min: 1,
+			step: 1,
+			className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors",
+			value: settingsForm.max_turns ?? 100,
+			onChange: (e) => setSettingsForm({
+				...settingsForm,
+				max_turns: e.target.value
+			})
+		}), React.createElement("p", { className: "text-[11px] text-slate-400 m-0 leading-relaxed" }, "Single centralized turn cap passed via --max-turns to every spawned task worker, improvement scanner, and PO ideation run. Default: 100.")), React.createElement("div", { className: "space-y-1.5" }, React.createElement("label", { className: "block text-xs font-semibold text-slate-300 tracking-wide" }, "Task Timeout (Seconds)"), React.createElement("input", {
 			type: "number",
 			min: 60,
 			step: 60,
@@ -5361,6 +5371,7 @@ var ZeroFactoryDashboard = (function(exports) {
 		const [settingsForm, setSettingsForm] = useState({
 			max_active_tasks: 10,
 			max_concurrent_llm_workers: 10,
+			max_turns: 100,
 			done_archive_days: 7,
 			task_timeout_seconds: 3600,
 			inactivity_timeout_seconds: 900,
@@ -5543,6 +5554,7 @@ var ZeroFactoryDashboard = (function(exports) {
 					setSettingsForm({
 						max_active_tasks: data.settings.max_active_tasks ?? 10,
 						max_concurrent_llm_workers: data.settings.max_concurrent_llm_workers ?? 10,
+						max_turns: data.settings.max_turns ?? 100,
 						done_archive_days: data.settings.done_archive_days ?? 7,
 						task_timeout_seconds: data.settings.task_timeout_seconds ?? 3600,
 						inactivity_timeout_seconds: data.settings.inactivity_timeout_seconds ?? 900,
@@ -5569,6 +5581,7 @@ var ZeroFactoryDashboard = (function(exports) {
 				const payload = {
 					max_active_tasks: Math.max(1, parseInt(settingsForm.max_active_tasks, 10) || 10),
 					max_concurrent_llm_workers: Math.max(1, parseInt(settingsForm.max_concurrent_llm_workers, 10) || 10),
+					max_turns: Math.max(1, parseInt(settingsForm.max_turns, 10) || 100),
 					done_archive_days: Math.max(0, Number.isNaN(parseInt(settingsForm.done_archive_days, 10)) ? 7 : parseInt(settingsForm.done_archive_days, 10)),
 					task_timeout_seconds: Math.max(1, parseInt(settingsForm.task_timeout_seconds, 10) || 3600),
 					inactivity_timeout_seconds: Math.max(1, parseInt(settingsForm.inactivity_timeout_seconds, 10) || 900),
@@ -5592,6 +5605,7 @@ var ZeroFactoryDashboard = (function(exports) {
 					setSettingsForm({
 						max_active_tasks: res.settings.max_active_tasks ?? 10,
 						max_concurrent_llm_workers: res.settings.max_concurrent_llm_workers ?? 10,
+						max_turns: res.settings.max_turns ?? 100,
 						done_archive_days: res.settings.done_archive_days ?? 7,
 						task_timeout_seconds: res.settings.task_timeout_seconds ?? 3600,
 						inactivity_timeout_seconds: res.settings.inactivity_timeout_seconds ?? 900,

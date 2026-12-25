@@ -25,6 +25,11 @@ class TestSettingsUnit(unittest.TestCase):
             S.DEFAULT_SETTING_VALUES["max_concurrent_llm_workers"],
             str(S.DEFAULT_MAX_CONCURRENT_LLM_WORKERS),
         )
+        self.assertEqual(S.DEFAULT_MAX_TURNS, 100)
+        self.assertEqual(
+            S.DEFAULT_SETTING_VALUES["max_turns"],
+            str(S.DEFAULT_MAX_TURNS),
+        )
         self.assertEqual(S.DEFAULT_ACTIVITY_RETENTION_DAYS, 7)
         self.assertEqual(S.DEFAULT_DONE_ARCHIVE_DAYS, 7)
         self.assertEqual(
@@ -62,6 +67,7 @@ class TestSettingsUnit(unittest.TestCase):
         self.assertEqual(
             res["max_concurrent_llm_workers"], S.DEFAULT_MAX_CONCURRENT_LLM_WORKERS
         )
+        self.assertEqual(res["max_turns"], S.DEFAULT_MAX_TURNS)
         self.assertEqual(
             res["activity_retention_days"], S.DEFAULT_ACTIVITY_RETENTION_DAYS
         )
@@ -84,6 +90,7 @@ class TestSettingsUnit(unittest.TestCase):
             [
                 ("max_active_tasks", "-5"),
                 ("max_concurrent_llm_workers", "0"),
+                ("max_turns", "0"),
                 ("activity_retention_days", "0"),
                 ("done_archive_days", "-3"),
                 ("task_timeout_seconds", "-100"),
@@ -98,6 +105,7 @@ class TestSettingsUnit(unittest.TestCase):
         # Clamped to >= 1
         self.assertEqual(res["max_active_tasks"], 1)
         self.assertEqual(res["max_concurrent_llm_workers"], 1)
+        self.assertEqual(res["max_turns"], 1)
         self.assertEqual(res["activity_retention_days"], 1)
         # Clamped to >= 0 (0 disables Done archiving)
         self.assertEqual(res["done_archive_days"], 0)

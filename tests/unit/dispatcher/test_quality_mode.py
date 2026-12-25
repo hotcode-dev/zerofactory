@@ -68,22 +68,39 @@ class TestQualityModePolicyHelpers:
             assert resolve_max_review_rounds("default") == 2
             assert resolve_max_review_rounds("thorough") == 3
 
-    def test_resolve_worker_max_turns(self):
-        # Default mode always omits --max-turns
-        assert resolve_worker_max_turns("default", "zf-builder") is None
-        assert resolve_worker_max_turns("default", "zf-builder", 50) is None
+    def test_resolve_worker_max_turns(self, tmp_path: Path):
+        missing_db = tmp_path / "missing.db"
+        # Uniform global default (100) across all modes and roles when unset in DB
+        assert (
+            resolve_worker_max_turns("default", "zf-builder", db_path=missing_db) == 100
+        )
+        assert (
+            resolve_worker_max_turns("default", "zf-builder", 50, db_path=missing_db)
+            == 100
+        )
+        assert (
+            resolve_worker_max_turns("thorough", "zf-orchestrator", db_path=missing_db)
+            == 100
+        )
+        assert (
+            resolve_worker_max_turns("thorough", "zf-builder", 200, db_path=missing_db)
+            == 100
+        )
+        assert (
+            resolve_worker_max_turns("thorough", "unknown-role", db_path=missing_db)
+            == 100
+        )
 
-        # Thorough mode applies per-role turn floors
-        assert resolve_worker_max_turns("thorough", "zf-orchestrator") == 150
-        assert resolve_worker_max_turns("thorough", "zf-builder") == 120
-        assert resolve_worker_max_turns("thorough", "zf-reviewer") == 80
-        assert resolve_worker_max_turns("thorough", "zf-goldfish") == 45
-        assert resolve_worker_max_turns("thorough", "unknown-role") is None
-
-        # Floor semantics: never downgrade a higher user-configured agent.max_turns
-        assert resolve_worker_max_turns("thorough", "zf-builder", 90) == 120
-        assert resolve_worker_max_turns("thorough", "zf-builder", 120) is None
-        assert resolve_worker_max_turns("thorough", "zf-builder", 200) is None
+        # Reads centralized max_turns from SQLite settings uniformly
+        cfg_db = tmp_path / "custom_turns.db"
+        with sqlite3.connect(str(cfg_db)) as conn:
+            conn.execute("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)")
+            conn.execute("INSERT INTO settings VALUES ('max_turns', '175')")
+            conn.commit()
+        assert resolve_worker_max_turns("default", "zf-builder", db_path=cfg_db) == 175
+        assert (
+            resolve_worker_max_turns("thorough", "zf-goldfish", db_path=cfg_db) == 175
+        )
 
     @pytest.mark.parametrize(
         "quality_mode,profile_cfg,expected",
@@ -172,61 +189,83 @@ class TestQualityModePolicyHelpers:
 
 
 class TestResolveThoroughWorkerOverrides:
-    """Shared helper deduping thorough override resolution across scheduler + spawner."""
+    """Shared helper deduping thorough reasoning + global max_turns resolution across scheduler + spawner."""
 
-    def test_non_thorough_passes_values_through_and_never_reads_profile(self):
+    def test_non_thorough_resolves_global_max_turns_and_never_reads_profile(
+        self, tmp_path: Path
+    ):
+        missing_db = tmp_path / "missing.db"
         with patch("profile_manager.read_profile_config") as mock_rpc:
-            assert resolve_thorough_worker_overrides("default", "zf-builder") == (
-                None,
-                None,
-            )
-            assert resolve_thorough_worker_overrides(None, "zf-builder") == (None, None)
             assert resolve_thorough_worker_overrides(
-                "default", "zf-builder", "low", 50
+                "default", "zf-builder", db_path=missing_db
+            ) == (
+                None,
+                100,
+            )
+            assert resolve_thorough_worker_overrides(
+                None, "zf-builder", db_path=missing_db
+            ) == (None, 100)
+            assert resolve_thorough_worker_overrides(
+                "default", "zf-builder", "low", 50, db_path=missing_db
             ) == ("low", 50)
         mock_rpc.assert_not_called()
 
-    def test_thorough_resolves_overrides_from_profile_config(self):
+    def test_thorough_resolves_reasoning_from_profile_and_global_max_turns(
+        self, tmp_path: Path
+    ):
+        missing_db = tmp_path / "missing.db"
         cfg = {"agent": {"reasoning_effort": "medium", "max_turns": 90}}
         with patch("profile_manager.read_profile_config", return_value=cfg) as mock_rpc:
-            assert resolve_thorough_worker_overrides("thorough", "zf-builder") == (
+            assert resolve_thorough_worker_overrides(
+                "thorough", "zf-builder", db_path=missing_db
+            ) == (
                 "high",
-                120,
+                100,
             )
         mock_rpc.assert_called_once_with("zf-builder")
 
-    def test_thorough_honors_preset_values(self):
+    def test_thorough_honors_preset_values(self, tmp_path: Path):
+        missing_db = tmp_path / "missing.db"
         with patch("profile_manager.read_profile_config", return_value={}):
             # Both knobs pre-set -> returned untouched
             assert resolve_thorough_worker_overrides(
-                "thorough", "zf-builder", "xhigh", 500
+                "thorough", "zf-builder", "xhigh", 500, db_path=missing_db
             ) == ("xhigh", 500)
             # Partial presets -> only the missing knob is resolved
             assert resolve_thorough_worker_overrides(
-                "thorough", "zf-builder", "low"
-            ) == ("low", 120)
+                "thorough", "zf-builder", "low", db_path=missing_db
+            ) == ("low", 100)
             assert resolve_thorough_worker_overrides(
-                "thorough", "zf-builder", None, 200
+                "thorough", "zf-builder", None, 200, db_path=missing_db
             ) == ("high", 200)
 
-    def test_thorough_profile_read_failure_falls_back_to_empty_config(self):
+    def test_thorough_profile_read_failure_falls_back_to_empty_config(
+        self, tmp_path: Path
+    ):
+        missing_db = tmp_path / "missing.db"
         with patch("profile_manager.read_profile_config", side_effect=OSError("boom")):
-            assert resolve_thorough_worker_overrides("thorough", "zf-builder") == (
+            assert resolve_thorough_worker_overrides(
+                "thorough", "zf-builder", db_path=missing_db
+            ) == (
                 "high",
-                120,
+                100,
             )
 
-    def test_thorough_normalizes_mode_and_handles_unknown_role(self):
+    def test_thorough_normalizes_mode_and_uses_global_max_turns(self, tmp_path: Path):
+        missing_db = tmp_path / "missing.db"
         with patch("profile_manager.read_profile_config", return_value={"agent": {}}):
-            # " THOROUGH " normalizes to thorough; reviewer floor is 80
-            assert resolve_thorough_worker_overrides(" THOROUGH ", "zf-reviewer") == (
+            # " THOROUGH " normalizes to thorough; max_turns comes uniformly from global setting
+            assert resolve_thorough_worker_overrides(
+                " THOROUGH ", "zf-reviewer", db_path=missing_db
+            ) == (
                 "high",
-                80,
+                100,
             )
-            # Unknown roles get no max-turns floor
-            assert resolve_thorough_worker_overrides("thorough", "unknown-role") == (
+            assert resolve_thorough_worker_overrides(
+                "thorough", "unknown-role", db_path=missing_db
+            ) == (
                 "high",
-                None,
+                100,
             )
 
 
@@ -292,7 +331,7 @@ def test_spawn_agent_worker_quality_mode_cli_flags_and_non_mutation(tmp_path: Pa
         os.environ.pop("ZEROFACTORY_SKIP_WORKER_SPAWN", None)
         os.environ.pop("ZEROFACTORY_MAX_REVIEW_ROUNDS", None)
 
-        # 1. Thorough board -> passes --reasoning high and --max-turns 120 after "chat"
+        # 1. Thorough board -> passes --reasoning high and global --max-turns 100 after "chat"
         spawn_agent_worker(
             task_id="t-thorough",
             title="Thorough task",
@@ -307,9 +346,9 @@ def test_spawn_agent_worker_quality_mode_cli_flags_and_non_mutation(tmp_path: Pa
         chat_idx = cmd_thorough.index("chat")
         q_idx = cmd_thorough.index("-q")
         between = cmd_thorough[chat_idx + 1 : q_idx]
-        assert between == ["--reasoning", "high", "--max-turns", "120"]
+        assert between == ["--reasoning", "high", "--max-turns", "100"]
 
-        # 2. Default board right afterward -> omits both flags
+        # 2. Default board right afterward -> omits --reasoning, passes uniform global --max-turns 100
         spawn_agent_worker(
             task_id="t-default",
             title="Default task",
@@ -322,9 +361,10 @@ def test_spawn_agent_worker_quality_mode_cli_flags_and_non_mutation(tmp_path: Pa
         )
         cmd_default = mock_popen.call_args[0][0]
         assert "--reasoning" not in cmd_default
-        assert "--max-turns" not in cmd_default
+        assert "--max-turns" in cmd_default
+        assert cmd_default[cmd_default.index("--max-turns") + 1] == "100"
 
-        # 3. Thorough with xhigh profile -> omits --reasoning, keeps --max-turns 120
+        # 3. Thorough with xhigh profile -> omits --reasoning, keeps global --max-turns 100
         b_cfg.write_text(
             "agent:\n  reasoning_effort: xhigh\n  max_turns: 90\n", encoding="utf-8"
         )
@@ -341,9 +381,9 @@ def test_spawn_agent_worker_quality_mode_cli_flags_and_non_mutation(tmp_path: Pa
         cmd_xhigh = mock_popen.call_args[0][0]
         assert "--reasoning" not in cmd_xhigh
         assert "--max-turns" in cmd_xhigh
-        assert cmd_xhigh[cmd_xhigh.index("--max-turns") + 1] == "120"
+        assert cmd_xhigh[cmd_xhigh.index("--max-turns") + 1] == "100"
 
-        # 4. Thorough with none profile -> omits --reasoning, keeps --max-turns 120
+        # 4. Thorough with none profile -> omits --reasoning, keeps global --max-turns 100
         b_cfg.write_text(
             "agent:\n  reasoning_effort: none\n  max_turns: 90\n", encoding="utf-8"
         )
@@ -360,8 +400,9 @@ def test_spawn_agent_worker_quality_mode_cli_flags_and_non_mutation(tmp_path: Pa
         cmd_none = mock_popen.call_args[0][0]
         assert "--reasoning" not in cmd_none
         assert "--max-turns" in cmd_none
+        assert cmd_none[cmd_none.index("--max-turns") + 1] == "100"
 
-        # 5. Thorough reviewer prompt uses Round X of 3 and dynamic prior-rounds routing
+        # 5. Thorough reviewer prompt uses Round X of 3 and dynamic prior-rounds routing, plus global --max-turns
         r_cfg = hermes_home / "profiles" / "zf-reviewer" / "config.yaml"
         r_cfg.parent.mkdir(parents=True, exist_ok=True)
         r_cfg.write_text(
@@ -382,7 +423,7 @@ def test_spawn_agent_worker_quality_mode_cli_flags_and_non_mutation(tmp_path: Pa
         assert "Review Round: Round 1 of 3" in rev_prompt
         assert "routes rounds prior to Round 3 back to the builder" in rev_prompt
         assert "--max-turns" in cmd_rev
-        assert cmd_rev[cmd_rev.index("--max-turns") + 1] == "80"
+        assert cmd_rev[cmd_rev.index("--max-turns") + 1] == "100"
 
     # Profile config.yaml was never modified by spawning
     assert (
@@ -547,7 +588,7 @@ def test_scheduler_records_quality_mode_in_session_metadata_and_activity(
     _, kwargs = mock_spawn.call_args
     assert kwargs["quality_mode"] == "thorough"
     assert kwargs["reasoning_override"] == "high"
-    assert kwargs["max_turns_override"] == 120
+    assert kwargs["max_turns_override"] == 100
 
     with sqlite3.connect(str(db_path)) as conn:
         conn.row_factory = sqlite3.Row
@@ -556,14 +597,14 @@ def test_scheduler_records_quality_mode_in_session_metadata_and_activity(
         sess = meta["sessions"][-1]
         assert sess["quality_mode"] == "thorough"
         assert sess["reasoning_override"] == "high"
-        assert sess["max_turns_override"] == 120
+        assert sess["max_turns_override"] == 100
 
         act = conn.execute(
             "SELECT details FROM task_activity WHERE task_id = 'zf-q-1' AND action = 'start'"
         ).fetchone()
         assert "Mode: thorough" in act["details"]
         assert "Reasoning: high" in act["details"]
-        assert "MaxTurns: 120" in act["details"]
+        assert "MaxTurns: 100" in act["details"]
 
 
 def test_thorough_board_allows_3_review_rounds_before_escalation(tmp_path: Path):
@@ -682,4 +723,101 @@ def test_idle_scanner_stays_on_default_budget_even_on_thorough_board(tmp_path: P
         assert "--reasoning" not in cmd
         assert "--max-turns" in cmd
         mt_idx = cmd.index("--max-turns")
-        assert cmd[mt_idx + 1] == "25"
+        assert cmd[mt_idx + 1] == "100"
+
+
+def test_global_max_turns_setting_overrides_all_spawns_uniformly(tmp_path: Path):
+    """Updating global settings.max_turns propagates uniformly to task workers, scanner, and PO ideation."""
+    from dashboard.models import SettingsUpdate
+    from dashboard.routes.settings import get_settings, update_settings
+    from dispatcher.scanner import (
+        _active_po_ideations,
+        _active_scanners,
+        spawn_board_po_ideation,
+        spawn_board_scanner,
+    )
+    from dispatcher.worker_spawner import spawn_agent_worker
+
+    db_path = tmp_path / "global_turns.db"
+    _setup_board_db(db_path, "prod-board", "thorough")
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    repo_dir = tmp_path / "repo"
+    repo_dir.mkdir()
+    hermes_home = tmp_path / "hermes"
+    b_cfg = hermes_home / "profiles" / "zf-builder" / "config.yaml"
+    b_cfg.parent.mkdir(parents=True, exist_ok=True)
+    b_cfg.write_text(
+        "agent:\n  reasoning_effort: medium\n  max_turns: 90\n", encoding="utf-8"
+    )
+
+    mock_proc = MagicMock()
+    mock_proc.pid = 4321
+    mock_proc.poll.return_value = None
+
+    try:
+        with (
+            patch.dict(
+                os.environ,
+                {
+                    "ZEROFACTORY_DB": str(db_path),
+                    "HERMES_HOME": str(hermes_home),
+                    "ZEROFACTORY_SKIP_GIT": "1",
+                },
+                clear=False,
+            ),
+            patch(
+                "dispatcher.worker_spawner.build_shell_wrapper",
+                side_effect=lambda c, _: c,
+            ),
+            patch(
+                "dispatcher.worker_spawner.resolve_profile_state_db", return_value=None
+            ),
+            patch("dispatcher.scanner.get_active_scanner_pids", return_value={}),
+            patch("dispatcher.scanner.get_active_po_ideation_pids", return_value={}),
+            patch(
+                "dispatcher.scanner.get_scanner_cron_config",
+                return_value={"scan_on_idle": True},
+            ),
+            patch("dispatcher.scanner._build_scanner_dedup_context", return_value=""),
+            patch("dispatcher.scanner.build_shell_wrapper", side_effect=lambda c, _: c),
+            patch("subprocess.Popen", return_value=mock_proc) as mock_popen,
+            patch(
+                "dispatcher.scanner.is_unattended_approvals_enabled", return_value=False
+            ),
+            patch("dispatcher.scanner.get_board_repos_dir", return_value=repo_dir),
+        ):
+            os.environ.pop("ZEROFACTORY_SKIP_WORKER_SPAWN", None)
+            os.environ.pop("ZEROFACTORY_SKIP_SCANNER_SPAWN", None)
+            os.environ.pop("ZEROFACTORY_SKIP_PO_IDEATION", None)
+
+            res = update_settings(SettingsUpdate(max_turns=165))
+            assert res["settings"]["max_turns"] == 165
+            assert get_settings()["settings"]["max_turns"] == 165
+
+            # 1. Task worker on thorough board gets --max-turns 165
+            spawn_agent_worker(
+                task_id="t-global-turns",
+                title="Uniform turns",
+                description="Details",
+                priority="P1",
+                assignee="zf-builder",
+                workspace_path=str(ws),
+                branch_name="task/t-global-turns",
+                board_slug="prod-board",
+            )
+            w_cmd = mock_popen.call_args[0][0]
+            assert w_cmd[w_cmd.index("--max-turns") + 1] == "165"
+
+            # 2. Idle scanner gets --max-turns 165
+            assert spawn_board_scanner("prod-board", repo_dir, db_path=db_path) == 4321
+            s_cmd = mock_popen.call_args[0][0]
+            assert s_cmd[s_cmd.index("--max-turns") + 1] == "165"
+
+            # 3. PO ideation gets --max-turns 165
+            assert spawn_board_po_ideation("prod-board", db_path=db_path) == 4321
+            p_cmd = mock_popen.call_args[0][0]
+            assert p_cmd[p_cmd.index("--max-turns") + 1] == "165"
+    finally:
+        _active_scanners.clear()
+        _active_po_ideations.clear()

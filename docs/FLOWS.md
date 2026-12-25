@@ -243,8 +243,8 @@ Polls tasks matching: `pr_url` set and not `done`, OR `blocked` with a builder a
 
 ### Step 4 — Idle improvement scanner & Scheduled PO Ideation gates
 Gated by global `enable_cron_scheduler` and per-board mutual exclusion (a board never runs an improvement scanner and PO ideation simultaneously):
-- **Idle Improvement Scanner**: Opt-in per board (`DEFAULT_SCAN_ON_IDLE = False`); spawns via `evaluate_idle_scan_wake_gate` when the board has spare capacity (`running < max`, `todo < idle_scan_max_todo`), no other scanner is active globally, and either a new composite remote HEAD SHA landed or the capped exponential no-op backoff window (up to 24h) elapsed. Runs `zf-orchestrator` with `--max-turns 25` and a 600s timeout.
-- **Scheduled PO Ideation (opt-in)**: Evaluates `evaluate_po_wake_gate()` (6 zero-token gates: enabled, no active PO/scanner worker on board & `< 1` global PO worker, no unapproved PO proposal pending, cadence `6–168h` elapsed, no queued `P0–P2` non-human triage/recovery tasks, global LLM capacity). When awake, synchronously builds a `<= 32 KB` multi-repo pre-digest (`build_po_ideation_digest()`) and spawns `zf-orchestrator` (`ZEROFACTORY_PO_IDEATION=1`, max 25 turns, 600s timeout) to file at most 1 `P3` proposal into `Human: triage` (incrementing `po_ideations_triggered`). Reaped exits record `filed | no_proposal | failed | timed_out` in `settings` KV. Otherwise suppressed at 0 token cost (§11).
+- **Idle Improvement Scanner**: Opt-in per board (`DEFAULT_SCAN_ON_IDLE = False`); spawns via `evaluate_idle_scan_wake_gate` when the board has spare capacity (`running < max`, `todo < idle_scan_max_todo`), no other scanner is active globally, and either a new composite remote HEAD SHA landed or the capped exponential no-op backoff window (up to 24h) elapsed. Runs `zf-orchestrator` with `--max-turns <global max_turns>` (default `100`) and a 600s timeout.
+- **Scheduled PO Ideation (opt-in)**: Evaluates `evaluate_po_wake_gate()` (6 zero-token gates: enabled, no active PO/scanner worker on board & `< 1` global PO worker, no unapproved PO proposal pending, cadence `6–168h` elapsed, no queued `P0–P2` non-human triage/recovery tasks, global LLM capacity). When awake, synchronously builds a `<= 32 KB` multi-repo pre-digest (`build_po_ideation_digest()`) and spawns `zf-orchestrator` (`ZEROFACTORY_PO_IDEATION=1`, `--max-turns <global max_turns>`, default `100`, 600s timeout) to file at most 1 `P3` proposal into `Human: triage` (incrementing `po_ideations_triggered`). Reaped exits record `filed | no_proposal | failed | timed_out` in `settings` KV. Otherwise suppressed at 0 token cost (§11).
 
 ---
 
@@ -490,9 +490,9 @@ flowchart TD
     AL1 --> W2
     AL1 --> W3
     W2 -->|"busy / cooldown / pending PO /<br/>cadence not elapsed"| SUP2["suppressed (0 tokens)"]
-    W2 -->|"scanner idle + capacity"| WAKE2["spawn_board_scanner<br/>zf-orchestrator (<=25 turns, 600s)"]
+    W2 -->|"scanner idle + capacity"| WAKE2["spawn_board_scanner<br/>zf-orchestrator (global max_turns, 600s)"]
     WAKE2 --> ORCH1["files ≤1 Todo task for zf-builder"]
-    W2 -->|"PO opt-in + 6 gates pass"| WAKEPO["build_po_ideation_digest (≤32 KB)<br/>spawn_board_po_ideation (≤25 turns, 600s)"]
+    W2 -->|"PO opt-in + 6 gates pass"| WAKEPO["build_po_ideation_digest (≤32 KB)<br/>spawn_board_po_ideation (global max_turns, 600s)"]
     WAKEPO --> ORCH2["files ≤1 P3 proposal in Human: triage<br/>(or Auto EGM if board opted in)"]
     W3 -->|"cooldown / below threshold / docs fresh"| SUP3["suppressed (0 tokens)"]
     W3 -->|"stale docs / memories due"| WAKE3["openwiki task / background reflect"]
@@ -501,7 +501,7 @@ flowchart TD
 | Job | Cadence | Mode | Suppression conditions | Action when awake |
 |---|---|---|---|---|
 | `zero-factory-task-queue-check` | Every 30s | **in-process** (0 tokens, `dispatcher/scheduler.py`) | paused (`cron_enabled_zero-factory-task-queue-check=false` on scheduled ticks) or concurrent lock held | unblocks dependencies, reaps stuck workers/scanners, dispatches queued tasks, packages/polls PRs, evaluates all Step 4a–4d wake-gates, and persists durable `last_run_at`/`last_status`/`last_error` |
-| `zero-factory-improvement-scanner-{slug}` | on-idle (15m base, exponential backoff up to 24h) | agent (`zf-orchestrator`, `dispatcher/scanner.py`) | `enable_cron_scheduler=false`, `scan_on_idle=false` (bypassed on manual `Run Now`), `running >= board_mcr`, `todo >= max_todo`, global 1-scanner cap, active PO ideation on board, base cooldown / `noop_backoff` (reset on remote SHA change), global LLM cap | evaluates board repos (`--max-turns 25`, 600s timeout) and files at most remaining `idle_scan_max_todo` `Todo` task(s) or exits cleanly with 0 tasks; reports `last_status`/`last_error`/`suppression_reason` in Cron UI |
+| `zero-factory-improvement-scanner-{slug}` | on-idle (15m base, exponential backoff up to 24h) | agent (`zf-orchestrator`, `dispatcher/scanner.py`) | `enable_cron_scheduler=false`, `scan_on_idle=false` (bypassed on manual `Run Now`), `running >= board_mcr`, `todo >= max_todo`, global 1-scanner cap, active PO ideation on board, base cooldown / `noop_backoff` (reset on remote SHA change), global LLM cap | evaluates board repos (`--max-turns <global max_turns>`, default `100`, 600s timeout) and files at most remaining `idle_scan_max_todo` `Todo` task(s) or exits cleanly with 0 tasks; reports `last_status`/`last_error`/`suppression_reason` in Cron UI |
 | `zero-factory-po-ideation-{slug}` | 24h (opt-in, `6–168h`) | agent (`zf-orchestrator`, `dispatcher/scanner.py`, `ZEROFACTORY_PO_IDEATION=1`) | disabled (default), `enable_cron_scheduler=false`, active PO/scanner on board or another global PO run, unapproved PO proposal exists, cadence not elapsed, queued `P0–P2` triage/recovery work, global LLM cap | builds synchronous `<= 32 KB` multi-repo pre-digest (goals, architecture, `ROADMAP.md`, `openwiki/quickstart.md`, recent titles, `rejected_proposal` memories) and files **≤ 1** `P3` proposal in `Human: triage` (deduped under `BEGIN IMMEDIATE`) |
 | `zero-factory-openwiki-update-{slug}` | configurable `1–168h` cooldown (default 24h, wake-gated) | **in-process** (0 tokens, dispatcher Step 4d / `dashboard/openwiki_service.py`) | board disabled, job paused, `enable_cron_scheduler=false`, cooldown active, active OpenWiki task already queued, or docs fresh across all repos | syncs base repo `main`, updates OpenWiki workspace (`~/.openwiki/wiki-workspaces.json`), evaluates all repositories on board via `scripts/zf_openwiki_gate.py`, skips missing checkouts without starving other boards, and files targeted `docs_only` OpenWiki refresh task |
 | `zero-factory-memory-reflect-{slug}` | configurable `1–168h` cooldown (default 24h, wake-gated) | background thread (`dashboard/memory_service.py`) | board disabled, job paused, `enable_cron_scheduler=false`, cooldown active, `< 2` memories, or below threshold (`< 40` active and `< 10` new since last run) | runs Git `evidence_sha` staleness check, deterministic dedup/junk archival, and LLM consolidation (`merge`/`supersede`/`archive`), recording durable success/error status in SQLite `settings` |
@@ -551,14 +551,14 @@ the pinned test stack — the dispatcher's bare `python3` may lack project depen
 
 ## 14. Agentic Roles (summary)
 
-| Profile | Does | Never does | Config highlights (`default` / `thorough`) |
+| Profile | Does | Never does | Config highlights |
 |---|---|---|---|
-| `zf-orchestrator` | triage, decomposition, grill-with-docs interviews, Auto EGM drafting, improvement scans, opt-in PO ideation | write/review code, mark tasks done | 120 / 150 turns, root-synced LLM config |
-| `zf-builder` | implementation, tests, conflict resolution, precommit fixes | git push/PR, review | 90 / 120 turns, OpenWiki MCP |
-| `zf-reviewer` | themed PR review (2 rounds `default` / 3 rounds `thorough`), Ponytail gatekeeping, memory tips | merge, `--approve`, open PRs | 60 / 80 turns |
-| `zf-goldfish` | EGM spec audit before implementation | write code, terminal/web tools | 30 / 45 turns, read-only `file` toolset |
+| `zf-orchestrator` | triage, decomposition, grill-with-docs interviews, Auto EGM drafting, improvement scans, opt-in PO ideation | write/review code, mark tasks done | global `max_turns` (default 100), root-synced LLM config |
+| `zf-builder` | implementation, tests, conflict resolution, precommit fixes | git push/PR, review | global `max_turns` (default 100), OpenWiki MCP |
+| `zf-reviewer` | themed PR review (2 rounds `default` / 3 rounds `thorough`), Ponytail gatekeeping, memory tips | merge, `--approve`, open PRs | global `max_turns` (default 100) |
+| `zf-goldfish` | EGM spec audit before implementation | write code, terminal/web tools | global `max_turns` (default 100), read-only `file` toolset |
 
-On `thorough` boards, workers also receive `--reasoning high` as a floor (omitted when profile reasoning is disabled via `none`/`off`/`false` or per-model `agent.reasoning_overrides`, and never downgrading `high`/`xhigh`/`max`/`ultra`). All roles share the **Ponytail Ladder of Laziness** (7 rungs: YAGNI → reuse → stdlib → native runtime → installed deps → simple functions → minimum viable diff) via bundled skills.
+All spawned task workers, improvement scanners, and PO ideation runs uniformly use the centralized **Global Max Turns** setting (`settings.max_turns`, default `100`, passed via `--max-turns`). On `thorough` boards, workers also receive `--reasoning high` as a floor (omitted when profile reasoning is disabled via `none`/`off`/`false` or per-model `agent.reasoning_overrides`, and never downgrading `high`/`xhigh`/`max`/`ultra`). All roles share the **Ponytail Ladder of Laziness** (7 rungs: YAGNI → reuse → stdlib → native runtime → installed deps → simple functions → minimum viable diff) via bundled skills.
 
 ---
 

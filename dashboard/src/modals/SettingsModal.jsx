@@ -87,6 +87,20 @@ export function SettingsModal(props) {
                   React.createElement(
                     "div",
                     { className: "space-y-1.5" },
+                    React.createElement("label", { className: "block text-xs font-semibold text-slate-300 tracking-wide" }, "Global Max Turns (All Agents & Cron Jobs)"),
+                    React.createElement("input", {
+                      type: "number",
+                      min: 1,
+                      step: 1,
+                      className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors",
+                      value: settingsForm.max_turns ?? 100,
+                      onChange: (e) => setSettingsForm({ ...settingsForm, max_turns: e.target.value })
+                    }),
+                    React.createElement("p", { className: "text-[11px] text-slate-400 m-0 leading-relaxed" }, "Single centralized turn cap passed via --max-turns to every spawned task worker, improvement scanner, and PO ideation run. Default: 100.")
+                  ),
+                  React.createElement(
+                    "div",
+                    { className: "space-y-1.5" },
                     React.createElement("label", { className: "block text-xs font-semibold text-slate-300 tracking-wide" }, "Task Timeout (Seconds)"),
                     React.createElement("input", {
                       type: "number",

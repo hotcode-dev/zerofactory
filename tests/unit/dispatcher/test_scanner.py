@@ -376,7 +376,7 @@ def test_evaluate_po_wake_gate_all_six_gates_scheduled_vs_manual(tmp_path):
 
 
 def test_spawn_board_po_ideation_env_guards_and_cli_flags(tmp_path):
-    """spawn_board_po_ideation honors skip env vars, enforces mutual exclusion, and uses --cli chat --max-turns 25."""
+    """spawn_board_po_ideation honors skip env vars, enforces mutual exclusion, and uses centralized global --max-turns."""
     db_path = tmp_path / "po_spawn.db"
     _init_po_db(db_path)
     _active_scanners.clear()
@@ -432,7 +432,12 @@ def test_spawn_board_po_ideation_env_guards_and_cli_flags(tmp_path):
             assert cmd[:3] == ["/usr/bin/hermes", "-p", "zf-orchestrator"]
             assert "--reasoning" not in cmd
             cli_idx = cmd.index("--cli")
-            assert cmd[cli_idx : cli_idx + 4] == ["--cli", "chat", "--max-turns", "25"]
+            assert cmd[cli_idx : cli_idx + 4] == [
+                "--cli",
+                "chat",
+                "--max-turns",
+                "100",
+            ]
             assert captured["exit_path"].endswith("worker_po_ideation_board-a")
             assert not captured["exit_path"].endswith(".exit")
             popen_env = mock_popen.call_args.kwargs["env"]
@@ -836,12 +841,12 @@ def test_spawn_board_scanner_bounds_prompt_and_persists_kv(tmp_path, monkeypatch
             # Duplicate sync_repo_main skipped when composite_sha already computed
             mock_sync.assert_not_called()
 
-            # Hermes >=0.23.0 flag order: --cli chat --max-turns 25 -q <prompt>
+            # Hermes >=0.23.0 flag order: --cli chat --max-turns <global> -q <prompt>
             cli_idx = captured_cmd.index("--cli")
             mt_idx = captured_cmd.index("--max-turns")
             q_idx = captured_cmd.index("-q")
             assert cli_idx < mt_idx < q_idx
-            assert captured_cmd[mt_idx + 1] == str(scanner.IDLE_SCAN_MAX_TURNS)
+            assert captured_cmd[mt_idx + 1] == "100"
             prompt = captured_cmd[q_idx + 1]
             assert "AT MOST 1 task(s)" in prompt
             assert "exit immediately with 0 tasks filed" in prompt

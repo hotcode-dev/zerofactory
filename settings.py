@@ -50,6 +50,10 @@ DEFAULT_MAX_CONCURRENT_LLM_WORKERS = 10
 # Defaults to 1; customized per board via boards.max_concurrent_running.
 DEFAULT_MAX_CONCURRENT_WORKERS = 1
 
+# Centralized global max turns cap applied uniformly across all spawned agent workers
+# and background cron jobs (improvement scanner, PO ideation).
+DEFAULT_MAX_TURNS = 100
+
 # Automatically trigger idle improvement scans when running workers drop below threshold (opt-in).
 DEFAULT_SCAN_ON_IDLE = False
 
@@ -113,6 +117,7 @@ DEFAULT_IDLE_SCAN_COOLDOWN_SECONDS = DEFAULT_IDLE_SCAN_COOLDOWN_MINUTES * 60
 SETTING_KEYS = (
     "max_active_tasks",
     "max_concurrent_llm_workers",
+    "max_turns",
     "activity_retention_days",
     "done_archive_days",
     "task_timeout_seconds",
@@ -135,6 +140,7 @@ SETTING_KEYS = (
 DEFAULT_SETTING_VALUES: dict[str, str] = {
     "max_active_tasks": str(DEFAULT_MAX_ACTIVE_TASKS),
     "max_concurrent_llm_workers": str(DEFAULT_MAX_CONCURRENT_LLM_WORKERS),
+    "max_turns": str(DEFAULT_MAX_TURNS),
     "activity_retention_days": str(DEFAULT_ACTIVITY_RETENTION_DAYS),
     "done_archive_days": str(DEFAULT_DONE_ARCHIVE_DAYS),
     "task_timeout_seconds": str(DEFAULT_TASK_TIMEOUT_SECONDS),
@@ -187,6 +193,7 @@ def load_settings(conn_or_cursor: Any) -> dict[str, Any]:
     settings: dict[str, Any] = {
         "max_active_tasks": DEFAULT_MAX_ACTIVE_TASKS,
         "max_concurrent_llm_workers": DEFAULT_MAX_CONCURRENT_LLM_WORKERS,
+        "max_turns": DEFAULT_MAX_TURNS,
         "activity_retention_days": DEFAULT_ACTIVITY_RETENTION_DAYS,
         "done_archive_days": DEFAULT_DONE_ARCHIVE_DAYS,
         "task_timeout_seconds": DEFAULT_TASK_TIMEOUT_SECONDS,
@@ -227,6 +234,10 @@ def load_settings(conn_or_cursor: Any) -> dict[str, Any]:
             c = _clamp_int(v, 1)
             if c is not None:
                 settings["max_concurrent_llm_workers"] = c
+        elif k == "max_turns":
+            c = _clamp_int(v, 1)
+            if c is not None:
+                settings["max_turns"] = c
         elif k == "activity_retention_days":
             # Clamp to >= 1 so a stored "0"/garbage can never wipe the whole log;
             # 0 only disables pruning when passed programmatically to prune_old_activity.

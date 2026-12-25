@@ -521,7 +521,9 @@ def run_dispatch_cycle(
                         )
                         reasoning_override, max_turns_override = (
                             resolve_thorough_worker_overrides(
-                                effective_quality_mode, assignee
+                                effective_quality_mode,
+                                assignee,
+                                conn_or_cursor=cursor,
                             )
                         )
 

@@ -209,6 +209,7 @@ def spawn_agent_worker(
     )
     resolved_reasoning_override = reasoning_override
     resolved_max_turns_override = max_turns_override
+    _db: Path | None = None
     try:
         _db = Path(os.environ.get("ZEROFACTORY_DB") or get_db_path())
         if _db.exists():
@@ -253,6 +254,7 @@ def spawn_agent_worker(
                 assignee,
                 resolved_reasoning_override,
                 resolved_max_turns_override,
+                db_path=_db,
             )
         )
 

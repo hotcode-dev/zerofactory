@@ -21,12 +21,10 @@ from .config import (
     DEFAULT_MAX_CONCURRENT_LLM_WORKERS,
     DEFAULT_SCAN_ON_IDLE,
     IDLE_SCAN_MAX_BACKOFF_SECONDS,
-    IDLE_SCAN_MAX_TURNS,
     IDLE_SCAN_TIMEOUT_SECONDS,
     PO_IDEATION_DEFAULT_INTERVAL_HOURS,
     PO_IDEATION_MAX_DIGEST_BYTES,
     PO_IDEATION_MAX_INTERVAL_HOURS,
-    PO_IDEATION_MAX_TURNS,
     PO_IDEATION_MIN_INTERVAL_HOURS,
     PO_IDEATION_TIMEOUT_SECONDS,
     _active_scanners,
@@ -34,6 +32,7 @@ from .config import (
     _last_idle_sha_check_times,
     _log,
     get_db_path,
+    get_global_max_turns,
     is_board_enabled,
     load_settings,
 )
@@ -1063,10 +1062,11 @@ def spawn_board_scanner(
         f"{dedup_ctx}"
     )
     # Hermes >=0.23.0 requires --max-turns after `--cli chat` and before `-q`.
+    max_turns = get_global_max_turns(db_path=db_path)
     cmd = [hermes_bin, "-p", "zf-orchestrator"]
     if is_unattended_approvals_enabled():
         cmd.extend(["--yolo", "--accept-hooks"])
-    cmd.extend(["--cli", "chat", "--max-turns", str(IDLE_SCAN_MAX_TURNS), "-q", prompt])
+    cmd.extend(["--cli", "chat", "--max-turns", str(max_turns), "-q", prompt])
 
     log_dir = get_hermes_home() / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -1132,7 +1132,7 @@ def spawn_board_scanner(
             board_slug,
             proc.pid,
             workdir,
-            IDLE_SCAN_MAX_TURNS,
+            max_turns,
             eff_slots,
         )
         return proc.pid
@@ -1261,12 +1261,11 @@ def spawn_board_po_ideation(
     )
 
     # Hermes >=0.23.0 flag order: --max-turns MUST appear after --cli chat; omit --reasoning (inherit default)
+    max_turns = get_global_max_turns(db_path=eff_db)
     cmd = [hermes_bin, "-p", "zf-orchestrator"]
     if is_unattended_approvals_enabled():
         cmd.extend(["--yolo", "--accept-hooks"])
-    cmd.extend(
-        ["--cli", "chat", "--max-turns", str(PO_IDEATION_MAX_TURNS), "-q", prompt]
-    )
+    cmd.extend(["--cli", "chat", "--max-turns", str(max_turns), "-q", prompt])
 
     task_ref = f"po_ideation_{board_slug}"
     cleanup_process_artifacts(task_ref)
@@ -1304,10 +1303,11 @@ def spawn_board_po_ideation(
             )
         _active_po_ideations[board_slug] = proc
         _log.info(
-            "Spawned PO ideation worker for board '%s' (PID: %d, manual=%s, cwd: %s)",
+            "Spawned PO ideation worker for board '%s' (PID: %d, manual=%s, max_turns=%d, cwd: %s)",
             board_slug,
             proc.pid,
             manual,
+            max_turns,
             workdir,
         )
         return proc.pid
