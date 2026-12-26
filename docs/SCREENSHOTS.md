@@ -13,15 +13,15 @@ Visual tour of the Zero Factory Kanban dashboard (`http://localhost:9119/zerofac
 
 ![Zero Factory Kanban Board](screenshots/board.png)
 
-### Activities & Telemetry
-Real-time execution feed across `zf-orchestrator`, `zf-builder`, `zf-reviewer`, and the background dispatcher.
-
-![Zero Factory Activities](screenshots/activities.png)
-
-### Specialist Agents & Memory
-Live status of the 4 specialist profiles, AI session history, and persistent SQLite FTS5 repository memory.
+### Specialist Agents (AI Sessions, Activity & Memory)
+Unified **Agents** tab with 4 clickable specialist status cards (`zf-orchestrator`, `zf-goldfish`, `zf-builder`, `zf-reviewer`) above three board-scoped sub-tabs: **AI Sessions** (default), **Activity**, and **Repository Memory**.
 
 ![Zero Factory Specialist Agents](screenshots/agents.png)
+
+#### Activity Sub-Tab (Board-Scoped Event Timeline)
+Real-time execution log, dispatch states, PR review outcomes, and expandable details under **Agents → Activity**.
+
+![Zero Factory Activities](screenshots/activities.png)
 
 ### Architecture & Instructions
 Built-in reference guide covering architecture, agent roles, lifecycle stages, Git worktrees, and CLI commands.

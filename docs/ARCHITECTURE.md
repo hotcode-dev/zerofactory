@@ -135,6 +135,8 @@ Zero Factory integrates **OpenWiki** as a native stdio MCP server (`npx -y openw
 
 ## Testing & Dashboard Build
 
+The embedded React dashboard organizes navigation into 4 top-level tabs (**Board**, **Agents**, **Cron**, **Instructions**). **Agents** unifies the 4 specialist status cards (`zf-orchestrator`, `zf-goldfish`, `zf-builder`, `zf-reviewer` — clickable to filter by agent, with live `Active`/`Stuck`/`Idle` state and `Stop` controls) above three board-scoped sub-tabs: **AI Sessions** (default), **Activity** (paginated `task_activity` timeline), and **Repository Memory** (FTS5 browser + Reflect). Both `GET /agents` and `GET /activities` share strict board-scoped specialist telemetry via `dashboard/session_service.py:collect_agent_activity_telemetry`.
+
 ```bash
 # Run all test suites
 python3 -m pytest tests/

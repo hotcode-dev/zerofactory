@@ -9,8 +9,7 @@ import { KanbanBoard } from "./components/KanbanBoard.jsx";
 import { EmptyBoardState } from "./components/EmptyBoardState.jsx";
 import { Toast } from "./components/Toast.jsx";
 import { ConfirmDialog } from "./components/ConfirmDialog.jsx";
-import { ActivitiesView } from "./views/ActivitiesView.jsx";
-import { SessionsView } from "./views/SessionsView.jsx";
+import { AgentsView } from "./views/AgentsView.jsx";
 import { InstructionsView } from "./views/InstructionsView.jsx";
 import { TaskDetailModal } from "./modals/TaskDetailModal.jsx";
 import { NewTaskModal } from "./modals/NewTaskModal.jsx";
@@ -80,22 +79,22 @@ export function ZeroFactoryKanbanApp() {
     const [cronSummary, setCronSummary] = useState(null);
     const [isSummarizingCron, setIsSummarizingCron] = useState(false);
     const [newCommentText, setNewCommentText] = useState("");
-    const [activeView, setActiveView] = useState("board"); // "board" | "activities" | "sessions" | "cron" | "instructions"
+    const [activeView, setActiveView] = useState("board"); // "board" | "agents" | "cron" | "instructions"
     const [instructionTab, setInstructionTab] = useState("overview");
     const [selectedSessionIdx, setSelectedSessionIdx] = useState(0);
 
-    // AI Sessions View State
+    // Unified Agents View State (Sessions | Activity | Memory)
+    const SPECIALIST_IDS = ["zf-orchestrator", "zf-goldfish", "zf-builder", "zf-reviewer"];
+    const [selectedAgent, setSelectedAgent] = useState("all");
     const [sessionsList, setSessionsList] = useState([]);
     const [sessionsLoading, setSessionsLoading] = useState(false);
-    const [sessionsAgentFilter, setSessionsAgentFilter] = useState("all");
     const [sessionsStatusFilter, setSessionsStatusFilter] = useState("all");
     const [sessionsSearchQuery, setSessionsSearchQuery] = useState("");
     const [stoppingSessionId, setStoppingSessionId] = useState(null);
 
-    // Agents & Memory View State
     const [agentsList, setAgentsList] = useState([]);
     const [agentsLoading, setAgentsLoading] = useState(false);
-    const [agentsSubTab, setAgentsSubTab] = useState("sessions"); // "sessions" | "memory"
+    const [agentsSubTab, setAgentsSubTab] = useState("sessions"); // "sessions" | "activity" | "memory"
     const [boardMemories, setBoardMemories] = useState([]);
     const [memoriesLoading, setMemoriesLoading] = useState(false);
     const [memoriesLoadingMore, setMemoriesLoadingMore] = useState(false);
@@ -115,21 +114,53 @@ export function ZeroFactoryKanbanApp() {
     const [newMemoryForm, setNewMemoryForm] = useState({ category: "general", content: "", tags: "", author: "user", task_id: "" });
     const [submittingMemory, setSubmittingMemory] = useState(false);
 
-    // Activities View State
+    // Activity Sub-Tab State (scoped by global selectedBoard)
     const [activities, setActivities] = useState([]);
     const [activitiesTotal, setActivitiesTotal] = useState(0);
-    const [activitiesAgents, setActivitiesAgents] = useState([]);
     const [activitiesStats, setActivitiesStats] = useState(null);
     const [activitiesFilterOptions, setActivitiesFilterOptions] = useState({ actors: [], actions: [], boards: [], assignees: [] });
     const [activitiesLoading, setActivitiesLoading] = useState(false);
     const [activityActorFilter, setActivityActorFilter] = useState("all");
     const [activityActionFilter, setActivityActionFilter] = useState("all");
-    const [activityBoardFilter, setActivityBoardFilter] = useState("all");
     const [activitySearchQuery, setActivitySearchQuery] = useState("");
     const [activityPage, setActivityPage] = useState(0);
-    const [activityLimit, setActivityLimit] = useState(15);
-    const [activityViewMode, setActivityViewMode] = useState("timeline"); // "timeline" | "agents"
+    const [activityLimit] = useState(15);
     const [expandedActivityId, setExpandedActivityId] = useState(null);
+
+    const handleSelectSpecialist = useCallback((agentId, opts = {}) => {
+      const exact = Boolean(opts.exact);
+      if (exact) {
+        const next = agentId || "all";
+        setSelectedAgent(next);
+        setActivityActorFilter(next);
+        setActivityPage(0);
+        return;
+      }
+      if (agentsSubTab === "memory") {
+        setAgentsSubTab("sessions");
+        setSelectedAgent(agentId);
+        setActivityActorFilter(agentId);
+        setActivityPage(0);
+        return;
+      }
+      setSelectedAgent((prev) => {
+        const next = prev === agentId ? "all" : agentId;
+        setActivityActorFilter(next);
+        setActivityPage(0);
+        return next;
+      });
+    }, [agentsSubTab]);
+
+    const handleActivityActorChange = useCallback((actor) => {
+      const next = actor || "all";
+      setActivityActorFilter(next);
+      setActivityPage(0);
+      if (next === "all" || SPECIALIST_IDS.includes(next)) {
+        setSelectedAgent(next);
+      } else {
+        setSelectedAgent("all");
+      }
+    }, []);
 
     // Form States
     const [newTaskForm, setNewTaskForm] = useState({
@@ -889,7 +920,7 @@ export function ZeroFactoryKanbanApp() {
       }
     }, [loadCronJobs, showToast]);
 
-    // Load Activities
+    // Load Activities (scoped by global selectedBoard)
     const loadActivities = useCallback(async (opts = {}) => {
       try {
         setActivitiesLoading(true);
@@ -897,7 +928,7 @@ export function ZeroFactoryKanbanApp() {
         const page = opts.page !== undefined ? opts.page : activityPage;
         const actor = opts.actor !== undefined ? opts.actor : activityActorFilter;
         const action = opts.action !== undefined ? opts.action : activityActionFilter;
-        const board = opts.board !== undefined ? opts.board : activityBoardFilter;
+        const board = opts.board !== undefined ? opts.board : selectedBoardRef.current;
         const search = opts.search !== undefined ? opts.search : activitySearchQuery;
 
         const params = new URLSearchParams();
@@ -912,7 +943,6 @@ export function ZeroFactoryKanbanApp() {
         if (res && res.ok) {
           setActivities(res.activities || []);
           setActivitiesTotal(res.total || 0);
-          if (res.agents) setActivitiesAgents(res.agents);
           if (res.stats) setActivitiesStats(res.stats);
           if (res.filter_options) setActivitiesFilterOptions(res.filter_options);
         }
@@ -921,7 +951,7 @@ export function ZeroFactoryKanbanApp() {
       } finally {
         setActivitiesLoading(false);
       }
-    }, [fetchJSON, activityLimit, activityPage, activityActorFilter, activityActionFilter, activityBoardFilter, activitySearchQuery]);
+    }, [fetchJSON, activityLimit, activityPage, activityActorFilter, activityActionFilter, activitySearchQuery]);
 
     // Load AI Agent Sessions
     const loadSessions = useCallback(async (boardSlug) => {
@@ -1130,36 +1160,73 @@ export function ZeroFactoryKanbanApp() {
       loadSetupStatus();
     }, [loadBoards, loadTasksAndStats, loadCronJobs, loadSettings, loadActivities, loadSessions, loadAgents, loadMemories, loadSetupStatus]);
 
-    // On selectedBoard change: reload board-specific data (tasks, stats, memories, sessions, agents)
+    // On selectedBoard change: reload board-specific data and reset activity pagination
     const prevSelectedBoard = useRef(selectedBoard);
     useEffect(() => {
       if (prevSelectedBoard.current === selectedBoard) return;
       prevSelectedBoard.current = selectedBoard;
       if (selectedBoard) {
+        setActivityPage(0);
         loadTasksAndStats(selectedBoard);
         loadMemories(selectedBoard);
         loadSessions(selectedBoard);
         loadAgents(selectedBoard);
+        loadActivities({ board: selectedBoard, page: 0 });
       }
-    }, [selectedBoard, loadTasksAndStats, loadMemories, loadSessions, loadAgents]);
+    }, [selectedBoard, loadTasksAndStats, loadMemories, loadSessions, loadAgents, loadActivities]);
 
-    // Fetch activities on view switch or filter changes
+    // Fetch view data on view / sub-tab switch
+    const isAgentsView = activeView === "agents" || activeView === "sessions" || activeView === "activities";
     useEffect(() => {
-      if (activeView === "activities") {
-        loadActivities();
-      } else if (activeView === "cron") {
+      if (activeView === "cron") {
         loadCronJobs();
-      } else if (activeView === "sessions" || activeView === "agents") {
-        loadSessions(selectedBoard);
+      } else if (isAgentsView) {
         loadAgents(selectedBoard);
-        loadMemories(selectedBoard);
-        const sTimer = setInterval(() => {
+        if (agentsSubTab === "sessions") {
           loadSessions(selectedBoard);
-          loadAgents(selectedBoard);
-        }, 3500);
-        return () => clearInterval(sTimer);
+        } else if (agentsSubTab === "activity") {
+          loadActivities({ board: selectedBoard });
+        } else if (agentsSubTab === "memory") {
+          loadMemories(selectedBoard);
+        }
       }
-    }, [activeView, activityActorFilter, activityActionFilter, activityBoardFilter, activityPage, loadActivities, loadSessions, loadAgents, loadMemories, loadCronJobs, selectedBoard]);
+    }, [activeView, isAgentsView, agentsSubTab, selectedBoard, loadAgents, loadSessions, loadActivities, loadMemories, loadCronJobs]);
+
+    // Reload activities when actor, action, page, or search changes (debounced for search)
+    const prevActivityFilters = useRef({
+      actor: activityActorFilter,
+      action: activityActionFilter,
+      page: activityPage,
+      search: activitySearchQuery
+    });
+    useEffect(() => {
+      if (
+        prevActivityFilters.current.actor === activityActorFilter &&
+        prevActivityFilters.current.action === activityActionFilter &&
+        prevActivityFilters.current.page === activityPage &&
+        prevActivityFilters.current.search === activitySearchQuery
+      ) {
+        return;
+      }
+      const searchChanged = prevActivityFilters.current.search !== activitySearchQuery;
+      prevActivityFilters.current = {
+        actor: activityActorFilter,
+        action: activityActionFilter,
+        page: activityPage,
+        search: activitySearchQuery
+      };
+      const delay = searchChanged && activitySearchQuery.trim() ? 200 : 0;
+      const timer = setTimeout(() => {
+        loadActivities({
+          board: selectedBoardRef.current,
+          actor: activityActorFilter,
+          action: activityActionFilter,
+          page: activityPage,
+          search: activitySearchQuery
+        });
+      }, delay);
+      return () => clearTimeout(timer);
+    }, [activityActorFilter, activityActionFilter, activityPage, activitySearchQuery, loadActivities]);
 
     // Reload memories server-side when status, category, or search query changes
     const prevMemoryFilters = useRef({ status: memoryStatusFilter, category: memoryCategoryFilter, q: memorySearchQuery });
@@ -1186,71 +1253,37 @@ export function ZeroFactoryKanbanApp() {
       return () => clearTimeout(timer);
     }, [memoryStatusFilter, memoryCategoryFilter, memorySearchQuery, loadMemories]);
 
-    // Auto-refresh interval
+    // Single sub-tab-aware auto-refresh poll (obeys autoRefresh; idle on Memory & Instructions)
     useEffect(() => {
       if (!autoRefresh) return;
+      if (activeView === "instructions") return;
+      if (isAgentsView && agentsSubTab === "memory") return;
+
+      const intervalMs = isAgentsView && agentsSubTab === "sessions" ? 4000 : 8000;
       const timer = setInterval(() => {
-        if (activeView === "activities") {
-          loadActivities();
-        } else if (activeView === "cron") {
+        if (activeView === "cron") {
           loadCronJobs();
-        } else if (activeView === "sessions" || activeView === "agents") {
-          loadSessions(selectedBoard);
+        } else if (isAgentsView) {
           loadAgents(selectedBoard);
+          if (agentsSubTab === "sessions") {
+            loadSessions(selectedBoard);
+          } else if (agentsSubTab === "activity") {
+            loadActivities({ board: selectedBoard });
+          }
         } else {
           loadTasksAndStats(selectedBoard);
         }
-      }, 8000);
+      }, intervalMs);
       return () => clearInterval(timer);
-    }, [autoRefresh, activeView, selectedBoard, loadTasksAndStats, loadActivities, loadSessions, loadAgents, loadCronJobs]);
-
-    const liveAgents = useMemo(() => {
-      const baseAgents = activitiesAgents.length > 0 ? activitiesAgents : [
-        { id: "zf-orchestrator", name: "zf-orchestrator", role: "Architecture & Scanner", status: "idle" },
-        { id: "zf-goldfish", name: "zf-goldfish", role: "Spec Auditor", status: "idle" },
-        { id: "zf-builder", name: "zf-builder", role: "Implementation & Tests", status: "idle" },
-        { id: "zf-reviewer", name: "zf-reviewer", role: "PR & Quality Gate", status: "idle" },
-        { id: "dispatcher", name: "dispatcher", role: "Supervisor Engine", status: "active" }
-      ];
-
-      return baseAgents.map((agent) => {
-        // Look up running task from tasks state matching this agent
-        const runningTask = tasks.find((t) => {
-          if (t.status !== "running") return false;
-          const ass = (t.assignee || "").toLowerCase();
-          const aid = agent.id.toLowerCase();
-          return (
-            ass === aid ||
-            ass.includes(aid)
-          );
-        });
-
-        if (runningTask && !agent.current_task) {
-          const startedAt = runningTask.metadata?.started_at;
-          const runningSec = startedAt ? Math.max(0, Math.floor(Date.now() / 1000) - startedAt) : 0;
-          return {
-            ...agent,
-            status: "active",
-            current_task: {
-              id: runningTask.id,
-              title: runningTask.title,
-              board_slug: runningTask.board_slug || selectedBoard,
-              priority: runningTask.priority,
-              running_seconds: runningSec
-            }
-          };
-        }
-
-        return agent;
-      });
-    }, [activitiesAgents, tasks, selectedBoard]);
+    }, [autoRefresh, activeView, isAgentsView, agentsSubTab, selectedBoard, loadTasksAndStats, loadActivities, loadSessions, loadAgents, loadCronJobs]);
 
     const hasActiveAgents = useMemo(() => {
       return (
-        liveAgents.some((a) => a.status === "active" && a.id !== "dispatcher") ||
+        agentsList.some((a) => a.is_active || a.status === "active" || a.status === "stuck") ||
+        sessionsList.some((s) => s.status === "ongoing" || s.is_active) ||
         tasks.some((t) => t.status === "running")
       );
-    }, [liveAgents, tasks]);
+    }, [agentsList, sessionsList, tasks]);
 
     const effectiveActivities = useMemo(() => {
       let list = activities || [];
@@ -1269,8 +1302,8 @@ export function ZeroFactoryKanbanApp() {
       if (activityActionFilter && activityActionFilter !== "all") {
         list = list.filter((item) => item.action === activityActionFilter);
       }
-      if (activityBoardFilter && activityBoardFilter !== "all") {
-        list = list.filter((item) => item.board_slug === activityBoardFilter);
+      if (selectedBoard && selectedBoard !== "all") {
+        list = list.filter((item) => !item.board_slug || item.board_slug === selectedBoard);
       }
       if (activitySearchQuery && activitySearchQuery.trim()) {
         const q = activitySearchQuery.toLowerCase().trim();
@@ -1283,7 +1316,7 @@ export function ZeroFactoryKanbanApp() {
         );
       }
       return list;
-    }, [activities, activityActorFilter, activityActionFilter, activityBoardFilter, activitySearchQuery]);
+    }, [activities, activityActorFilter, activityActionFilter, selectedBoard, activitySearchQuery]);
 
     const effectiveFilterOptions = useMemo(() => {
       const opts = {
@@ -1294,12 +1327,8 @@ export function ZeroFactoryKanbanApp() {
       if (activitiesFilterOptions.actions && activitiesFilterOptions.actions.length > 0) {
         opts.actions = Array.from(new Set([...opts.actions, ...activitiesFilterOptions.actions]));
       }
-      if (activitiesFilterOptions.boards && activitiesFilterOptions.boards.length > 0) {
-        opts.boards = Array.from(new Set([...opts.boards, ...activitiesFilterOptions.boards]));
-      }
       if (activities && activities.length > 0) {
         activities.forEach((a) => {
-          if (a.board_slug && !opts.boards.includes(a.board_slug)) opts.boards.push(a.board_slug);
           if (a.action && !opts.actions.includes(a.action)) opts.actions.push(a.action);
         });
       }
@@ -1313,10 +1342,9 @@ export function ZeroFactoryKanbanApp() {
       return {
         total_activities: effectiveActivities.length,
         actions_today: effectiveActivities.length,
-        active_agents: liveAgents.filter((a) => a.status === "active" && a.id !== "dispatcher").length,
         action_breakdown: {}
       };
-    }, [activitiesStats, effectiveActivities.length, liveAgents]);
+    }, [activitiesStats, effectiveActivities.length]);
 
     // Filtered Tasks
     const filteredTasks = useMemo(() => {
@@ -1977,11 +2005,9 @@ export function ZeroFactoryKanbanApp() {
         }
         showToast(res?.message || "AI session stopped successfully", "info");
         loadTasksAndStats();
-        if (activeView === "sessions") {
-          loadSessions();
-        }
-        if (activeView === "agents") {
-          loadAgents();
+        if (isAgentsView) {
+          loadSessions(selectedBoard);
+          loadAgents(selectedBoard);
         }
         if (selectedTask && (!taskId || selectedTask.id === taskId)) {
           loadTaskDetails(selectedTask.id);
@@ -2075,44 +2101,7 @@ export function ZeroFactoryKanbanApp() {
         loadBoards,
         loadTasksAndStats
       }),
-      activeView === "activities"
-        ? React.createElement(ActivitiesView, {
-            activities,
-            activitiesTotal,
-            activitiesAgents,
-            activitiesStats,
-            activitiesFilterOptions,
-            activitiesLoading,
-            activityActorFilter,
-            setActivityActorFilter,
-            activityActionFilter,
-            setActivityActionFilter,
-            activityBoardFilter,
-            setActivityBoardFilter,
-            activitySearchQuery,
-            setActivitySearchQuery,
-            loadActivities,
-            boards,
-            setActiveView,
-            loadTaskDetails,
-            tasks,
-            liveAgents,
-            effectiveActivities,
-            effectiveStats,
-            effectiveFilterOptions,
-            activityPage,
-            setActivityPage,
-            activityLimit,
-            activityViewMode,
-            setActivityViewMode,
-            autoRefresh,
-            setAutoRefresh,
-            expandedActivityId,
-            setExpandedActivityId,
-            isDispatching,
-            handleRunDispatcher
-          })
-        : activeView === "cron"
+      activeView === "cron"
           ? React.createElement(CronView, {
               cronJobs,
               cronSchedulerEnabled,
@@ -2143,13 +2132,20 @@ export function ZeroFactoryKanbanApp() {
               setInstructionTab,
               setActiveView
             })
-          : (activeView === "sessions" || activeView === "agents")
-            ? React.createElement(SessionsView, {
+          : isAgentsView
+            ? React.createElement(AgentsView, {
                 selectedBoard,
+                tasks,
+                boards,
+                agentsList,
+                agentsLoading,
+                loadAgents,
+                agentsSubTab,
+                setAgentsSubTab,
+                selectedAgent,
+                onSelectSpecialist: handleSelectSpecialist,
                 sessionsList,
                 sessionsLoading,
-                sessionsAgentFilter,
-                setSessionsAgentFilter,
                 sessionsStatusFilter,
                 setSessionsStatusFilter,
                 sessionsSearchQuery,
@@ -2157,9 +2153,24 @@ export function ZeroFactoryKanbanApp() {
                 stoppingSessionId,
                 handleStopTaskSession,
                 loadSessions,
-                tasks,
-                agentsSubTab,
-                setAgentsSubTab,
+                activities,
+                activitiesTotal,
+                activitiesLoading,
+                activityActorFilter,
+                setActivityActorFilter: handleActivityActorChange,
+                activityActionFilter,
+                setActivityActionFilter,
+                activitySearchQuery,
+                setActivitySearchQuery,
+                effectiveActivities,
+                effectiveStats,
+                effectiveFilterOptions,
+                activityPage,
+                setActivityPage,
+                activityLimit,
+                expandedActivityId,
+                setExpandedActivityId,
+                loadActivities,
                 boardMemories,
                 memoriesLoading,
                 memoriesLoadingMore,
@@ -2168,28 +2179,18 @@ export function ZeroFactoryKanbanApp() {
                 memoryStatusCounts,
                 memoryStatusFilter,
                 setMemoryStatusFilter,
-                loadMemories,
-                loadMoreMemories,
-                handlePurgeSupersededMemories,
                 memoryCategoryFilter,
                 setMemoryCategoryFilter,
                 memorySearchQuery,
                 setMemorySearchQuery,
-                showAddMemoryModal,
                 setShowAddMemoryModal,
-                newMemoryForm,
-                setNewMemoryForm,
-                handleCreateMemorySubmit,
-                submittingMemory,
                 handleDeleteMemory,
-                setActiveView,
-                selectedSessionIdx,
-                setSelectedSessionIdx,
-                agentsList,
-                agentsLoading,
-                loadAgents,
+                handlePurgeSupersededMemories,
+                loadMemories,
+                loadMoreMemories,
+                autoRefresh,
+                setAutoRefresh,
                 loadTaskDetails,
-                boards,
                 showToast,
                 loadBoards
               })

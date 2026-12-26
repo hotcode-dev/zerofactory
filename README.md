@@ -25,7 +25,7 @@ Human (triage / spec_approval) ──► Todo (AI Queue) ──► Running (Work
 
 ## Dashboard Screenshots
 
-> See the **[Full Dashboard UI Gallery](docs/SCREENSHOTS.md)** for screenshots of all views (Kanban Board, Activities, Specialist Agents, Instructions) and modals (Task Detail, New Task, Board Configuration, Cron Automation, Global Settings).
+> See the **[Full Dashboard UI Gallery](docs/SCREENSHOTS.md)** for screenshots of all views (Kanban Board, Specialist Agents — AI Sessions / Activity / Repository Memory, Cron Automation, Instructions) and modals (Task Detail, New Task, Board Configuration, Global Settings).
 
 #### Kanban Board
 4-column actor workflow (`Human`, `Todo`, `Running`, `Done`) with priority/role filters, GitHub issue sync, and live polling.

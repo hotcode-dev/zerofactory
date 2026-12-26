@@ -225,6 +225,6 @@ gh pr view task/<task_id> --json state,reviewDecision,mergeable
 | `hermes zerofactory move <id> todo` | revive a task (resets worker failure bookkeeping) |
 | `hermes zerofactory dismiss <id> [--reason "…"]` | dismiss a pre-approval task/PO proposal and record a SQLite-only `rejected_proposal` memory |
 | `hermes zerofactory memory add\|list\|delete` | repository knowledge (`GOTCHA`/`CONVENTION`/`rejected_proposal`/…) |
-| dashboard **Agents** tab | live worker status, session transcripts, resume links |
-| dashboard **Activity/Cron** tabs | decision timeline, cron health (`wakeAgent` gating) |
+| dashboard **Agents** tab | 4 specialist status cards, **AI Sessions** (transcripts, stop, resume links), **Activity** (board-scoped event timeline), and **Repository Memory** |
+| dashboard **Cron** tab | cron health (wake-gate status, AI summary, schedules) |
 | `docs/FLOWS.md` | the authoritative "how it should work" reference |

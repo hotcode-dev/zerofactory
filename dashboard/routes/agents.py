@@ -29,6 +29,7 @@ try:
         AGENT_ICONS,
         AGENT_LABELS,
         _resolve_profile_state_db_dyn,
+        collect_agent_activity_telemetry,
     )
     from ..session_service import (
         list_all_sessions as _list_all_sessions,
@@ -39,6 +40,7 @@ except (ImportError, ValueError):
         AGENT_ICONS,
         AGENT_LABELS,
         _resolve_profile_state_db_dyn,
+        collect_agent_activity_telemetry,
     )
     from session_service import (
         list_all_sessions as _list_all_sessions,
@@ -75,25 +77,14 @@ def get_agents_status(board_slug: str | None = None):
         "zf-goldfish": "Adversarial spec audit, acceptance criteria & Ponytail ladder validation",
     }
 
-    running_tasks_by_assignee = {}
+    telemetry_by_prof = {}
+    since_ts = int(time.time()) - 86400
     with get_db_conn() as conn:
         cursor = conn.cursor()
-        query = "SELECT id, title, board_slug, assignee, workspace_path, updated_at FROM tasks WHERE status = 'running'"
-        params = []
-        if board_slug and board_slug != "all":
-            query += " AND board_slug = ?"
-            params.append(board_slug)
-        cursor.execute(query, params)
-        for row in cursor.fetchall():
-            asgn = row[3]
-            if asgn:
-                running_tasks_by_assignee[asgn] = {
-                    "id": row[0],
-                    "title": row[1],
-                    "board_slug": row[2],
-                    "workspace_path": row[4],
-                    "updated_at": row[5],
-                }
+        for prof in profiles:
+            telemetry_by_prof[prof] = collect_agent_activity_telemetry(
+                cursor, prof, board_slug=board_slug, since_ts=since_ts
+            )
 
     agents_data = []
     for prof in profiles:
@@ -157,23 +148,41 @@ def get_agents_status(board_slug: str | None = None):
             except Exception as e:
                 _log.debug("Error checking agent status for %s: %s", prof, e)
 
-        current_task = running_tasks_by_assignee.get(prof)
-        is_active = (active_sess is not None) or (current_task is not None)
+        telem = telemetry_by_prof.get(prof, {})
+        current_task = telem.get("current_task")
+        session_progress = telem.get("session_progress")
+        last_activity = telem.get("last_activity")
+        actions_today = telem.get("actions_today", 0)
+        is_stuck = bool(telem.get("is_stuck"))
+
+        if is_stuck:
+            status = "stuck"
+        elif (telem.get("status") == "active") or (active_sess is not None):
+            status = "active"
+        else:
+            status = "idle"
+        is_active = status in ("active", "stuck")
 
         agents_data.append(
             {
+                "id": prof,
                 "name": prof,
                 "label": AGENT_LABELS.get(prof, prof.replace("zf-", "").capitalize()),
                 "icon": AGENT_ICONS.get(prof, "🤖"),
                 "description": role_descriptions.get(prof, ""),
-                "status": "active" if is_active else "idle",
+                "status": status,
                 "is_active": is_active,
+                "is_stuck": is_stuck,
                 "active_session": active_sess,
                 "current_task": current_task,
+                "session_progress": session_progress,
+                "last_activity": last_activity,
+                "actions_today": actions_today,
                 "stats": {
                     "total_sessions": total_sessions,
                     "total_tool_calls": total_tool_calls,
                     "last_active_at": last_active_at,
+                    "actions_today": actions_today,
                 },
             }
         )

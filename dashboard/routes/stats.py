@@ -23,13 +23,13 @@ except (ImportError, ValueError):
     from paths import AGENT_ROLES  # type: ignore
 
 try:
-    from ..db import get_db_conn, init_db, row_to_dict
+    from ..db import get_db_conn, init_db
     from ..models import ACTIVITY_ACTORS
-    from ..session_service import resolve_task_session_progress
+    from ..session_service import collect_agent_activity_telemetry
 except (ImportError, ValueError):
-    from db import get_db_conn, init_db, row_to_dict  # type: ignore
+    from db import get_db_conn, init_db  # type: ignore
     from models import ACTIVITY_ACTORS  # type: ignore
-    from session_service import resolve_task_session_progress  # type: ignore
+    from session_service import collect_agent_activity_telemetry  # type: ignore
 
 _log = logging.getLogger(__name__)
 
@@ -266,197 +266,52 @@ def get_activities(
 
         agents_data = []
         for agent_id, agent_name, agent_role in known_agents:
-            agent_status = "idle"
-            current_task = None
-            session_prog = None
-            last_activity = None
-            actions_today_cnt = 0
-
-            if agent_id == "dispatcher":
-                agent_status = "active"
-                cursor.execute(
-                    "SELECT * FROM task_activity WHERE actor = 'dispatcher' ORDER BY created_at DESC LIMIT 1"
-                )
-                last_act_row = cursor.fetchone()
-                last_activity = dict(last_act_row) if last_act_row else None
-                cursor.execute(
-                    "SELECT COUNT(*) as cnt FROM task_activity WHERE actor = 'dispatcher' AND created_at >= ?",
-                    (one_day_ago,),
-                )
-                actions_today_cnt = cursor.fetchone()["cnt"]
-            else:
-                running_task_row = None
-                if board_slug and board_slug != "all":
-                    cursor.execute(
-                        """
-                        SELECT * FROM tasks 
-                        WHERE (assignee = ? OR assignee LIKE ?) 
-                          AND status = 'running' AND board_slug = ?
-                        ORDER BY updated_at DESC LIMIT 1
-                    """,
-                        (agent_id, f"%{agent_id}%", board_slug),
-                    )
-                    running_task_row = cursor.fetchone()
-
-                if not running_task_row:
-                    cursor.execute(
-                        """
-                        SELECT * FROM tasks 
-                        WHERE (assignee = ? OR assignee LIKE ?) 
-                          AND status = 'running'
-                        ORDER BY updated_at DESC LIMIT 1
-                    """,
-                        (agent_id, f"%{agent_id}%"),
-                    )
-                    running_task_row = cursor.fetchone()
-
-                if running_task_row:
-                    t_dict = row_to_dict(running_task_row)
-                    prog = resolve_task_session_progress(t_dict, backfill=False)
-                    session_prog = prog
-                    if prog.get("is_stuck"):
-                        agent_status = "stuck"
-                    elif prog.get("is_alive") or prog.get("running_seconds", 0) > 0:
-                        agent_status = "active"
-                    else:
-                        agent_status = "active"
-
-                    current_task = {
-                        "id": t_dict["id"],
-                        "title": t_dict["title"],
-                        "board_slug": t_dict["board_slug"],
-                        "priority": t_dict["priority"],
-                        "running_seconds": prog.get("running_seconds", 0),
-                    }
-                else:
-                    agent_status = "idle"
-
-                if agent_id == "zf-orchestrator":
-                    cursor.execute("""
-                        SELECT a.*, t.title as task_title, t.board_slug
-                        FROM task_activity a
-                        LEFT JOIN tasks t ON a.task_id = t.id
-                        WHERE a.actor = 'zf-orchestrator'
-                        ORDER BY a.created_at DESC, a.id DESC LIMIT 1
-                    """)
-                    last_act_row = cursor.fetchone()
-                    last_activity = dict(last_act_row) if last_act_row else None
-
-                    cursor.execute(
-                        """
-                        SELECT COUNT(*) as cnt FROM task_activity a
-                        LEFT JOIN tasks t ON a.task_id = t.id
-                        WHERE a.actor = 'zf-orchestrator'
-                          AND a.created_at >= ?
-                    """,
-                        (one_day_ago,),
-                    )
-                    actions_today_cnt = cursor.fetchone()["cnt"]
-
-                elif agent_id == "zf-builder":
-                    cursor.execute("""
-                        SELECT a.*, t.title as task_title, t.board_slug
-                        FROM task_activity a
-                        LEFT JOIN tasks t ON a.task_id = t.id
-                        WHERE a.actor = 'zf-builder'
-                           OR (a.actor = 'dispatcher' AND (a.details LIKE '%zf-builder%' OR a.action IN ('worker_done', 'worker_failed')))
-                        ORDER BY a.created_at DESC, a.id DESC LIMIT 1
-                    """)
-                    last_act_row = cursor.fetchone()
-                    last_activity = dict(last_act_row) if last_act_row else None
-
-                    cursor.execute(
-                        """
-                        SELECT COUNT(*) as cnt FROM task_activity a
-                        LEFT JOIN tasks t ON a.task_id = t.id
-                        WHERE (a.actor = 'zf-builder'
-                           OR (a.actor = 'dispatcher' AND (a.details LIKE '%zf-builder%' OR a.action IN ('worker_done', 'worker_failed'))))
-                          AND a.created_at >= ?
-                    """,
-                        (one_day_ago,),
-                    )
-                    actions_today_cnt = cursor.fetchone()["cnt"]
-
-                elif agent_id == "zf-reviewer":
-                    cursor.execute("""
-                        SELECT a.*, t.title as task_title, t.board_slug
-                        FROM task_activity a
-                        LEFT JOIN tasks t ON a.task_id = t.id
-                        WHERE a.actor = 'zf-reviewer'
-                           OR (a.actor = 'dispatcher' AND (a.details LIKE '%zf-reviewer%' OR a.action IN ('merged', 'approved')))
-                        ORDER BY a.created_at DESC, a.id DESC LIMIT 1
-                    """)
-                    last_act_row = cursor.fetchone()
-                    last_activity = dict(last_act_row) if last_act_row else None
-
-                    cursor.execute(
-                        """
-                        SELECT COUNT(*) as cnt FROM task_activity a
-                        LEFT JOIN tasks t ON a.task_id = t.id
-                        WHERE (a.actor = 'zf-reviewer'
-                           OR (a.actor = 'dispatcher' AND (a.details LIKE '%zf-reviewer%' OR a.action IN ('merged', 'approved'))))
-                          AND a.created_at >= ?
-                    """,
-                        (one_day_ago,),
-                    )
-                    actions_today_cnt = cursor.fetchone()["cnt"]
-
-                else:
-                    cursor.execute(
-                        """
-                        SELECT a.*, t.title as task_title, t.board_slug
-                        FROM task_activity a
-                        LEFT JOIN tasks t ON a.task_id = t.id
-                        WHERE a.actor = ? OR (t.assignee = ? AND a.actor = 'dispatcher')
-                        ORDER BY a.created_at DESC, a.id DESC LIMIT 1
-                    """,
-                        (agent_id, agent_id),
-                    )
-                    last_act_row = cursor.fetchone()
-                    last_activity = dict(last_act_row) if last_act_row else None
-
-                    cursor.execute(
-                        """
-                        SELECT COUNT(*) as cnt FROM task_activity a
-                        LEFT JOIN tasks t ON a.task_id = t.id
-                        WHERE (a.actor = ? OR (t.assignee = ? AND a.actor = 'dispatcher'))
-                          AND a.created_at >= ?
-                    """,
-                        (agent_id, agent_id, one_day_ago),
-                    )
-                    actions_today_cnt = cursor.fetchone()["cnt"]
-
+            telem = collect_agent_activity_telemetry(
+                cursor, agent_id, board_slug=board_slug, since_ts=one_day_ago
+            )
             agents_data.append(
                 {
                     "id": agent_id,
                     "name": agent_name,
                     "role": agent_role,
-                    "status": agent_status,
-                    "current_task": current_task,
-                    "session_progress": session_prog,
-                    "last_activity": last_activity,
-                    "actions_today": actions_today_cnt,
+                    "status": telem["status"],
+                    "current_task": telem["current_task"],
+                    "session_progress": telem["session_progress"],
+                    "last_activity": telem["last_activity"],
+                    "actions_today": telem["actions_today"],
                 }
             )
 
-        cursor.execute("SELECT COUNT(*) as cnt FROM task_activity")
+        stats_join = ""
+        stats_where = " WHERE 1=1"
+        stats_params: list[Any] = []
+        if board_slug and board_slug != "all":
+            stats_join = " LEFT JOIN tasks t ON a.task_id = t.id"
+            stats_where += " AND t.board_slug = ?"
+            stats_params.append(board_slug)
+
+        cursor.execute(
+            f"SELECT COUNT(*) as cnt FROM task_activity a{stats_join}{stats_where}",
+            stats_params,
+        )
         overall_total = cursor.fetchone()["cnt"]
 
         cursor.execute(
-            "SELECT COUNT(*) as cnt FROM task_activity WHERE created_at >= ?",
-            (one_day_ago,),
+            f"SELECT COUNT(*) as cnt FROM task_activity a{stats_join}{stats_where} AND a.created_at >= ?",
+            stats_params + [one_day_ago],
         )
         overall_today = cursor.fetchone()["cnt"]
 
         cursor.execute(
-            "SELECT action, COUNT(*) as cnt FROM task_activity GROUP BY action ORDER BY cnt DESC"
+            f"SELECT a.action, COUNT(*) as cnt FROM task_activity a{stats_join}{stats_where} GROUP BY a.action ORDER BY cnt DESC",
+            stats_params,
         )
         action_breakdown = {r["action"]: r["cnt"] for r in cursor.fetchall()}
 
         active_agents_count = sum(
             1
             for a in agents_data
-            if a["status"] == "active" and a["id"] != "dispatcher"
+            if a["status"] in ("active", "stuck") and a["id"] != "dispatcher"
         )
 
         return {

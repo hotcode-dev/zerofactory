@@ -38,7 +38,7 @@ export function Header(props) {
     loadTasksAndStats
   } = props;
 
-  const isAgentsActive = activeView === "sessions" || activeView === "agents";
+  const isAgentsActive = activeView === "agents" || activeView === "sessions" || activeView === "activities";
   const agentsHaveActivity =
     hasActiveAgents ||
     sessionsList.some((s) => s.status === "ongoing" || s.is_active) ||
@@ -46,9 +46,6 @@ export function Header(props) {
 
   const handleOpenAgents = () => {
     setActiveView("agents");
-    if (loadSessions) loadSessions();
-    if (loadAgents) loadAgents();
-    if (loadMemories) loadMemories(selectedBoard);
   };
 
   const handleNewTaskClick = () => {
@@ -77,15 +74,6 @@ export function Header(props) {
       active: activeView === "board",
       pulse: false,
       onClick: () => setActiveView("board")
-    },
-    {
-      id: "activities",
-      label: "Activities",
-      mobileLabel: "Activity",
-      icon: "⚡",
-      active: activeView === "activities",
-      pulse: Boolean(hasActiveAgents),
-      onClick: () => setActiveView("activities")
     },
     {
       id: "agents",
@@ -138,10 +126,6 @@ export function Header(props) {
           selectedBoard,
           onSelectBoard: (val) => {
             setSelectedBoard(val);
-            loadTasksAndStats(val);
-            loadMemories(val);
-            loadSessions(val);
-            loadAgents(val);
           },
           onOpenNewBoard: handleOpenNewBoardModal,
           onOpenEditBoard: handleOpenEditBoard || handleOpenEditBoardModal,
@@ -325,7 +309,7 @@ export function MobileBottomNav(props) {
     selectedBoard
   } = props;
 
-  const isAgentsActive = activeView === "sessions" || activeView === "agents";
+  const isAgentsActive = activeView === "agents" || activeView === "sessions" || activeView === "activities";
   const agentsHaveActivity =
     hasActiveAgents ||
     sessionsList.some((s) => s.status === "ongoing" || s.is_active) ||
@@ -341,25 +325,12 @@ export function MobileBottomNav(props) {
       onClick: () => setActiveView("board")
     },
     {
-      id: "activities",
-      label: "Activity",
-      icon: "⚡",
-      active: activeView === "activities",
-      pulse: Boolean(hasActiveAgents),
-      onClick: () => setActiveView("activities")
-    },
-    {
       id: "agents",
       label: "Agents",
       icon: "🤖",
       active: isAgentsActive,
       pulse: Boolean(agentsHaveActivity),
-      onClick: () => {
-        setActiveView("agents");
-        if (loadSessions) loadSessions();
-        if (loadAgents) loadAgents();
-        if (loadMemories) loadMemories(selectedBoard);
-      }
+      onClick: () => setActiveView("agents")
     },
     {
       id: "cron",
@@ -394,7 +365,7 @@ export function MobileBottomNav(props) {
     },
     React.createElement(
       "div",
-      { className: "grid grid-cols-5 gap-1 max-w-md mx-auto" },
+      { className: "grid grid-cols-4 gap-1 max-w-md mx-auto" },
       navItems.map((item) =>
         React.createElement(
           "button",

@@ -34,9 +34,9 @@ except (ImportError, ValueError):
     )
 
 try:
-    from .db import get_db_conn
+    from .db import get_db_conn, row_to_dict
 except (ImportError, ValueError):
-    from db import get_db_conn  # type: ignore
+    from db import get_db_conn, row_to_dict  # type: ignore
 
 _log = logging.getLogger(__name__)
 
@@ -779,4 +779,120 @@ def list_all_sessions(
         "limit": limit,
         "offset": offset,
         "sessions": all_sessions[start_idx:end_idx],
+    }
+
+
+def _agent_activity_predicate(agent_id: str) -> tuple[str, list[Any]]:
+    """Build SQL predicate matching task_activity rows belonging to an agent."""
+    if agent_id == "dispatcher":
+        return "a.actor = 'dispatcher'", []
+    if agent_id == "zf-orchestrator":
+        return "a.actor = 'zf-orchestrator'", []
+    if agent_id == "zf-builder":
+        return (
+            "(a.actor = 'zf-builder' "
+            "OR (a.actor = 'dispatcher' AND (a.details LIKE '%zf-builder%' "
+            "OR a.action IN ('worker_done', 'worker_failed'))))"
+        ), []
+    if agent_id == "zf-reviewer":
+        return (
+            "(a.actor = 'zf-reviewer' "
+            "OR (a.actor = 'dispatcher' AND (a.details LIKE '%zf-reviewer%' "
+            "OR a.action IN ('merged', 'approved'))))"
+        ), []
+    return "(a.actor = ? OR (t.assignee = ? AND a.actor = 'dispatcher'))", [
+        agent_id,
+        agent_id,
+    ]
+
+
+def collect_agent_activity_telemetry(
+    cursor: sqlite3.Cursor,
+    agent_id: str,
+    board_slug: str | None = None,
+    since_ts: int | None = None,
+) -> dict[str, Any]:
+    """Collect running task, stuck status, latest activity, and 24h count for an agent.
+
+    Strictly respects ``board_slug`` when provided (no cross-board running-task fallback).
+    """
+    now = int(time.time())
+    cutoff = since_ts if since_ts is not None else (now - 86400)
+    has_board = bool(board_slug and board_slug != "all")
+
+    agent_status = "idle"
+    current_task: dict[str, Any] | None = None
+    session_prog: dict[str, Any] | None = None
+
+    if agent_id == "dispatcher":
+        agent_status = "active"
+    else:
+        task_sql = (
+            "SELECT * FROM tasks "
+            "WHERE (assignee = ? OR assignee LIKE ?) AND status = 'running'"
+        )
+        task_params: list[Any] = [agent_id, f"%{agent_id}%"]
+        if has_board:
+            task_sql += " AND board_slug = ?"
+            task_params.append(board_slug)
+        task_sql += " ORDER BY updated_at DESC LIMIT 1"
+
+        cursor.execute(task_sql, task_params)
+        running_task_row = cursor.fetchone()
+
+        if running_task_row:
+            t_dict = row_to_dict(running_task_row)
+            prog = resolve_task_session_progress(t_dict, backfill=False)
+            session_prog = prog
+            agent_status = "stuck" if prog.get("is_stuck") else "active"
+            current_task = {
+                "id": t_dict["id"],
+                "title": t_dict["title"],
+                "board_slug": t_dict["board_slug"],
+                "priority": t_dict["priority"],
+                "workspace_path": t_dict.get("workspace_path"),
+                "updated_at": t_dict.get("updated_at"),
+                "running_seconds": prog.get("running_seconds", 0),
+            }
+
+    predicate, pred_params = _agent_activity_predicate(agent_id)
+    board_clause = " AND t.board_slug = ?" if has_board else ""
+    board_params: list[Any] = [board_slug] if has_board else []
+
+    cursor.execute(
+        f"""
+        SELECT a.*, t.title AS task_title, t.board_slug
+        FROM task_activity a
+        LEFT JOIN tasks t ON a.task_id = t.id
+        WHERE {predicate}{board_clause}
+        ORDER BY a.created_at DESC, a.id DESC
+        LIMIT 1
+        """,
+        pred_params + board_params,
+    )
+    last_act_row = cursor.fetchone()
+    last_activity = dict(last_act_row) if last_act_row else None
+
+    cursor.execute(
+        f"""
+        SELECT COUNT(*) AS cnt
+        FROM task_activity a
+        LEFT JOIN tasks t ON a.task_id = t.id
+        WHERE {predicate}{board_clause}
+          AND a.created_at >= ?
+        """,
+        pred_params + board_params + [cutoff],
+    )
+    cnt_row = cursor.fetchone()
+    actions_today = int(
+        cnt_row["cnt"] if isinstance(cnt_row, sqlite3.Row) else cnt_row[0]
+    )
+
+    return {
+        "status": agent_status,
+        "is_stuck": agent_status == "stuck",
+        "current_task": current_task,
+        "session_progress": session_prog,
+        "last_activity": last_activity,
+        "actions_today": actions_today,
     }

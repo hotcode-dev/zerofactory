@@ -189,3 +189,81 @@ def test_goldfish_included_in_sessions_stop_and_activities(
     assert acts["activities"][0]["actor"] == "zf-goldfish"
     assert "zf-goldfish" in acts["filter_options"]["assignees"]
     assert any(a["id"] == "zf-goldfish" for a in acts["agents"])
+
+
+def test_agents_and_activities_telemetry_strict_board_scope(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Both /agents and /activities share strict board-scoped telemetry without cross-board leakage."""
+    import sqlite3
+    import time
+
+    from dashboard.db import init_db
+    from dashboard.routes.agents import get_agents_status
+    from dashboard.routes.stats import get_activities
+
+    db_file = tmp_path / "zf.db"
+    monkeypatch.setenv("ZEROFACTORY_DB", str(db_file))
+    init_db(force=True)
+
+    monkeypatch.setattr(
+        "dashboard.routes.agents._resolve_profile_state_db_dyn", lambda _prof: None
+    )
+    monkeypatch.setattr(
+        "dashboard.session_service._resolve_profile_state_db_dyn", lambda _prof: None
+    )
+
+    now = int(time.time())
+    with sqlite3.connect(str(db_file)) as conn:
+        conn.execute(
+            "INSERT INTO tasks (id, board_slug, title, status, assignee, priority, metadata, created_at, updated_at) "
+            "VALUES ('t-alpha', 'board-a', 'Alpha build', 'running', 'zf-builder', 'P1', ?, ?, ?)",
+            (
+                '{"started_at": ' + str(now - 120) + ', "worker_pid": 999999}',
+                now - 120,
+                now - 10,
+            ),
+        )
+        conn.execute(
+            "INSERT INTO tasks (id, board_slug, title, status, assignee, priority, created_at, updated_at) "
+            "VALUES ('t-beta', 'board-b', 'Beta done', 'done', 'zf-builder', 'P2', ?, ?)",
+            (now - 60, now - 30),
+        )
+        conn.execute(
+            "INSERT INTO task_activity (task_id, actor, action, details, created_at) "
+            "VALUES ('t-alpha', 'zf-builder', 'start', 'Dispatched alpha', ?)",
+            (now - 100,),
+        )
+        conn.execute(
+            "INSERT INTO task_activity (task_id, actor, action, details, created_at) "
+            "VALUES ('t-beta', 'zf-builder', 'worker_done', 'Completed beta', ?)",
+            (now - 30,),
+        )
+        conn.commit()
+
+    # Board A sees running builder task + 1 action today
+    agents_a = get_agents_status(board_slug="board-a")
+    assert agents_a["ok"] is True
+    builder_a = next(a for a in agents_a["agents"] if a["name"] == "zf-builder")
+    assert builder_a["current_task"]["id"] == "t-alpha"
+    assert builder_a["actions_today"] == 1
+    assert builder_a["last_activity"]["task_id"] == "t-alpha"
+    assert builder_a["is_active"] is True
+    assert builder_a["status"] in ("active", "stuck")
+
+    # Board B must NOT leak board-a's running task into either /agents or /activities
+    agents_b = get_agents_status(board_slug="board-b")
+    builder_b = next(a for a in agents_b["agents"] if a["name"] == "zf-builder")
+    assert builder_b["current_task"] is None
+    assert builder_b["status"] == "idle"
+    assert builder_b["actions_today"] == 1
+    assert builder_b["last_activity"]["task_id"] == "t-beta"
+
+    acts_b = get_activities(board_slug="board-b")
+    assert acts_b["ok"] is True
+    act_builder_b = next(a for a in acts_b["agents"] if a["id"] == "zf-builder")
+    assert act_builder_b["current_task"] is None
+    assert act_builder_b["status"] == "idle"
+    assert acts_b["stats"]["total_activities"] == 1
+    assert acts_b["stats"]["actions_today"] == 1
+    assert acts_b["stats"]["action_breakdown"] == {"worker_done": 1}

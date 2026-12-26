@@ -452,37 +452,64 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
 
       return React.createElement(
         "div",
-        { className: "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 gap-5" },
-        specialists.map((agent, i) =>
+        { className: "space-y-5" },
+        React.createElement(
+          "div",
+          { className: "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 gap-5" },
+          specialists.map((agent, i) =>
+            React.createElement(
+              "div",
+              { key: i, className: "flex flex-col bg-slate-900/80 border rounded-2xl p-5 space-y-4 shadow-lg " + agent.color.split(" ")[0] },
+              React.createElement(
+                "div",
+                { className: "flex items-center justify-between gap-2" },
+                React.createElement("h3", { className: "text-base font-bold text-white font-mono m-0" }, agent.name),
+                React.createElement("span", { className: "text-xs font-bold px-2.5 py-1 rounded-full border shadow-xs " + agent.color }, agent.badge)
+              ),
+              React.createElement("p", { className: "text-xs font-bold text-slate-200 m-0" }, agent.title),
+              React.createElement("p", { className: "text-xs text-slate-100 leading-relaxed m-0 flex-1 font-normal" }, agent.desc),
+              React.createElement(
+                "div",
+                { className: "space-y-2 pt-3 border-t border-slate-700/80" },
+                React.createElement("span", { className: "text-xs font-bold text-slate-200 uppercase tracking-wider block" }, "Core Responsibilities:"),
+                React.createElement(
+                  "ul",
+                  { className: "list-disc list-inside space-y-1.5 text-xs text-slate-200 m-0 p-0 leading-relaxed font-normal" },
+                  agent.responsibilities.map((r, idx) =>
+                    React.createElement("li", { key: idx, className: "leading-relaxed" }, r)
+                  )
+                )
+              ),
+              React.createElement(
+                "div",
+                { className: "pt-3 text-xs font-mono text-slate-300 border-t border-slate-700/70 flex items-center justify-between gap-2" },
+                React.createElement("span", { className: "font-semibold text-slate-300" }, "Profile Path:"),
+                React.createElement("span", { className: "text-indigo-200 bg-slate-950 px-2 py-1 rounded-md border border-slate-700 font-bold select-all" }, agent.dir)
+              )
+            )
+          )
+        ),
+        React.createElement(
+          "div",
+          { className: "bg-slate-900/70 border border-slate-700/80 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs" },
           React.createElement(
             "div",
-            { key: i, className: "flex flex-col bg-slate-900/80 border rounded-2xl p-5 space-y-4 shadow-lg " + agent.color.split(" ")[0] },
+            { className: "space-y-1" },
+            React.createElement("div", { className: "font-bold text-indigo-300" }, "🤖 Unified Agents Tab (AI Sessions • Activity • Repository Memory)"),
             React.createElement(
-              "div",
-              { className: "flex items-center justify-between gap-2" },
-              React.createElement("h3", { className: "text-base font-bold text-white font-mono m-0" }, agent.name),
-              React.createElement("span", { className: "text-xs font-bold px-2.5 py-1 rounded-full border shadow-xs " + agent.color }, agent.badge)
-            ),
-            React.createElement("p", { className: "text-xs font-bold text-slate-200 m-0" }, agent.title),
-            React.createElement("p", { className: "text-xs text-slate-100 leading-relaxed m-0 flex-1 font-normal" }, agent.desc),
-            React.createElement(
-              "div",
-              { className: "space-y-2 pt-3 border-t border-slate-700/80" },
-              React.createElement("span", { className: "text-xs font-bold text-slate-200 uppercase tracking-wider block" }, "Core Responsibilities:"),
-              React.createElement(
-                "ul",
-                { className: "list-disc list-inside space-y-1.5 text-xs text-slate-200 m-0 p-0 leading-relaxed font-normal" },
-                agent.responsibilities.map((r, idx) =>
-                  React.createElement("li", { key: idx, className: "leading-relaxed" }, r)
-                )
-              )
-            ),
-            React.createElement(
-              "div",
-              { className: "pt-3 text-xs font-mono text-slate-300 border-t border-slate-700/70 flex items-center justify-between gap-2" },
-              React.createElement("span", { className: "font-semibold text-slate-300" }, "Profile Path:"),
-              React.createElement("span", { className: "text-indigo-200 bg-slate-950 px-2 py-1 rounded-md border border-slate-700 font-bold select-all" }, agent.dir)
+              "p",
+              { className: "text-slate-200 leading-relaxed m-0 font-normal" },
+              "Monitor live Active/Stuck/Idle status, stop running sessions, click any specialist card to filter AI Sessions and the board-scoped Activity timeline, or browse/reflect Repository Memory from a single top-level Agents view."
             )
+          ),
+          React.createElement(
+            "button",
+            {
+              type: "button",
+              className: "px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-xs transition-colors cursor-pointer shrink-0",
+              onClick: () => setActiveView && setActiveView("agents")
+            },
+            "Open Agents Tab →"
           )
         )
       );
