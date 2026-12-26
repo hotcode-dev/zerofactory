@@ -26,10 +26,10 @@ sources:
     resource: repo://README.md
   - id: openwiki-source-f0a6e7dc03522b2682f88655
     resource: repo://tests/conftest.py
-generated: { by: "hermes", at: "2026-12-25T21:23:24.174Z" }
+generated: { by: "hermes", at: "2026-12-26T21:23:23.215Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-25T21:23:24.174Z
+    at: 2026-12-26T21:23:23.215Z
 ---
 
 # Quickstart
@@ -71,9 +71,12 @@ hermes plugins install hotcode-dev/zerofactory
 #    autonomous skill updates on the zf-* profiles)
 hermes zerofactory setup
 
-# 3. Open the Kanban dashboard
-hermes dashboard
-# → open http://localhost:9119/zerofactory
+# 3. Open the Kanban UI in `hermes webapp` (or Hermes Desktop):
+#    Capabilities → Plugins (or Hermes Market → Plugins) → Rescan →
+#    enable Zero Factory → click the Zero Factory sidebar icon
+hermes webapp
+# (the legacy `hermes dashboard` at http://localhost:9119/zerofactory
+#  also remains supported)
 ```
 
 ## Add a codebase board

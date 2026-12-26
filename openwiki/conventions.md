@@ -37,7 +37,7 @@ sources:
 generated: { by: "hermes", at: "2026-12-25T21:23:24.174Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-25T21:23:24.174Z
+    at: 2026-12-26T21:23:23.215Z
 ---
 
 # Conventions

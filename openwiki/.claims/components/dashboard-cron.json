@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:0d752f889645e4fc636567da765518d6b24d29d8b6b956b2b6101ad4c8afe766",
+  "pageVersion": "sha256:8b1c5ded52fe706388f7b396d8af04ab05cbc54cdff402fd3eded7ca6abbbb72",
   "claims": [
     {
       "id": "claim_8ffd7a38e73041469f21a041def6a7d0",
@@ -288,7 +288,7 @@
         },
         {
           "resource": "repo://dashboard/routes/cron.py",
-          "version": "repo-file-v1:sha256:a7075280be12b9bb5760dfb4f5b461fc9d040aaa550c1ac6fb4f9c4815efb8dd"
+          "version": "repo-file-v1:sha256:f96316bf9b0f9bb09f917785bbe8672ba7bb4a556bc98c3e7c3874a94ccabd74"
         },
         {
           "resource": "repo://dispatcher/scheduler.py",
@@ -369,7 +369,7 @@
       "statement": "In the React KanbanBoard, done tasks older than the done_archive_days window are collapsed behind a 'Show/Hide N archived (>Nd)' toggle button — a purely presentational, UI-only collapse that keeps task rows, comments, and PR links intact — with the window bound to the 'Archive Done Tasks (Days)' field in the settings modal.",
       "evidence": [
         {
-          "resource": "repo://dashboard/src/App.jsx#L2214-L2214",
+          "resource": "repo://dashboard/src/App.jsx#L2240-L2240",
           "version": "repo-lines-v1:sha256:e36cae6a0a523117c4257401ada0e8886c24f44273feaf3d98cc1897013cb7ec:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTM2Y2FlNmEwYTUyMzExN2M0MjU3NDAxYWRhMGU4ODg2YzI0ZjQ0MjczZmVhZjNkOThjYzE4OTcwMTNjYjdlYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTM2Y2FlNmEwYTUyMzExN2M0MjU3NDAxYWRhMGU4ODg2YzI0ZjQ0MjczZmVhZjNkOThjYzE4OTcwMTNjYjdlYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMGUxNmVjYTM1YWQxN2RmYTA5OTc5NzMzZjA1MDY5Nzc1OWVjZDZmYTIyZjRjZGMyMWE2MmU1Y2EzNmJiNzAzOSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiN2E0NzI2YjMxMDY0NWViYmUwM2JjMGE3NmVlZGNhNTUwNDY3YzlhNGYyN2M4MmYyZTM0ZjlmOWViMWZiNjAxOCJ9"
         },
         {
@@ -398,15 +398,19 @@
     },
     {
       "id": "claim_23dabd955af34f879528861297282273",
-      "statement": "Cron automation is a top-level dashboard tab (CronView.jsx, reached via activeView === 'cron' in App.jsx — the former CronModal.jsx was removed): it lists every in-process job with category filter tabs (All / Core / Scanners / PO Ideation / OpenWiki / Memory), a live wake-gate suppression_reason per job, per-job Run Now / toggle / update / reset actions, and the enable_cron_scheduler master switch. The CLI mirrors this via `hermes zerofactory cron list` and `cron run <job_id>` (no `cron sync`).",
+      "statement": "Cron automation is a top-level dashboard tab (CronView.jsx, reached via activeView === 'cron' in App.jsx — the former CronModal.jsx was removed): it lists every in-process job with filter tabs (Overview / Core / Scanners / PO Ideation / OpenWiki / Memory), a live wake-gate suppression_reason per job, per-job Run Now / toggle / update / reset actions, the enable_cron_scheduler master switch, an amber stale-gateway warning when the task-queue watchdog records no tick for over 2 minutes (suggesting `hermes gateway restart`), and an on-demand ✨ AI Summary button that calls POST /cron/summarize — a single-LLM-call digest of the live job states and wake-gates, made only when the operator invokes it. The CLI mirrors this via `hermes zerofactory cron list` and `cron run <job_id>` (no `cron sync`).",
       "evidence": [
         {
           "resource": "repo://__init__.py",
           "version": "repo-file-v1:sha256:e541b2e6fc77f874f6497caa5d22fc7fb7bb40574890d5e1db92451a85050428"
         },
         {
+          "resource": "repo://dashboard/routes/cron.py",
+          "version": "repo-file-v1:sha256:f96316bf9b0f9bb09f917785bbe8672ba7bb4a556bc98c3e7c3874a94ccabd74"
+        },
+        {
           "resource": "repo://dashboard/src/views/CronView.jsx",
-          "version": "repo-file-v1:sha256:22a47a63ca0bbe88ece344ee07d4993b435eb5ffd7a23d682057191379dcf73e"
+          "version": "repo-file-v1:sha256:40df943afda0c0350e2a19f4a5b9b74457945ac60feed86d168210beac95b910"
         }
       ]
     },
@@ -416,7 +420,7 @@
       "evidence": [
         {
           "resource": "repo://dashboard/src/App.jsx",
-          "version": "repo-file-v1:sha256:02f26aeed2a0ff38d01e033678a3d9124cff7d7d6c1699461269048da304a9e6"
+          "version": "repo-file-v1:sha256:acaf0e87280ec70435cb01e33eba1b41c06e58aecff16da03ec9b8b7ab27a632"
         },
         {
           "resource": "repo://dashboard/src/components/KanbanBoard.jsx",
@@ -449,10 +453,32 @@
           "version": "repo-file-v1:sha256:797977a55e376b7a3477cd778924ea27386fad3aaa70c7bdcb41201ce10e8c40"
         }
       ]
+    },
+    {
+      "id": "claim_9b528e8b946942d68a392c275df22d1c",
+      "statement": "The former top-level Activities and Sessions views were merged into a unified **Agents** tab: App.jsx keeps one agents view (the legacy sessions/activities activeView values resolve to the same view) rendering AgentsView.jsx with three sub-tabs — SessionsTab (GET /sessions), ActivityTab (GET /activities), and MemoryTab (repository memory: 🪞 Reflect via POST /boards/{slug}/memories/reflect, lifecycle status filter with counts, AddMemoryModal) — and GET /agents now computes per-profile telemetry (current_task, session_progress, last_activity, actions_today, is_stuck) through the shared session_service.collect_agent_activity_telemetry instead of a running-tasks query.",
+      "evidence": [
+        {
+          "resource": "repo://dashboard/routes/agents.py",
+          "version": "repo-file-v1:sha256:f45aafb50c91e9edbf39582fa053fc8d6db567cbb603edd15e628e10f0c02797"
+        },
+        {
+          "resource": "repo://dashboard/session_service.py",
+          "version": "repo-file-v1:sha256:cb1b3aa3a8d9b357c5d4143af08427aa354748cbc4e0c092360e695462dfafff"
+        },
+        {
+          "resource": "repo://dashboard/src/App.jsx",
+          "version": "repo-file-v1:sha256:acaf0e87280ec70435cb01e33eba1b41c06e58aecff16da03ec9b8b7ab27a632"
+        },
+        {
+          "resource": "repo://dashboard/src/views/AgentsView.jsx",
+          "version": "repo-file-v1:sha256:34c14e16bd8796295c3b0ece1395c1ea97a21657b3d9fcc676f79f101fff9e69"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-25T21:23:24.174Z"
+    "at": "2026-12-26T21:23:23.215Z"
   }
 }

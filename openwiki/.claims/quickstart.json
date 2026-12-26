@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:9f1f882105bc4bb7f7fd1da336da9d47a5ca6b368ab8919833ead770501f84b2",
+  "pageVersion": "sha256:61ddeddf6e1ecd41d830ab859f2984c556544f1f1836eca3bcbb85be29cfb29f",
   "claims": [
     {
       "id": "claim_390ae1a0b32941e4b5bf337f7061ffa7",
-      "statement": "Zero Factory is a self-contained Hermes Agent plugin (no external Node.js daemon or profile-manager) that runs a 24/7 multi-agent software factory of four specialist profiles — zf-orchestrator, zf-goldfish, zf-builder, zf-reviewer — on a durable Kanban board, installed via `hermes plugins install hotcode-dev/zerofactory` and operated via the dashboard at http://localhost:9119/zerofactory.",
+      "statement": "Zero Factory is a self-contained Hermes Agent plugin (no external Node.js daemon or profile-manager) that runs a 24/7 multi-agent software factory of four specialist profiles — zf-orchestrator, zf-goldfish, zf-builder, zf-reviewer — on a durable Kanban board, installed via `hermes plugins install hotcode-dev/zerofactory` and operated through the Kanban UI in `hermes webapp` / Hermes Desktop (the legacy `hermes dashboard` at http://localhost:9119/zerofactory remains supported).",
       "evidence": [
         {
           "resource": "repo://README.md",
-          "version": "repo-file-v1:sha256:0eddb3546a7e73353a9f1245e1d7f1d78c9f5103dfec4240fc96424fdc34fa5e"
+          "version": "repo-file-v1:sha256:bd7df4d099ab1bb7823268f21bb30e8761c95edab6b208fb21ca6e42822a29e2"
         },
         {
           "resource": "repo://plugin.yaml#L1-L8",
@@ -56,7 +56,7 @@
       "evidence": [
         {
           "resource": "repo://README.md",
-          "version": "repo-file-v1:sha256:0eddb3546a7e73353a9f1245e1d7f1d78c9f5103dfec4240fc96424fdc34fa5e"
+          "version": "repo-file-v1:sha256:bd7df4d099ab1bb7823268f21bb30e8761c95edab6b208fb21ca6e42822a29e2"
         },
         {
           "resource": "repo://__init__.py#L1041-L1063",
@@ -167,6 +167,6 @@
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-25T21:23:24.174Z"
+    "at": "2026-12-26T21:23:23.215Z"
   }
 }

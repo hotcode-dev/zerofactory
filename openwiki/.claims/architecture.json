@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:9c2c2f2be61e0f09fca747c2519d7b3d6ed45339e4e4f18dc0345d242c1b43a8",
+  "pageVersion": "sha256:7b1ee8e3650ece443083778dd58121e49d343f069bccd41d21438c6ddef609a3",
   "claims": [
     {
       "id": "claim_80cf282ecc34488f9bf7da2c69151cc1",
@@ -264,7 +264,7 @@
         },
         {
           "resource": "repo://dashboard/routes/cron.py",
-          "version": "repo-file-v1:sha256:a7075280be12b9bb5760dfb4f5b461fc9d040aaa550c1ac6fb4f9c4815efb8dd"
+          "version": "repo-file-v1:sha256:f96316bf9b0f9bb09f917785bbe8672ba7bb4a556bc98c3e7c3874a94ccabd74"
         },
         {
           "resource": "repo://dispatcher/scanner.py",
@@ -461,6 +461,6 @@
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-25T21:23:24.174Z"
+    "at": "2026-12-26T21:23:23.215Z"
   }
 }
