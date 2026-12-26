@@ -20,6 +20,8 @@ sources:
     resource: repo://dashboard/precommit_service.py
   - id: openwiki-source-afe67e60bbdbffde9666707f
     resource: repo://dashboard/routes/__init__.py
+  - id: openwiki-source-5dab7942415b9cbbce75f59c
+    resource: repo://dashboard/routes/agents.py
   - id: openwiki-source-51d54395961048122dcc244f
     resource: repo://dashboard/routes/boards.py
   - id: openwiki-source-4d0299655ec14b97f5aaa9a7
@@ -30,6 +32,8 @@ sources:
     resource: repo://dashboard/routes/settings.py
   - id: openwiki-source-c705147b9966f3d6f300034a
     resource: repo://dashboard/routes/tasks.py
+  - id: openwiki-source-a72e797a3088515aea06b91f
+    resource: repo://dashboard/session_service.py
   - id: openwiki-source-9e3e91dd19f899c194f7c69e
     resource: repo://dashboard/setup_common.py
   - id: openwiki-source-197fe42963260f0e91d3bb76
@@ -54,6 +58,8 @@ sources:
     resource: repo://dashboard/src/modals/TaskDetailModal.jsx
   - id: openwiki-source-8258252e9b79b31153b47276
     resource: repo://dashboard/src/utils/grillParser.js
+  - id: openwiki-source-19ea7bac8407464f5ece8ad5
+    resource: repo://dashboard/src/views/AgentsView.jsx
   - id: openwiki-source-0df7c4ed279b69ff2c2b74cd
     resource: repo://dashboard/src/views/CronView.jsx
   - id: openwiki-source-ecd05021670a16c89458cec0
@@ -72,10 +78,10 @@ sources:
     resource: repo://settings.py
   - id: openwiki-source-96922648a7db59a14c0a3b60
     resource: repo://templates/zf-orchestrator/SOUL.md
-generated: { by: "hermes", at: "2026-12-25T21:23:24.174Z" }
+generated: { by: "hermes", at: "2026-12-26T21:23:23.215Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-25T21:23:24.174Z
+    at: 2026-12-26T21:23:23.215Z
 ---
 
 # Dashboard & Automation
@@ -175,9 +181,12 @@ agents, and cron — wired up in
 <!-- openwiki: broken internal link [/openwiki/architecture.md#repository-memory-sqlite-fts5-git-staleness--reflect] link "/openwiki/architecture.md" is root-absolute, which no real consumer resolves against the repository root (not a coding agent reading the page, not GitHub's Markdown renderer, not a local viewer); use a path relative to this file instead. Fix the href or restore the target, then delete this comment. -->
   consolidation) — see [Architecture](/openwiki/architecture.md#repository-memory-sqlite-fts5-git-staleness--reflect).
 - **agents** — agent execution session telemetry and live specialist-profile
-  status (`GET /sessions`, `POST /sessions/{id}/stop`,
-  `repo://dashboard/routes/agents.py`, `repo://dashboard/session_service.py`),
-  powering the Sessions view.
+  status (`GET /sessions`, `GET /agents`, `POST /sessions/{id}/stop`,
+  `repo://dashboard/routes/agents.py`, `repo://dashboard/session_service.py`);
+  `GET /agents` computes per-profile telemetry (current task, session progress,
+  last activity, actions today, stuck flag) through the shared
+  `session_service.collect_agent_activity_telemetry` helper. Powering the
+  unified Agents view.
 
 The routes import with a relative/absolute fallback pattern (try `from .routes`,
 then `from routes`) so the backend works both as a plugin module and when loaded
@@ -224,15 +233,23 @@ Hermes menubar/sidebar stacking contexts.
 
 **Cron automation is a top-level tab** (`CronView.jsx`, reached via
 `activeView === "cron"` in `App.jsx`) rather than a modal: it lists every
-in-process job with category filter tabs (All / Core / Scanners / PO Ideation /
+in-process job with filter tabs (Overview / Core / Scanners / PO Ideation /
 OpenWiki / Memory), a live wake-gate `suppression_reason` per job, per-job Run
-Now / toggle / update / reset actions, and the `enable_cron_scheduler` master
-switch. The **Agents → Repository Memory** view (`SessionsView.jsx`) carries a
-🪞 **Reflect** action button (with an inline status banner) that runs
-Hindsight-style consolidation for the selected board, plus a memory lifecycle
-status filter (`active`/`superseded`/`needs_reverify`) backed by the paginated
-memories API; new memories are added through `AddMemoryModal.jsx`. The setup-status
-data from `GET /dispatch/setup/status`
+Now / toggle / update / reset actions, the `enable_cron_scheduler` master
+switch, an amber stale-gateway warning when the task-queue watchdog records no
+tick for over 2 minutes (suggesting `hermes gateway restart`), and an
+on-demand **✨ AI Summary** button that calls `POST /cron/summarize` — a
+single-LLM-call digest of the live job states and wake-gates, made only when
+the operator invokes it. The unified **Agents** tab (`AgentsView.jsx`, which
+replaced the former separate Activities and Sessions views; the legacy
+`sessions`/`activities` `activeView` values resolve to the same view) carries
+three sub-tabs — **Sessions**, **Activity**, and **Memory**; the **Memory**
+sub-tab (`agents/MemoryTab.jsx`) keeps the 🪞 **Reflect** action button (with
+an inline status banner) that runs Hindsight-style consolidation for the
+selected board via `POST /boards/{slug}/memories/reflect`, plus a memory
+lifecycle status filter (`active`/`superseded`/`needs_reverify`) with status
+counts backed by the paginated memories API; new memories are added through
+`AddMemoryModal.jsx`. The setup-status data from `GET /dispatch/setup/status`
 (`repo://dashboard/routes/dispatch.py`, which wraps
 `profile_manager.check_setup_status`) also drives the dashboard's readiness
 banners (`repo://dashboard/src/components/SetupBanners.jsx`): a "Zero Factory
