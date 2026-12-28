@@ -861,6 +861,8 @@ def test_spawn_board_scanner_bounds_prompt_and_persists_kv(tmp_path, monkeypatch
                 "new product features / UX additions, which belong to PO Ideation"
                 in prompt
             )
+            assert "Audit production source deeply" in prompt
+            assert "do NOT create or update rescan logs" in prompt
 
         with sqlite3.connect(str(db_path)) as conn:
             kv = dict(conn.execute("SELECT key, value FROM settings").fetchall())
