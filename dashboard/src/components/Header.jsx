@@ -22,9 +22,8 @@ export function Header(props) {
     loadCronJobs,
     cronSchedulerEnabled = true,
     cronJobs = [],
-    handleOpenSettingsModal,
-    setShowSettingsModal,
-    loadSettings,
+    hasUnsavedSettings = false,
+    handleToggleGuide,
     setShowNewTaskModal,
     setNewTaskForm,
     isDispatching,
@@ -100,13 +99,14 @@ export function Header(props) {
       }
     },
     {
-      id: "instructions",
-      label: "Instructions",
-      mobileLabel: "Docs",
-      icon: "📖",
-      active: activeView === "instructions",
+      id: "settings",
+      label: "Settings",
+      mobileLabel: "Settings",
+      icon: "⚙️",
+      active: activeView === "settings",
       pulse: false,
-      onClick: () => setActiveView("instructions")
+      dirty: Boolean(hasUnsavedSettings),
+      onClick: () => setActiveView("settings")
     }
   ];
 
@@ -169,6 +169,11 @@ export function Header(props) {
               item.pulse &&
                 React.createElement("span", {
                   className: "w-2 h-2 rounded-full bg-emerald-400 zfk-pulse-active shrink-0"
+                }),
+              item.dirty &&
+                React.createElement("span", {
+                  className: "w-2 h-2 rounded-full bg-amber-400 shrink-0",
+                  title: "Unsaved settings changes"
                 })
             )
           )
@@ -198,19 +203,25 @@ export function Header(props) {
           "button",
           {
             type: "button",
+            "aria-pressed": activeView === "instructions",
             className:
-              "inline-flex items-center gap-1.5 px-3 h-9 rounded-lg text-xs font-semibold bg-slate-800/80 hover:bg-slate-700/90 text-slate-200 border border-slate-700/80 hover:border-slate-600 shadow-sm transition-all duration-150 cursor-pointer shrink-0",
+              "inline-flex items-center gap-1.5 px-3 h-9 rounded-lg text-xs font-semibold border shadow-sm transition-all duration-150 cursor-pointer shrink-0 " +
+              (activeView === "instructions"
+                ? "bg-indigo-600 text-white border-indigo-400"
+                : "bg-slate-800/80 hover:bg-slate-700/90 text-slate-200 border-slate-700/80 hover:border-slate-600"),
             onClick: () => {
-              if (handleOpenSettingsModal) {
-                handleOpenSettingsModal();
+              if (handleToggleGuide) {
+                handleToggleGuide();
               } else {
-                if (loadSettings) loadSettings();
-                if (setShowSettingsModal) setShowSettingsModal(true);
+                setActiveView(activeView === "instructions" ? "board" : "instructions");
               }
             },
-            title: "Global Zero Factory configuration (WIP limits, worker caps)"
+            title:
+              activeView === "instructions"
+                ? "Return to previous view"
+                : "Zero Factory Architecture & User Guide"
           },
-          "⚙️ Settings"
+          "📖 Guide"
         ),
         setupStatus &&
           (handleStartDispatcher || handleStopDispatcher) &&
@@ -306,6 +317,7 @@ export function MobileBottomNav(props) {
     loadCronJobs,
     cronSchedulerEnabled = true,
     cronJobs = [],
+    hasUnsavedSettings = false,
     selectedBoard
   } = props;
 
@@ -347,12 +359,13 @@ export function MobileBottomNav(props) {
       }
     },
     {
-      id: "instructions",
-      label: "Docs",
-      icon: "📖",
-      active: activeView === "instructions",
+      id: "settings",
+      label: "Settings",
+      icon: "⚙️",
+      active: activeView === "settings",
       pulse: false,
-      onClick: () => setActiveView("instructions")
+      dirty: Boolean(hasUnsavedSettings),
+      onClick: () => setActiveView("settings")
     }
   ];
 
@@ -385,6 +398,11 @@ export function MobileBottomNav(props) {
           item.pulse &&
             React.createElement("span", {
               className: "absolute top-1.5 right-3 w-1.5 h-1.5 rounded-full bg-emerald-400 zfk-pulse-active"
+            }),
+          item.dirty &&
+            React.createElement("span", {
+              className: "absolute top-1.5 right-3 w-1.5 h-1.5 rounded-full bg-amber-400",
+              title: "Unsaved settings changes"
             })
         )
       )

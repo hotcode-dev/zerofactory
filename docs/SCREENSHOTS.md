@@ -23,8 +23,18 @@ Real-time execution log, dispatch states, PR review outcomes, and expandable det
 
 ![Zero Factory Activities](screenshots/activities.png)
 
-### Architecture & Instructions
-Built-in reference guide covering architecture, agent roles, lifecycle stages, Git worktrees, and CLI commands.
+### Cron Automation
+Configure and trigger the task queue watchdog, per-board improvement scanners, PO ideation, memory reflect, and OpenWiki sync jobs in the **Cron** tab.
+
+![Cron Automation](screenshots/modal-cron.png)
+
+### Global Settings
+Control WIP limits, max concurrent LLM workers, global max turns, task timeouts, archive retention, profile sync, Langfuse tracing, and automation toggles in the **Settings** tab.
+
+![Global Settings](screenshots/modal-settings.png)
+
+### Architecture & Instructions (Guide Page)
+Standalone full-width reference guide opened from the header **`📖 Guide`** button covering architecture, agent roles, lifecycle stages, Git worktrees, and CLI commands.
 
 ![Zero Factory Instructions](screenshots/instructions.png)
 
@@ -46,13 +56,3 @@ Create tasks directly on any board and target repository with initial stage, pri
 Manage linked repositories, target branches, trusted reviewers, `.zerofactory/precommit.sh`, OpenWiki, and issue templates.
 
 ![Edit Board Modal](screenshots/modal-board-config.png)
-
-### Cron Automation
-Configure and trigger the task queue watchdog, per-board improvement scanners, PO ideation, memory reflect, and OpenWiki sync jobs.
-
-![Cron Automation Modal](screenshots/modal-cron.png)
-
-### Global Settings
-Control WIP limits, max concurrent LLM workers, task timeouts, archive retention, and auto-record memory / auto-dispatch toggles.
-
-![Global Settings Modal](screenshots/modal-settings.png)

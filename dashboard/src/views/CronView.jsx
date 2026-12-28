@@ -508,7 +508,7 @@ export function CronView(props) {
                             "p",
                             { className: "text-[11px] text-slate-400 m-0 mt-0.5" },
                             isPoIdeation
-                              ? "PO Ideation (Product Proposals -> Human: triage)"
+                              ? "PO Ideation (Big Features -> Human: triage)"
                               : "Improvement Scanner (Tech Debt -> Todo)"
                           ),
                           React.createElement(

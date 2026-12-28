@@ -660,6 +660,39 @@ def _summarize_openwiki_manifest(repo_root: Path, max_bytes: int = 1024) -> str:
     return _truncate_utf8("\n".join(pages), max_bytes)
 
 
+_RE_FOLLOW_UP_HEADING = re.compile(
+    r"^#{2,3}\s+(?:planned\s+)?follow[\s-]?up\s+increments?\b",
+    re.IGNORECASE,
+)
+
+
+def _extract_follow_up_increments(description: str, max_chars: int = 320) -> str:
+    """Extract a compact one-line summary of ``## Planned Follow-up Increments`` from a PO task description."""
+    if not description:
+        return ""
+    lines = description.splitlines()
+    collecting = False
+    collected: list[str] = []
+    for raw in lines:
+        stripped = raw.strip()
+        if not collecting:
+            if _RE_FOLLOW_UP_HEADING.match(stripped):
+                collecting = True
+            continue
+        if stripped.startswith("#"):
+            break
+        if stripped:
+            collected.append(stripped)
+    if not collected:
+        return ""
+    joined = " ".join(collected)
+    if re.match(r"^(?:[-*]\s*)?none\b", joined, re.IGNORECASE):
+        return ""
+    if len(joined) > max_chars:
+        joined = joined[: max_chars - 1].rstrip() + "…"
+    return joined
+
+
 def build_po_ideation_digest(
     conn: sqlite3.Connection,
     board_slug: str,
@@ -762,6 +795,50 @@ def build_po_ideation_digest(
     if board_desc:
         prose_sections.append(
             f"### Board Product Goals (boards.description)\n{board_desc}"
+        )
+
+    po_increment_lines: list[str] = []
+    try:
+        cur = conn.cursor()
+        for r in cur.execute(
+            """
+            SELECT status, title, description, metadata
+            FROM tasks
+            WHERE board_slug = ?
+            ORDER BY updated_at DESC, created_at DESC
+            LIMIT 30
+            """,
+            (board_slug,),
+        ).fetchall():
+            raw_meta = r["metadata"]
+            meta: dict[str, Any] = {}
+            if isinstance(raw_meta, str) and raw_meta.strip():
+                try:
+                    parsed = json.loads(raw_meta)
+                    if isinstance(parsed, dict):
+                        meta = parsed
+                except Exception:
+                    meta = {}
+            elif isinstance(raw_meta, dict):
+                meta = raw_meta
+            if meta.get("source") != "po_ideation":
+                continue
+            snippet = _extract_follow_up_increments(str(r["description"] or ""))
+            if not snippet:
+                continue
+            title_s = str(r["title"] or "").strip()[:100]
+            status_s = str(r["status"] or "").strip() or "unknown"
+            po_increment_lines.append(
+                f"- [{status_s}] {title_s} — Follow-up: {snippet}"
+            )
+            if len(po_increment_lines) >= 5:
+                break
+    except Exception as e:
+        _log.debug("Could not load PO increment continuity for %s: %s", board_slug, e)
+    if po_increment_lines:
+        prose_sections.append(
+            "### Recent Big-Feature Increment Plans (PO Continuity)\n"
+            + "\n".join(po_increment_lines)
         )
 
     eff_db_str = str(db_path) if db_path else None

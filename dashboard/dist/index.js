@@ -505,7 +505,7 @@ var ZeroFactoryDashboard = (function(exports) {
 	//#endregion
 	//#region dashboard/src/components/Header.jsx
 	function Header(props) {
-		const { activeView, setActiveView, hasActiveAgents, sessionsList = [], agentsList = [], loadSessions, loadAgents, loadMemories, boards = [], selectedBoard, setSelectedBoard, handleOpenEditBoard, handleOpenEditBoardModal, handleOpenNewBoardModal, handleOpenCronModal, setShowCronModal, loadCronJobs, cronSchedulerEnabled = true, cronJobs = [], handleOpenSettingsModal, setShowSettingsModal, loadSettings, setShowNewTaskModal, setNewTaskForm, isDispatching, handleRunDispatcher, handleDispatch, setupStatus, isTogglingDispatcher, handleStartDispatcher, handleStopDispatcher, loadBoards, loadTasksAndStats } = props;
+		const { activeView, setActiveView, hasActiveAgents, sessionsList = [], agentsList = [], loadSessions, loadAgents, loadMemories, boards = [], selectedBoard, setSelectedBoard, handleOpenEditBoard, handleOpenEditBoardModal, handleOpenNewBoardModal, handleOpenCronModal, setShowCronModal, loadCronJobs, cronSchedulerEnabled = true, cronJobs = [], hasUnsavedSettings = false, handleToggleGuide, setShowNewTaskModal, setNewTaskForm, isDispatching, handleRunDispatcher, handleDispatch, setupStatus, isTogglingDispatcher, handleStartDispatcher, handleStopDispatcher, loadBoards, loadTasksAndStats } = props;
 		const isAgentsActive = activeView === "agents" || activeView === "sessions" || activeView === "activities";
 		const agentsHaveActivity = hasActiveAgents || sessionsList.some((s) => s.status === "ongoing" || s.is_active) || agentsList.some((a) => a.is_active);
 		const handleOpenAgents = () => {
@@ -554,13 +554,14 @@ var ZeroFactoryDashboard = (function(exports) {
 				}
 			},
 			{
-				id: "instructions",
-				label: "Instructions",
-				mobileLabel: "Docs",
-				icon: "📖",
-				active: activeView === "instructions",
+				id: "settings",
+				label: "Settings",
+				mobileLabel: "Settings",
+				icon: "⚙️",
+				active: activeView === "settings",
 				pulse: false,
-				onClick: () => setActiveView("instructions")
+				dirty: Boolean(hasUnsavedSettings),
+				onClick: () => setActiveView("settings")
 			}
 		];
 		return React.createElement("header", { className: "space-y-2.5 md:space-y-4 pb-3 md:pb-5 border-b border-slate-800/80" }, React.createElement("div", { className: "flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 md:gap-4" }, React.createElement("div", { className: "flex items-center justify-between md:justify-start gap-2 md:gap-4 min-w-0" }, React.createElement(BoardSelector, {
@@ -587,23 +588,24 @@ var ZeroFactoryDashboard = (function(exports) {
 			"aria-current": item.active ? "page" : void 0,
 			className: "flex items-center gap-2 px-3 h-9 rounded-lg text-xs font-semibold transition-all cursor-pointer relative " + (item.active ? "bg-indigo-600 text-white shadow-xs" : "bg-transparent text-slate-300 hover:text-white hover:bg-slate-800/70"),
 			onClick: item.onClick
-		}, item.icon + " " + item.label, item.pulse && React.createElement("span", { className: "w-2 h-2 rounded-full bg-emerald-400 zfk-pulse-active shrink-0" }))))), React.createElement("div", { className: "flex items-center gap-2 overflow-x-auto zfk-no-scrollbar md:flex-wrap md:justify-end lg:ml-auto" }, selectedBoard && selectedBoard !== "all" && React.createElement("button", {
+		}, item.icon + " " + item.label, item.pulse && React.createElement("span", { className: "w-2 h-2 rounded-full bg-emerald-400 zfk-pulse-active shrink-0" }), item.dirty && React.createElement("span", {
+			className: "w-2 h-2 rounded-full bg-amber-400 shrink-0",
+			title: "Unsaved settings changes"
+		}))))), React.createElement("div", { className: "flex items-center gap-2 overflow-x-auto zfk-no-scrollbar md:flex-wrap md:justify-end lg:ml-auto" }, selectedBoard && selectedBoard !== "all" && React.createElement("button", {
 			type: "button",
 			className: "inline-flex items-center gap-1.5 px-3 h-9 rounded-lg text-xs font-semibold bg-slate-800/80 hover:bg-slate-700/90 text-slate-200 border border-slate-700/80 hover:border-slate-600 shadow-sm transition-all duration-150 cursor-pointer shrink-0",
 			onClick: handleOpenEditBoard || handleOpenEditBoardModal,
 			title: "Edit board settings and manage board"
 		}, "⚙️ Edit Board"), React.createElement("button", {
 			type: "button",
-			className: "inline-flex items-center gap-1.5 px-3 h-9 rounded-lg text-xs font-semibold bg-slate-800/80 hover:bg-slate-700/90 text-slate-200 border border-slate-700/80 hover:border-slate-600 shadow-sm transition-all duration-150 cursor-pointer shrink-0",
+			"aria-pressed": activeView === "instructions",
+			className: "inline-flex items-center gap-1.5 px-3 h-9 rounded-lg text-xs font-semibold border shadow-sm transition-all duration-150 cursor-pointer shrink-0 " + (activeView === "instructions" ? "bg-indigo-600 text-white border-indigo-400" : "bg-slate-800/80 hover:bg-slate-700/90 text-slate-200 border-slate-700/80 hover:border-slate-600"),
 			onClick: () => {
-				if (handleOpenSettingsModal) handleOpenSettingsModal();
-				else {
-					if (loadSettings) loadSettings();
-					if (setShowSettingsModal) setShowSettingsModal(true);
-				}
+				if (handleToggleGuide) handleToggleGuide();
+				else setActiveView(activeView === "instructions" ? "board" : "instructions");
 			},
-			title: "Global Zero Factory configuration (WIP limits, worker caps)"
-		}, "⚙️ Settings"), setupStatus && (handleStartDispatcher || handleStopDispatcher) && React.createElement("button", {
+			title: activeView === "instructions" ? "Return to previous view" : "Zero Factory Architecture & User Guide"
+		}, "📖 Guide"), setupStatus && (handleStartDispatcher || handleStopDispatcher) && React.createElement("button", {
 			type: "button",
 			className: "inline-flex items-center gap-1.5 px-3 h-9 rounded-lg text-xs font-semibold border shadow-sm transition-all duration-150 shrink-0 " + (setupStatus.dispatcher_running ? setupStatus.dispatcher_in_process ? "bg-emerald-950/70 hover:bg-rose-950/70 text-emerald-200 hover:text-rose-200 border-emerald-700/60 hover:border-rose-700/70 cursor-pointer" : "bg-emerald-950/50 text-emerald-200 border-emerald-800/60 cursor-default" : "bg-slate-800/80 hover:bg-emerald-700/80 text-slate-200 hover:text-white border-slate-700/80 hover:border-emerald-600/80 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"),
 			onClick: () => {
@@ -628,7 +630,7 @@ var ZeroFactoryDashboard = (function(exports) {
 		}, "+ New Task"))));
 	}
 	function MobileBottomNav(props) {
-		const { activeView, setActiveView, hasActiveAgents, sessionsList = [], agentsList = [], loadSessions, loadAgents, loadMemories, loadCronJobs, cronSchedulerEnabled = true, cronJobs = [], selectedBoard } = props;
+		const { activeView, setActiveView, hasActiveAgents, sessionsList = [], agentsList = [], loadSessions, loadAgents, loadMemories, loadCronJobs, cronSchedulerEnabled = true, cronJobs = [], hasUnsavedSettings = false, selectedBoard } = props;
 		const isAgentsActive = activeView === "agents" || activeView === "sessions" || activeView === "activities";
 		const agentsHaveActivity = hasActiveAgents || sessionsList.some((s) => s.status === "ongoing" || s.is_active) || agentsList.some((a) => a.is_active);
 		const navItems = [
@@ -660,12 +662,13 @@ var ZeroFactoryDashboard = (function(exports) {
 				}
 			},
 			{
-				id: "instructions",
-				label: "Docs",
-				icon: "📖",
-				active: activeView === "instructions",
+				id: "settings",
+				label: "Settings",
+				icon: "⚙️",
+				active: activeView === "settings",
 				pulse: false,
-				onClick: () => setActiveView("instructions")
+				dirty: Boolean(hasUnsavedSettings),
+				onClick: () => setActiveView("settings")
 			}
 		];
 		return React.createElement("nav", {
@@ -680,7 +683,10 @@ var ZeroFactoryDashboard = (function(exports) {
 		}, React.createElement("span", {
 			className: "text-sm leading-none",
 			"aria-hidden": "true"
-		}, item.icon), React.createElement("span", { className: "leading-none truncate" }, item.label), item.pulse && React.createElement("span", { className: "absolute top-1.5 right-3 w-1.5 h-1.5 rounded-full bg-emerald-400 zfk-pulse-active" })))));
+		}, item.icon), React.createElement("span", { className: "leading-none truncate" }, item.label), item.pulse && React.createElement("span", { className: "absolute top-1.5 right-3 w-1.5 h-1.5 rounded-full bg-emerald-400 zfk-pulse-active" }), item.dirty && React.createElement("span", {
+			className: "absolute top-1.5 right-3 w-1.5 h-1.5 rounded-full bg-amber-400",
+			title: "Unsaved settings changes"
+		})))));
 	}
 	//#endregion
 	//#region dashboard/src/utils/icons.js
@@ -2181,7 +2187,7 @@ var ZeroFactoryDashboard = (function(exports) {
 	}
 	//#endregion
 	//#region dashboard/src/views/InstructionsView.jsx
-	function InstructionsView({ instructionTab, setInstructionTab, setActiveView }) {
+	function InstructionsView({ instructionTab, setInstructionTab, setActiveView, previousView = "board", onBack }) {
 		const renderOverviewSection = () => {
 			return React.createElement("div", { className: "space-y-6" }, React.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" }, [
 				{
@@ -2626,8 +2632,8 @@ var ZeroFactoryDashboard = (function(exports) {
 					desc: "Supervises the Kanban board, drafts technical specifications in triage, decomposes user epics into atomic tickets, schedules task execution, and detects stuck or hung worker processes.",
 					responsibilities: [
 						"Drafts end-to-end technical specifications, system contracts, and acceptance criteria in Triage",
-						"Autonomously scans projects via Codebase Improvement Scanner using the Ponytail ladder of laziness to file evidence-backed Todo tasks for zf-builder",
-						"Optionally runs Scheduled PO Ideation (off by default) to propose at most 1 grounded P3 feature card in Human: triage using a <= 32 KB multi-repo pre-digest",
+						"Autonomously scans projects via Codebase Improvement Scanner strictly for technical debt (Ponytail ladder of laziness — never new product features) to file evidence-backed Todo tasks for zf-builder",
+						"Optionally runs Scheduled PO Ideation (off by default) to propose at most 1 grounded P3 big-feature vertical slice (~300–600 net LOC) in Human: triage using a <= 32 KB multi-repo pre-digest with follow-up increment continuity",
 						"Audits repository for dead code (Rung 1), stdlib reuse (Rungs 2-3), and anti-overengineering (Rung 6)",
 						"Decomposes high-level goals into structured sub-tasks using kanban_decomposer",
 						"Diagnoses failure logs and executes autonomous self-recovery for stuck tasks (strictly capped at 1 attempt)",
@@ -2866,7 +2872,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			].map((t, idx) => React.createElement("div", {
 				key: idx,
 				className: "p-3 rounded-xl border space-y-1.5 shadow-sm " + t.color
-			}, React.createElement("span", { className: "font-bold font-mono text-xs block" }, t.cat), React.createElement("p", { className: "text-[11px] text-slate-200 leading-snug m-0 font-normal" }, t.desc)))), React.createElement("div", { className: "p-4 bg-indigo-950/40 border border-indigo-600/60 rounded-xl space-y-2 text-xs" }, React.createElement("div", { className: "font-bold text-indigo-200 text-xs flex items-center gap-2" }, "🎯 Automatic Agent Injection:"), React.createElement("p", { className: "text-slate-100 text-xs leading-relaxed m-0 font-normal" }, "Before ", React.createElement("strong", { className: "text-white" }, "zf-builder"), " or ", React.createElement("strong", { className: "text-white" }, "zf-reviewer"), " launches, the dispatcher runs hybrid SQLite FTS5 BM25 + file-path overlap retrieval filtered by active status and agent role_scope. Matched conventions and gotchas are injected intact (no truncation) into the prompt."))), React.createElement("div", { className: "bg-slate-900/70 border border-slate-700/80 rounded-2xl p-4 sm:p-6 space-y-4 shadow-md" }, React.createElement("h3", { className: "text-base font-bold text-white m-0 flex items-center gap-2 tracking-wide" }, React.createElement("span", null, "⚙️"), "Configuration & Settings"), React.createElement("p", { className: "text-xs text-slate-100 leading-relaxed m-0 font-normal" }, "Memory engine settings are easily accessible in the Dashboard ", React.createElement("strong", { className: "text-white" }, "Settings Modal"), " (top navigation bar):"), React.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-3 text-xs" }, React.createElement("div", { className: "p-3.5 bg-slate-950/80 border border-slate-700/80 rounded-xl space-y-1" }, React.createElement("div", { className: "font-mono font-bold text-indigo-300" }, "auto_record_memory"), React.createElement("p", { className: "text-slate-200 m-0 font-normal" }, "Global switch to auto-extract structured GOTCHA:/CONVENTION:/DECISION: notes from feedback.")), React.createElement("div", { className: "p-3.5 bg-slate-950/80 border border-slate-700/80 rounded-xl space-y-1" }, React.createElement("div", { className: "font-mono font-bold text-indigo-300" }, "status & superseded_by"), React.createElement("p", { className: "text-slate-200 m-0 font-normal" }, "Tracks active, needs_reverify, and superseded lifecycle states so outdated rules never pollute prompts.")), React.createElement("div", { className: "p-3.5 bg-slate-950/80 border border-slate-700/80 rounded-xl space-y-1" }, React.createElement("div", { className: "font-mono font-bold text-indigo-300" }, "role_scope & scope_paths"), React.createElement("p", { className: "text-slate-200 m-0 font-normal" }, "Scopes memories to specific profiles (e.g. zf-reviewer) and repo paths for targeted recall and Git staleness checks.")), React.createElement("div", { className: "p-3.5 bg-slate-950/80 border border-slate-700/80 rounded-xl space-y-1" }, React.createElement("div", { className: "font-mono font-bold text-indigo-300" }, "Auto-Record Toggle"), React.createElement("p", { className: "text-slate-200 m-0 font-normal" }, "Per-board override button in Agents -> Repository Memory sub-tab header.")))));
+			}, React.createElement("span", { className: "font-bold font-mono text-xs block" }, t.cat), React.createElement("p", { className: "text-[11px] text-slate-200 leading-snug m-0 font-normal" }, t.desc)))), React.createElement("div", { className: "p-4 bg-indigo-950/40 border border-indigo-600/60 rounded-xl space-y-2 text-xs" }, React.createElement("div", { className: "font-bold text-indigo-200 text-xs flex items-center gap-2" }, "🎯 Automatic Agent Injection:"), React.createElement("p", { className: "text-slate-100 text-xs leading-relaxed m-0 font-normal" }, "Before ", React.createElement("strong", { className: "text-white" }, "zf-builder"), " or ", React.createElement("strong", { className: "text-white" }, "zf-reviewer"), " launches, the dispatcher runs hybrid SQLite FTS5 BM25 + file-path overlap retrieval filtered by active status and agent role_scope. Matched conventions and gotchas are injected intact (no truncation) into the prompt."))), React.createElement("div", { className: "bg-slate-900/70 border border-slate-700/80 rounded-2xl p-4 sm:p-6 space-y-4 shadow-md" }, React.createElement("h3", { className: "text-base font-bold text-white m-0 flex items-center gap-2 tracking-wide" }, React.createElement("span", null, "⚙️"), "Configuration & Settings"), React.createElement("p", { className: "text-xs text-slate-100 leading-relaxed m-0 font-normal" }, "Memory engine settings are easily accessible in the Dashboard ", React.createElement("strong", { className: "text-white" }, "Settings Tab"), " (top navigation bar):"), React.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-3 text-xs" }, React.createElement("div", { className: "p-3.5 bg-slate-950/80 border border-slate-700/80 rounded-xl space-y-1" }, React.createElement("div", { className: "font-mono font-bold text-indigo-300" }, "auto_record_memory"), React.createElement("p", { className: "text-slate-200 m-0 font-normal" }, "Global switch to auto-extract structured GOTCHA:/CONVENTION:/DECISION: notes from feedback.")), React.createElement("div", { className: "p-3.5 bg-slate-950/80 border border-slate-700/80 rounded-xl space-y-1" }, React.createElement("div", { className: "font-mono font-bold text-indigo-300" }, "status & superseded_by"), React.createElement("p", { className: "text-slate-200 m-0 font-normal" }, "Tracks active, needs_reverify, and superseded lifecycle states so outdated rules never pollute prompts.")), React.createElement("div", { className: "p-3.5 bg-slate-950/80 border border-slate-700/80 rounded-xl space-y-1" }, React.createElement("div", { className: "font-mono font-bold text-indigo-300" }, "role_scope & scope_paths"), React.createElement("p", { className: "text-slate-200 m-0 font-normal" }, "Scopes memories to specific profiles (e.g. zf-reviewer) and repo paths for targeted recall and Git staleness checks.")), React.createElement("div", { className: "p-3.5 bg-slate-950/80 border border-slate-700/80 rounded-xl space-y-1" }, React.createElement("div", { className: "font-mono font-bold text-indigo-300" }, "Auto-Record Toggle"), React.createElement("p", { className: "text-slate-200 m-0 font-normal" }, "Per-board override button in Agents -> Repository Memory sub-tab header.")))));
 		};
 		const renderCliSection = () => {
 			return React.createElement("div", { className: "space-y-5" }, [
@@ -3074,15 +3080,15 @@ var ZeroFactoryDashboard = (function(exports) {
 					title: "Improvement Scanner (Tech Debt -> Todo)",
 					interval: "On Idle (15m base, up to 24h backoff)",
 					tokens: "0 Tokens when Busy / Backoff",
-					desc: "Opt-in per board (DEFAULT_SCAN_ON_IDLE = false). Evaluated deterministically in dispatcher Step 4a (evaluate_idle_scan_wake_gate) with a global 1-scanner cap, durable SQLite KV state, composite remote HEAD-SHA reset, and capped exponential no-op backoff up to 24h. Manual Run Now works even while scan_on_idle is off (still enforcing mutual exclusion and global LLM capacity). Wakes zf-orchestrator (using Global Max Turns, default 100, 600s timeout) to file up to remaining max_todo slots or exit cleanly with 0 tasks.",
+					desc: "Opt-in per board (DEFAULT_SCAN_ON_IDLE = false). Strictly focused on technical debt & internal code health (dead code, real bugs, duplicate logic, dependency bloat, net-LOC simplifications — never new product features). Evaluated deterministically in dispatcher Step 4a (evaluate_idle_scan_wake_gate) with a global 1-scanner cap, durable SQLite KV state, composite remote HEAD-SHA reset, and capped exponential no-op backoff up to 24h. Manual Run Now works even while scan_on_idle is off (still enforcing mutual exclusion and global LLM capacity). Wakes zf-orchestrator (using Global Max Turns, default 100, 600s timeout) to file up to remaining max_todo slots or exit cleanly with 0 tasks.",
 					badge: "Wake-Gate • zf-orchestrator"
 				},
 				{
 					id: "zero-factory-po-ideation-{slug}",
-					title: "PO Ideation (Product Proposals -> Human: triage)",
+					title: "PO Ideation (Big Features -> Human: triage)",
 					interval: "Every 24h (Opt-In, 6–168h)",
 					tokens: "0 Tokens when Suppressed",
-					desc: "Off by default; opt in per board in Cron Automation. Evaluates a 6-gate zero-token wake-gate (enabled, no active PO/scanner worker, no unapproved PO proposal pending, cadence elapsed, no queued P0–P2 triage/recovery work, global LLM capacity). Builds a synchronous <= 32 KB pre-digest (board description, ROADMAP.md, openwiki/quickstart.md, recent tasks, and rejected_proposal memories) and wakes zf-orchestrator (using Global Max Turns, default 100, 600s timeout) to file at most 1 P3 proposal in Human: triage (or route into Auto EGM if enabled). Dismissing a proposal records a SQLite-only rejected_proposal memory to prevent repeat ideas.",
+					desc: "Off by default; opt in per board in Cron Automation. Strictly focused on major user-facing product features (never tech debt or minor polish), framed with the full Big Feature Vision and scoped to a single shippable ~300–600 net LOC vertical slice (with depth-first Planned Follow-up Increments continuity across runs). Evaluates a 6-gate zero-token wake-gate (enabled, no active PO/scanner worker, no unapproved PO proposal pending, cadence elapsed, no queued P0–P2 triage/recovery work, global LLM capacity). Builds a synchronous <= 32 KB pre-digest (board description, ROADMAP.md, openwiki/quickstart.md, recent PO increment plans, recent tasks, and rejected_proposal memories) and wakes zf-orchestrator (using Global Max Turns, default 100, 600s timeout) to file at most 1 P3 proposal in Human: triage (or route into Auto EGM if enabled, preserving Increment scope). Dismissing a proposal records a SQLite-only rejected_proposal memory to prevent repeat ideas.",
 					badge: "Opt-In • zf-orchestrator"
 				},
 				{
@@ -3106,7 +3112,7 @@ var ZeroFactoryDashboard = (function(exports) {
 				className: "bg-slate-900/70 border border-slate-700/80 rounded-2xl p-5 space-y-3 shadow-md"
 			}, React.createElement("div", { className: "flex flex-col md:flex-row md:items-center justify-between gap-2.5" }, React.createElement("div", { className: "space-y-1.5" }, React.createElement("h3", { className: "text-base font-bold text-white m-0 tracking-wide" }, job.title), React.createElement("span", { className: "text-xs font-mono text-indigo-200 bg-slate-950 px-2.5 py-1 rounded-md border border-slate-700 font-bold select-all inline-block break-all" }, job.id)), React.createElement("div", { className: "flex items-center gap-2.5 flex-wrap" }, React.createElement("span", { className: "text-xs font-bold px-3 py-1 rounded-full bg-emerald-900/90 text-emerald-100 border border-emerald-500/70 font-mono shadow-xs" }, job.tokens), React.createElement("span", { className: "text-xs font-bold px-3 py-1 rounded-full bg-slate-800 text-slate-100 border border-slate-600 font-mono shadow-xs" }, job.interval))), React.createElement("p", { className: "text-xs text-slate-100 leading-relaxed m-0 font-normal" }, job.desc))));
 		};
-		return React.createElement("div", { className: "space-y-6 pb-12 max-w-[1400px] mx-auto" }, React.createElement("div", { className: "relative overflow-hidden bg-gradient-to-br from-indigo-950/70 via-slate-900/90 to-purple-950/60 border border-slate-700/90 rounded-2xl p-4 sm:p-6 md:p-8 shadow-2xl" }, React.createElement("div", { className: "flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10" }, React.createElement("div", { className: "space-y-3.5" }, React.createElement("div", { className: "flex items-center gap-2.5 flex-wrap" }, React.createElement("span", { className: "px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-amber-950/80 text-amber-300 border border-amber-600/70 font-mono shadow-xs" }, "⚡ Active Beta"), React.createElement("span", { className: "px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-indigo-900/80 text-indigo-100 border border-indigo-500/60 font-mono shadow-xs" }, "Hermes Plugin"), React.createElement("span", { className: "px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-900/80 text-emerald-100 border border-emerald-500/60 font-mono shadow-xs" }, "Zero-Token Idle Watchdogs"), React.createElement("span", { className: "px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-purple-900/80 text-purple-100 border border-purple-500/60 font-mono shadow-xs" }, "Thematic Review")), React.createElement("h2", { className: "text-2xl md:text-3xl font-extrabold text-white tracking-tight m-0" }, "Zero Factory Architecture & User Guide"), React.createElement("p", { className: "text-xs md:text-sm text-slate-200 max-w-2xl leading-relaxed m-0 font-normal" }, "A 24/7 autonomous multi-agent software engineering factory built natively for Hermes Agent. Four specialist agent profiles collaborate through a durable SQLite Kanban board to decompose goals, implement features inside isolated Git worktrees, and conduct thematic PR reviews.")))), React.createElement("div", { className: "flex items-start gap-3.5 p-4 md:p-6 rounded-2xl bg-amber-950/40 border border-amber-600/70 text-amber-200 text-xs md:text-sm leading-relaxed shadow-lg" }, React.createElement("span", { className: "text-2xl shrink-0 select-none mt-0.5" }, "⚠️"), React.createElement("div", { className: "space-y-1" }, React.createElement("p", { className: "font-bold text-amber-200 text-sm m-0 flex items-center gap-2" }, "Beta Notice & High-Frequency Changes"), React.createElement("p", { className: "text-amber-300 text-xs md:text-sm m-0 leading-normal" }, "Zero Factory is currently in active beta and undergoing rapid evolution with high-frequency changes. APIs, CLI flags, configuration schemas, agent prompt templates, and internal orchestration mechanics evolve frequently. Please keep your plugin updated regularly."))), React.createElement("div", { className: "flex items-center gap-2 overflow-x-auto zfk-scrollbar pb-2 border-b border-slate-800" }, [
+		const tabs = [
 			{
 				id: "overview",
 				label: "Architecture",
@@ -3147,7 +3153,21 @@ var ZeroFactoryDashboard = (function(exports) {
 				label: "Scheduled Automation",
 				icon: "⏰"
 			}
-		].map((tab) => React.createElement("button", {
+		];
+		const backLabel = {
+			board: "Board",
+			agents: "Agents",
+			cron: "Cron",
+			settings: "Settings"
+		}[previousView] || "Board";
+		return React.createElement("div", { className: "space-y-6 pb-12 max-w-[1400px] mx-auto" }, React.createElement("div", { className: "flex items-center justify-between gap-3 flex-wrap" }, React.createElement("button", {
+			type: "button",
+			className: "inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900/90 hover:bg-slate-800 text-slate-200 hover:text-white border border-slate-700/80 transition-colors cursor-pointer",
+			onClick: () => {
+				if (onBack) onBack();
+				else if (setActiveView) setActiveView(previousView || "board");
+			}
+		}, "← Back to " + backLabel), React.createElement("span", { className: "text-[11px] font-mono text-slate-400" }, "Reference Guide • Zero Factory")), React.createElement("div", { className: "relative overflow-hidden bg-gradient-to-br from-indigo-950/70 via-slate-900/90 to-purple-950/60 border border-slate-700/90 rounded-2xl p-4 sm:p-6 md:p-8 shadow-2xl" }, React.createElement("div", { className: "flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10" }, React.createElement("div", { className: "space-y-3.5" }, React.createElement("div", { className: "flex items-center gap-2.5 flex-wrap" }, React.createElement("span", { className: "px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-amber-950/80 text-amber-300 border border-amber-600/70 font-mono shadow-xs" }, "⚡ Active Beta"), React.createElement("span", { className: "px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-indigo-900/80 text-indigo-100 border border-indigo-500/60 font-mono shadow-xs" }, "Hermes Plugin"), React.createElement("span", { className: "px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-900/80 text-emerald-100 border border-emerald-500/60 font-mono shadow-xs" }, "Zero-Token Idle Watchdogs"), React.createElement("span", { className: "px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-purple-900/80 text-purple-100 border border-purple-500/60 font-mono shadow-xs" }, "Thematic Review")), React.createElement("h2", { className: "text-2xl md:text-3xl font-extrabold text-white tracking-tight m-0" }, "Zero Factory Architecture & User Guide"), React.createElement("p", { className: "text-xs md:text-sm text-slate-200 max-w-2xl leading-relaxed m-0 font-normal" }, "A 24/7 autonomous multi-agent software engineering factory built natively for Hermes Agent. Four specialist agent profiles collaborate through a durable SQLite Kanban board to decompose goals, implement features inside isolated Git worktrees, and conduct thematic PR reviews.")))), React.createElement("div", { className: "flex items-start gap-3.5 p-4 md:p-6 rounded-2xl bg-amber-950/40 border border-amber-600/70 text-amber-200 text-xs md:text-sm leading-relaxed shadow-lg" }, React.createElement("span", { className: "text-2xl shrink-0 select-none mt-0.5" }, "⚠️"), React.createElement("div", { className: "space-y-1" }, React.createElement("p", { className: "font-bold text-amber-200 text-sm m-0 flex items-center gap-2" }, "Beta Notice & High-Frequency Changes"), React.createElement("p", { className: "text-amber-300 text-xs md:text-sm m-0 leading-normal" }, "Zero Factory is currently in active beta and undergoing rapid evolution with high-frequency changes. APIs, CLI flags, configuration schemas, agent prompt templates, and internal orchestration mechanics evolve frequently. Please keep your plugin updated regularly."))), React.createElement("div", { className: "flex items-center gap-2 overflow-x-auto zfk-scrollbar pb-2 border-b border-slate-800" }, tabs.map((tab) => React.createElement("button", {
 			key: tab.id,
 			type: "button",
 			className: "flex items-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all duration-150 cursor-pointer " + (instructionTab === tab.id ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30 border border-indigo-400" : "bg-slate-900/80 text-slate-200 hover:text-white hover:bg-slate-800 border border-slate-700/80 font-medium"),
@@ -4651,7 +4671,7 @@ var ZeroFactoryDashboard = (function(exports) {
 				...editBoardForm,
 				auto_egm_enabled: e.target.checked
 			})
-		})), Boolean(editBoardForm.auto_egm_enabled) && React.createElement("div", { className: "p-2 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] leading-relaxed" }, "⚠️ Auto EGM runs 2 sessions (Elephant draft + Goldfish audit, pinned to default quality, max 2 concurrent EGM tasks per board) and always parks in Human: spec_approval. Legacy parked cards and synced GitHub issues are never auto-dispatched.")), onOpenCronModal && React.createElement("div", { className: "pt-2 border-t border-slate-800/60 flex flex-wrap items-center justify-between gap-2" }, React.createElement("div", null, React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "💡 Scheduled PO Ideation"), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Enable opt-in product proposals and adjust cadence (6–168h) in Cron Automation.")), React.createElement("button", {
+		})), Boolean(editBoardForm.auto_egm_enabled) && React.createElement("div", { className: "p-2 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] leading-relaxed" }, "⚠️ Auto EGM runs 2 sessions (Elephant draft + Goldfish audit, pinned to default quality, max 2 concurrent EGM tasks per board) and always parks in Human: spec_approval. Legacy parked cards and synced GitHub issues are never auto-dispatched.")), onOpenCronModal && React.createElement("div", { className: "pt-2 border-t border-slate-800/60 flex flex-wrap items-center justify-between gap-2" }, React.createElement("div", null, React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "💡 Scheduled PO Ideation"), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Enable opt-in big-feature proposals and adjust cadence (6–168h) in Cron Automation.")), React.createElement("button", {
 			type: "button",
 			onClick: () => onOpenCronModal("po_ideation", editBoardForm.slug || ""),
 			className: "px-3 py-1.5 rounded-lg text-xs font-semibold text-fuchsia-300 hover:text-white bg-fuchsia-950/60 hover:bg-fuchsia-900/70 border border-fuchsia-800/60 transition-colors cursor-pointer shrink-0"
@@ -4670,182 +4690,222 @@ var ZeroFactoryDashboard = (function(exports) {
 		}, "Save Changes"))));
 	}
 	//#endregion
-	//#region dashboard/src/modals/SettingsModal.jsx
-	function SettingsModal(props) {
-		const { showSettingsModal, setShowSettingsModal, settingsForm, setSettingsForm, handleSaveSettings, isSavingSettings, isTestingLangfuse, handleTestLangfuse, langfuseTestResult, showLangfuseSecret, setShowLangfuseSecret, isSyncingProfiles, handleSyncProfiles, syncProfilesResult, syncForce, setSyncForce } = props;
-		if (!showSettingsModal) return null;
-		return React.createElement(Modal, {
-			isOpen: showSettingsModal,
-			onClose: () => setShowSettingsModal(false),
+	//#region dashboard/src/views/SettingsView.jsx
+	function ToggleSwitch({ checked, onChange, ariaLabel }) {
+		return React.createElement("button", {
+			type: "button",
+			role: "switch",
+			"aria-checked": Boolean(checked),
+			"aria-label": ariaLabel,
+			onClick: () => onChange(!checked),
+			className: "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-indigo-500/60 " + (checked ? "bg-indigo-600" : "bg-slate-700")
+		}, React.createElement("span", { className: "pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out " + (checked ? "translate-x-4" : "translate-x-0") }));
+	}
+	function SettingsView(props) {
+		const { settingsForm, setSettingsForm, hasUnsavedSettings = false, handleSaveSettings, handleResetSettings, isSavingSettings = false, isTestingLangfuse = false, handleTestLangfuse, langfuseTestResult, showLangfuseSecret = false, setShowLangfuseSecret, isSyncingProfiles = false, handleSyncProfiles, syncProfilesResult, syncForce = false, setSyncForce } = props;
+		const limitFields = [
+			{
+				key: "max_active_tasks",
+				label: "Max Active Tasks (WIP Limit)",
+				min: 1,
+				step: 1,
+				fallback: 10,
+				help: "Caps total tasks allowed in 'running' across all boards combined. Controls how many git worktrees are prepared from 'todo' to prevent queue and disk flooding. Default: 10."
+			},
+			{
+				key: "max_concurrent_llm_workers",
+				label: "Global Max Concurrent LLM Workers",
+				min: 1,
+				step: 1,
+				fallback: 10,
+				help: "Caps task workers and improvement scans combined across all boards; per-board limits and task WIP still apply. Default: 10."
+			},
+			{
+				key: "max_turns",
+				label: "Global Max Turns (All Agents & Cron Jobs)",
+				min: 1,
+				step: 1,
+				fallback: 100,
+				help: "Single centralized turn cap passed via --max-turns to every spawned task worker, improvement scanner, and PO ideation run. Default: 100."
+			},
+			{
+				key: "done_archive_days",
+				label: "Archive Done Tasks (Days)",
+				min: 0,
+				step: 1,
+				fallback: 7,
+				help: "Collapses Done tasks older than N days into an expandable archive without deleting tasks, comments, or PR history. Default: 7 (0 disables)."
+			},
+			{
+				key: "task_timeout_seconds",
+				label: "Task Timeout (Seconds)",
+				min: 60,
+				step: 60,
+				fallback: 3600,
+				help: "Max running time before an active task worker is considered stuck and reaped. Increase if tasks run long test suites. Default: 3600 (1 hour)."
+			},
+			{
+				key: "inactivity_timeout_seconds",
+				label: "Inactivity Timeout (Seconds)",
+				min: 60,
+				step: 60,
+				fallback: 900,
+				help: "Max idle time with no log output or session update before a worker is reaped. Default: 900 (15 minutes)."
+			}
+		];
+		const automationToggles = [
+			{
+				key: "auto_record_memory",
+				icon: "🧠",
+				label: "Auto-Record Repository Memory",
+				checked: Boolean(settingsForm.auto_record_memory !== false),
+				desc: "Automatically extract and persist gotchas, conventions, and rules when tasks complete or receive review feedback."
+			},
+			{
+				key: "auto_start_dispatcher",
+				icon: "🚀",
+				label: "Auto-Start Dispatcher on Load",
+				checked: Boolean(settingsForm.auto_start_dispatcher),
+				desc: "Automatically start the background dispatcher polling loop when Hermes loads the Zero Factory plugin."
+			},
+			{
+				key: "auto_create_github_issues",
+				icon: "🐙",
+				label: "Auto-Create GitHub Defect Issues",
+				checked: Boolean(settingsForm.auto_create_github_issues),
+				desc: "Automatically publish GitHub issues on hotcode-dev/zerofactory when internal platform defects are reported."
+			}
+		];
+		const renderActionButtons = () => React.createElement("div", { className: "flex items-center gap-2 shrink-0 flex-wrap justify-end" }, hasUnsavedSettings && React.createElement("span", { className: "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-950/70 text-amber-300 border border-amber-700/60" }, React.createElement("span", { className: "w-1.5 h-1.5 rounded-full bg-amber-400" }), "Unsaved changes"), React.createElement("button", {
+			type: "button",
+			disabled: !hasUnsavedSettings || isSavingSettings,
+			onClick: handleResetSettings,
+			className: "px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+		}, "Reset"), React.createElement("button", {
+			type: "submit",
+			disabled: !hasUnsavedSettings || isSavingSettings,
+			className: "px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 transition-colors cursor-pointer shadow-xs shadow-indigo-600/30 disabled:opacity-40 disabled:cursor-not-allowed"
+		}, isSavingSettings ? "Saving..." : "Save Changes"));
+		return React.createElement("form", {
 			onSubmit: handleSaveSettings,
-			title: "Zero Factory Global Settings",
-			subtitle: "System-wide orchestration limits and defaults",
-			icon: "⚙️",
-			bodyClassName: "p-4 sm:p-6 space-y-4 text-xs overflow-y-auto zfk-scrollbar flex-1",
-			footer: React.createElement(React.Fragment, null, React.createElement("button", {
-				type: "button",
-				className: "px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-colors cursor-pointer",
-				onClick: () => setShowSettingsModal(false)
-			}, "Cancel"), React.createElement("button", {
-				type: "submit",
-				disabled: isSavingSettings,
-				className: "px-4 py-1.5 rounded-lg text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-500 transition-colors cursor-pointer shadow-xs shadow-indigo-600/30 disabled:opacity-50"
-			}, isSavingSettings ? "Saving..." : "Save Settings"))
-		}, React.createElement("div", { className: "space-y-1.5" }, React.createElement("label", { className: "block text-xs font-semibold text-slate-300 tracking-wide" }, "Max Active Tasks (WIP Limit)"), React.createElement("input", {
+			className: "max-w-5xl mx-auto space-y-5 pb-12"
+		}, React.createElement("div", { className: "bg-slate-900/90 border border-slate-800 rounded-2xl px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg" }, React.createElement("div", { className: "flex items-center gap-3 min-w-0" }, React.createElement("div", { className: "w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-indigo-700 flex items-center justify-center text-white text-base shadow-md shrink-0" }, "⚙️"), React.createElement("div", { className: "min-w-0" }, React.createElement("h2", { className: "text-sm sm:text-base font-bold text-white tracking-tight m-0" }, "Zero Factory Global Settings"), React.createElement("p", { className: "text-[11px] sm:text-xs text-slate-400 m-0 mt-0.5" }, "System-wide orchestration limits, automation defaults, profile sync, and observability"))), renderActionButtons()), React.createElement("section", { className: "bg-slate-900/75 border border-slate-800 rounded-2xl overflow-hidden shadow-lg" }, React.createElement("div", { className: "px-4 sm:px-6 py-3.5 border-b border-slate-800 bg-slate-900/60" }, React.createElement("h3", { className: "text-xs sm:text-sm font-bold text-white m-0 flex items-center gap-2" }, React.createElement("span", null, "⚡"), "Orchestration Limits & Timeouts"), React.createElement("p", { className: "text-[11px] text-slate-400 m-0 mt-0.5" }, "Concurrency caps, turn budgets, reaper watchdogs, and archive retention applied across all boards.")), React.createElement("div", { className: "p-4 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5" }, limitFields.map((field) => React.createElement("div", {
+			key: field.key,
+			className: "space-y-1.5 bg-slate-950/50 border border-slate-800/80 rounded-xl p-3.5"
+		}, React.createElement("label", {
+			htmlFor: "zf-setting-" + field.key,
+			className: "block text-xs font-semibold text-slate-200 tracking-wide"
+		}, field.label), React.createElement("input", {
+			id: "zf-setting-" + field.key,
 			type: "number",
-			min: 1,
-			step: 1,
-			className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors",
-			value: settingsForm.max_active_tasks ?? 10,
+			min: field.min,
+			step: field.step,
+			className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors",
+			value: settingsForm[field.key] ?? field.fallback,
 			onChange: (e) => setSettingsForm({
 				...settingsForm,
-				max_active_tasks: e.target.value
+				[field.key]: e.target.value
 			})
-		}), React.createElement("p", { className: "text-[11px] text-slate-400 m-0 leading-relaxed" }, "Caps total tasks allowed in 'running' across all boards combined. Controls how many git worktrees are prepared from 'todo' to prevent queue and disk flooding. Default: 10.")), React.createElement("div", { className: "space-y-1.5" }, React.createElement("label", { className: "block text-xs font-semibold text-slate-300 tracking-wide" }, "Global Max Concurrent LLM Workers"), React.createElement("input", {
-			type: "number",
-			min: 1,
-			step: 1,
-			className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors",
-			value: settingsForm.max_concurrent_llm_workers ?? 10,
-			onChange: (e) => setSettingsForm({
+		}), React.createElement("p", { className: "text-[11px] text-slate-400 m-0 leading-relaxed" }, field.help))))), React.createElement("section", { className: "bg-slate-900/75 border border-slate-800 rounded-2xl overflow-hidden shadow-lg" }, React.createElement("div", { className: "px-4 sm:px-6 py-3.5 border-b border-slate-800 bg-slate-900/60" }, React.createElement("h3", { className: "text-xs sm:text-sm font-bold text-white m-0 flex items-center gap-2" }, React.createElement("span", null, "🎛️"), "Automation & Defaults"), React.createElement("p", { className: "text-[11px] text-slate-400 m-0 mt-0.5" }, "System-wide toggles for memory extraction, dispatcher autostart, and defect reporting.")), React.createElement("div", { className: "divide-y divide-slate-800/80" }, automationToggles.map((item) => React.createElement("div", {
+			key: item.key,
+			className: "px-4 sm:px-6 py-4 flex items-center justify-between gap-4"
+		}, React.createElement("div", { className: "min-w-0" }, React.createElement("div", { className: "flex items-center gap-1.5" }, React.createElement("span", { className: "text-sm" }, item.icon), React.createElement("span", { className: "text-xs font-semibold text-slate-200 tracking-wide" }, item.label)), React.createElement("p", { className: "text-[11px] text-slate-400 m-0 leading-relaxed mt-0.5" }, item.desc)), React.createElement(ToggleSwitch, {
+			checked: item.checked,
+			ariaLabel: item.label,
+			onChange: (nextVal) => setSettingsForm({
 				...settingsForm,
-				max_concurrent_llm_workers: e.target.value
+				[item.key]: nextVal
 			})
-		}), React.createElement("p", { className: "text-[11px] text-slate-400 m-0 leading-relaxed" }, "Caps task workers and improvement scans combined across all boards; per-board limits and task WIP still apply. Default: 10.")), React.createElement("div", { className: "space-y-1.5" }, React.createElement("label", { className: "block text-xs font-semibold text-slate-300 tracking-wide" }, "Global Max Turns (All Agents & Cron Jobs)"), React.createElement("input", {
-			type: "number",
-			min: 1,
-			step: 1,
-			className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors",
-			value: settingsForm.max_turns ?? 100,
-			onChange: (e) => setSettingsForm({
-				...settingsForm,
-				max_turns: e.target.value
-			})
-		}), React.createElement("p", { className: "text-[11px] text-slate-400 m-0 leading-relaxed" }, "Single centralized turn cap passed via --max-turns to every spawned task worker, improvement scanner, and PO ideation run. Default: 100.")), React.createElement("div", { className: "space-y-1.5" }, React.createElement("label", { className: "block text-xs font-semibold text-slate-300 tracking-wide" }, "Task Timeout (Seconds)"), React.createElement("input", {
-			type: "number",
-			min: 60,
-			step: 60,
-			className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors",
-			value: settingsForm.task_timeout_seconds ?? 3600,
-			onChange: (e) => setSettingsForm({
-				...settingsForm,
-				task_timeout_seconds: e.target.value
-			})
-		}), React.createElement("p", { className: "text-[11px] text-slate-400 m-0 leading-relaxed" }, "Max running time before an active task worker is considered stuck and reaped. Increase if tasks run long test suites. Default: 3600 (1 hour).")), React.createElement("div", { className: "space-y-1.5" }, React.createElement("label", { className: "block text-xs font-semibold text-slate-300 tracking-wide" }, "Inactivity Timeout (Seconds)"), React.createElement("input", {
-			type: "number",
-			min: 60,
-			step: 60,
-			className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors",
-			value: settingsForm.inactivity_timeout_seconds ?? 900,
-			onChange: (e) => setSettingsForm({
-				...settingsForm,
-				inactivity_timeout_seconds: e.target.value
-			})
-		}), React.createElement("p", { className: "text-[11px] text-slate-400 m-0 leading-relaxed" }, "Max idle time with no log output or session update before a worker is reaped. Default: 900 (15 minutes).")), React.createElement("div", { className: "space-y-1.5" }, React.createElement("label", { className: "block text-xs font-semibold text-slate-300 tracking-wide" }, "Archive Done Tasks (Days)"), React.createElement("input", {
-			type: "number",
-			min: 0,
-			step: 1,
-			className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors",
-			value: settingsForm.done_archive_days ?? 7,
-			onChange: (e) => setSettingsForm({
-				...settingsForm,
-				done_archive_days: e.target.value
-			})
-		}), React.createElement("p", { className: "text-[11px] text-slate-400 m-0 leading-relaxed" }, "Collapses Done tasks older than N days into an expandable archive without deleting tasks, comments, or PR history. Default: 7 (0 disables).")), React.createElement("div", { className: "pt-2 border-t border-slate-800/80 space-y-3" }, React.createElement("div", { className: "flex items-center justify-between" }, React.createElement("div", null, React.createElement("div", { className: "flex items-center gap-1.5" }, React.createElement("span", { className: "text-sm" }, "🧠"), React.createElement("label", { className: "block text-xs font-semibold text-slate-200 tracking-wide" }, "Auto-Record Repository Memory")), React.createElement("p", { className: "text-[11px] text-slate-400 m-0 leading-relaxed mt-0.5" }, "Automatically extract and persist gotchas, conventions, and rules when tasks complete or receive review feedback.")), React.createElement("input", {
-			type: "checkbox",
-			className: "h-4 w-4 rounded border-slate-700 bg-slate-950 text-indigo-600 focus:ring-indigo-500 cursor-pointer",
-			checked: Boolean(settingsForm.auto_record_memory !== false),
-			onChange: (e) => setSettingsForm({
-				...settingsForm,
-				auto_record_memory: e.target.checked
-			})
-		})), React.createElement("div", { className: "flex items-center justify-between pt-1" }, React.createElement("div", null, React.createElement("div", { className: "flex items-center gap-1.5" }, React.createElement("span", { className: "text-sm" }, "🚀"), React.createElement("label", { className: "block text-xs font-semibold text-slate-200 tracking-wide" }, "Auto-Start Dispatcher on Load")), React.createElement("p", { className: "text-[11px] text-slate-400 m-0 leading-relaxed mt-0.5" }, "Automatically start the background dispatcher polling loop when Hermes loads the Zero Factory plugin.")), React.createElement("input", {
-			type: "checkbox",
-			className: "h-4 w-4 rounded border-slate-700 bg-slate-950 text-indigo-600 focus:ring-indigo-500 cursor-pointer",
-			checked: Boolean(settingsForm.auto_start_dispatcher),
-			onChange: (e) => setSettingsForm({
-				...settingsForm,
-				auto_start_dispatcher: e.target.checked
-			})
-		})), React.createElement("div", { className: "flex items-center justify-between pt-1" }, React.createElement("div", null, React.createElement("div", { className: "flex items-center gap-1.5" }, React.createElement("span", { className: "text-sm" }, "🐙"), React.createElement("label", { className: "block text-xs font-semibold text-slate-200 tracking-wide" }, "Auto-Create GitHub Defect Issues")), React.createElement("p", { className: "text-[11px] text-slate-400 m-0 leading-relaxed mt-0.5" }, "Automatically publish GitHub issues on hotcode-dev/zerofactory when internal platform defects are reported.")), React.createElement("input", {
-			type: "checkbox",
-			className: "h-4 w-4 rounded border-slate-700 bg-slate-950 text-indigo-600 focus:ring-indigo-500 cursor-pointer",
-			checked: Boolean(settingsForm.auto_create_github_issues),
-			onChange: (e) => setSettingsForm({
-				...settingsForm,
-				auto_create_github_issues: e.target.checked
-			})
-		}))), React.createElement("div", { className: "pt-2 border-t border-slate-800/80 space-y-3" }, React.createElement("div", { className: "flex items-start justify-between gap-3" }, React.createElement("div", null, React.createElement("div", { className: "flex items-center gap-1.5" }, React.createElement("span", { className: "text-sm" }, "🤖"), React.createElement("label", { className: "block text-xs font-semibold text-slate-200 tracking-wide" }, "Agent Profiles & Skills")), React.createElement("p", { className: "text-[11px] text-slate-400 m-0 leading-relaxed mt-0.5" }, "Synchronize SOUL.md prompts, skills, and non-secret root model/providers/reasoning settings across zf-orchestrator, zf-goldfish, zf-builder, and zf-reviewer in ~/.hermes/profiles/ (preserves profile plugins, MCP servers, toolsets, and .env).")), React.createElement("button", {
+		}))))), React.createElement("section", { className: "bg-slate-900/75 border border-slate-800 rounded-2xl overflow-hidden shadow-lg" }, React.createElement("div", { className: "px-4 sm:px-6 py-3.5 border-b border-slate-800 bg-slate-900/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3" }, React.createElement("div", null, React.createElement("h3", { className: "text-xs sm:text-sm font-bold text-white m-0 flex items-center gap-2" }, React.createElement("span", null, "🤖"), "Agent Profiles & Skills"), React.createElement("p", { className: "text-[11px] text-slate-400 m-0 mt-0.5" }, "Synchronize SOUL.md prompts, skills, and non-secret root model/providers/reasoning settings across zf-orchestrator, zf-goldfish, zf-builder, and zf-reviewer.")), React.createElement("button", {
 			type: "button",
 			disabled: isSyncingProfiles,
 			onClick: handleSyncProfiles,
-			className: "px-3 py-1.5 rounded-lg bg-indigo-600/90 hover:bg-indigo-600 text-white font-medium text-xs border border-indigo-500/30 flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 shrink-0 shadow-xs shadow-indigo-600/20"
-		}, isSyncingProfiles ? React.createElement("span", { className: "animate-spin text-xs inline-block" }, "⏳") : React.createElement("span", { className: "text-xs" }, "🔄"), isSyncingProfiles ? "Syncing..." : "Sync Profiles")), React.createElement("div", { className: "flex items-center justify-between text-[11px] text-slate-400 pt-0.5" }, React.createElement("label", { className: "flex items-center gap-1.5 cursor-pointer hover:text-slate-300 transition-colors" }, React.createElement("input", {
+			className: "px-3.5 py-1.5 rounded-lg bg-indigo-600/90 hover:bg-indigo-600 text-white font-semibold text-xs border border-indigo-500/30 inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 shrink-0 self-start sm:self-auto shadow-xs shadow-indigo-600/20"
+		}, isSyncingProfiles ? React.createElement("span", { className: "zfk-spinning text-xs inline-block" }, "⏳") : React.createElement("span", { className: "text-xs" }, "🔄"), isSyncingProfiles ? "Syncing..." : "Sync Profiles")), React.createElement("div", { className: "p-4 sm:p-6 space-y-3" }, React.createElement("p", { className: "text-[11px] text-slate-400 m-0 leading-relaxed" }, "Updates isolated profile templates under ~/.hermes/profiles/ while preserving profile plugins, MCP servers, toolsets, and .env secrets."), React.createElement("div", { className: "flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-slate-300" }, React.createElement("label", { className: "inline-flex items-center gap-2 cursor-pointer hover:text-white transition-colors" }, React.createElement("input", {
 			type: "checkbox",
 			className: "h-3.5 w-3.5 rounded border-slate-700 bg-slate-950 text-indigo-600 focus:ring-indigo-500 cursor-pointer",
 			checked: Boolean(syncForce),
 			onChange: (e) => setSyncForce(e.target.checked)
-		}), React.createElement("span", null, "Force overwrite config.yaml with defaults")), React.createElement("span", { className: "text-[10px] text-slate-500 font-mono" }, "hermes zerofactory sync-profiles")), syncProfilesResult && React.createElement("div", { className: `text-[11px] px-2.5 py-1.5 rounded border ${syncProfilesResult.ok ? "bg-emerald-950/40 border-emerald-800/60 text-emerald-300" : "bg-rose-950/40 border-rose-800/60 text-rose-300"}` }, (syncProfilesResult.ok ? "✓ " : "✕ ") + syncProfilesResult.message)), React.createElement("div", { className: "pt-2 border-t border-slate-800/80 space-y-3" }, React.createElement("div", { className: "flex items-center justify-between" }, React.createElement("div", null, React.createElement("div", { className: "flex items-center gap-1.5" }, React.createElement("span", { className: "text-sm" }, "🔭"), React.createElement("label", { className: "block text-xs font-semibold text-slate-200 tracking-wide" }, "Langfuse Observability & Tracing")), React.createElement("p", { className: "text-[11px] text-slate-400 m-0 leading-relaxed mt-0.5" }, "Trace LLM calls, tool executions, latencies, and token costs across all agent profiles.")), React.createElement("input", {
-			type: "checkbox",
-			className: "h-4 w-4 rounded border-slate-700 bg-slate-950 text-indigo-600 focus:ring-indigo-500 cursor-pointer",
+		}), React.createElement("span", null, "Force overwrite config.yaml with defaults")), React.createElement("span", { className: "text-[10px] text-slate-400 font-mono bg-slate-950 border border-slate-800 px-2.5 py-1 rounded-md self-start sm:self-auto" }, "hermes zerofactory sync-profiles")), syncProfilesResult && React.createElement("div", { className: "text-[11px] px-3 py-2 rounded-lg border " + (syncProfilesResult.ok ? "bg-emerald-950/40 border-emerald-800/60 text-emerald-300" : "bg-rose-950/40 border-rose-800/60 text-rose-300") }, (syncProfilesResult.ok ? "✓ " : "✕ ") + syncProfilesResult.message))), React.createElement("section", { className: "bg-slate-900/75 border border-slate-800 rounded-2xl overflow-hidden shadow-lg" }, React.createElement("div", { className: "px-4 sm:px-6 py-3.5 border-b border-slate-800 bg-slate-900/60 flex items-center justify-between gap-4" }, React.createElement("div", { className: "min-w-0" }, React.createElement("h3", { className: "text-xs sm:text-sm font-bold text-white m-0 flex items-center gap-2" }, React.createElement("span", null, "🔭"), "Langfuse Observability & Tracing"), React.createElement("p", { className: "text-[11px] text-slate-400 m-0 mt-0.5" }, "Trace LLM calls, tool executions, latencies, and token costs across all agent profiles.")), React.createElement(ToggleSwitch, {
 			checked: Boolean(settingsForm.langfuse_enabled),
-			onChange: (e) => setSettingsForm({
+			ariaLabel: "Enable Langfuse Observability & Tracing",
+			onChange: (nextVal) => setSettingsForm({
 				...settingsForm,
-				langfuse_enabled: e.target.checked
+				langfuse_enabled: nextVal
 			})
-		})), settingsForm.langfuse_enabled && React.createElement("div", { className: "space-y-3 pt-1 bg-slate-950/60 p-3 rounded-lg border border-slate-800/70" }, React.createElement("div", { className: "space-y-1" }, React.createElement("label", { className: "block text-[11px] font-medium text-slate-300" }, "Langfuse Host / Base URL"), React.createElement("input", {
+		})), settingsForm.langfuse_enabled ? React.createElement("div", { className: "p-4 sm:p-6 space-y-4" }, React.createElement("div", { className: "space-y-1.5" }, React.createElement("label", {
+			htmlFor: "zf-setting-langfuse-url",
+			className: "block text-[11px] font-semibold text-slate-300"
+		}, "Langfuse Host / Base URL"), React.createElement("input", {
+			id: "zf-setting-langfuse-url",
 			type: "text",
 			placeholder: "https://cloud.langfuse.com",
-			className: "w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 font-mono",
+			className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 font-mono",
 			value: settingsForm.langfuse_base_url ?? "https://cloud.langfuse.com",
 			onChange: (e) => setSettingsForm({
 				...settingsForm,
 				langfuse_base_url: e.target.value
 			})
-		}), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Cloud instance (https://cloud.langfuse.com) or self-hosted URL (e.g. http://localhost:3000).")), React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-2.5" }, React.createElement("div", { className: "space-y-1" }, React.createElement("label", { className: "block text-[11px] font-medium text-slate-300" }, "Public Key"), React.createElement("input", {
+		}), React.createElement("p", { className: "text-[11px] text-slate-500 m-0" }, "Cloud instance (https://cloud.langfuse.com) or self-hosted URL (e.g. http://localhost:3000).")), React.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-4" }, React.createElement("div", { className: "space-y-1.5" }, React.createElement("label", {
+			htmlFor: "zf-setting-langfuse-pk",
+			className: "block text-[11px] font-semibold text-slate-300"
+		}, "Public Key"), React.createElement("input", {
+			id: "zf-setting-langfuse-pk",
 			type: "text",
 			placeholder: "pk-lf-...",
-			className: "w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 font-mono",
+			className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 font-mono",
 			value: settingsForm.langfuse_public_key ?? "",
 			onChange: (e) => setSettingsForm({
 				...settingsForm,
 				langfuse_public_key: e.target.value
 			})
-		})), React.createElement("div", { className: "space-y-1" }, React.createElement("div", { className: "flex items-center justify-between" }, React.createElement("label", { className: "block text-[11px] font-medium text-slate-300" }, "Secret Key"), React.createElement("button", {
+		})), React.createElement("div", { className: "space-y-1.5" }, React.createElement("div", { className: "flex items-center justify-between" }, React.createElement("label", {
+			htmlFor: "zf-setting-langfuse-sk",
+			className: "block text-[11px] font-semibold text-slate-300"
+		}, "Secret Key"), React.createElement("button", {
 			type: "button",
-			className: "text-[10px] text-slate-400 hover:text-slate-200 cursor-pointer",
+			className: "text-[11px] text-slate-400 hover:text-slate-200 cursor-pointer",
 			onClick: () => setShowLangfuseSecret(!showLangfuseSecret)
 		}, showLangfuseSecret ? "Hide" : "Show")), React.createElement("input", {
+			id: "zf-setting-langfuse-sk",
 			type: showLangfuseSecret ? "text" : "password",
 			placeholder: "sk-lf-...",
-			className: "w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 font-mono",
+			className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 font-mono",
 			value: settingsForm.langfuse_secret_key ?? "",
 			onChange: (e) => setSettingsForm({
 				...settingsForm,
 				langfuse_secret_key: e.target.value
 			})
-		}))), React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-2.5" }, React.createElement("div", { className: "space-y-1" }, React.createElement("label", { className: "block text-[11px] font-medium text-slate-300" }, "Environment Tag"), React.createElement("input", {
+		}))), React.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-4" }, React.createElement("div", { className: "space-y-1.5" }, React.createElement("label", {
+			htmlFor: "zf-setting-langfuse-env",
+			className: "block text-[11px] font-semibold text-slate-300"
+		}, "Environment Tag"), React.createElement("input", {
+			id: "zf-setting-langfuse-env",
 			type: "text",
 			placeholder: "zerofactory",
-			className: "w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-indigo-500 font-mono",
+			className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 outline-none focus:border-indigo-500 font-mono",
 			value: settingsForm.langfuse_env ?? "zerofactory",
 			onChange: (e) => setSettingsForm({
 				...settingsForm,
 				langfuse_env: e.target.value
 			})
-		})), React.createElement("div", { className: "space-y-1" }, React.createElement("label", { className: "block text-[11px] font-medium text-slate-300" }, "Content Capture Mode"), React.createElement("select", {
-			className: "w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-indigo-500 cursor-pointer",
+		})), React.createElement("div", { className: "space-y-1.5" }, React.createElement("label", {
+			htmlFor: "zf-setting-langfuse-mode",
+			className: "block text-[11px] font-semibold text-slate-300"
+		}, "Content Capture Mode"), React.createElement("select", {
+			id: "zf-setting-langfuse-mode",
+			className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 outline-none focus:border-indigo-500 cursor-pointer",
 			value: settingsForm.langfuse_capture_mode ?? "sanitized",
 			onChange: (e) => setSettingsForm({
 				...settingsForm,
 				langfuse_capture_mode: e.target.value
 			})
-		}, React.createElement("option", { value: "sanitized" }, "Sanitized (Redact secrets & truncate)"), React.createElement("option", { value: "metadata" }, "Metadata Only (No prompts/outputs)"), React.createElement("option", { value: "full" }, "Full Content (Raw payloads)")))), React.createElement("div", { className: "pt-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-t border-slate-800/60" }, React.createElement("div", { className: "flex items-center gap-1.5 text-[11px]" }, React.createElement("span", { className: "text-emerald-400" }, "✓"), React.createElement("span", { className: "text-slate-400" }, "Syncs to zf-orchestrator, zf-builder, zf-reviewer & root")), React.createElement("div", { className: "flex items-center gap-2" }, React.createElement("button", {
+		}, React.createElement("option", { value: "sanitized" }, "Sanitized (Redact secrets & truncate)"), React.createElement("option", { value: "metadata" }, "Metadata Only (No prompts/outputs)"), React.createElement("option", { value: "full" }, "Full Content (Raw payloads)")))), React.createElement("div", { className: "pt-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 border-t border-slate-800/80" }, React.createElement("div", { className: "flex items-center gap-1.5 text-[11px]" }, React.createElement("span", { className: "text-emerald-400" }, "✓"), React.createElement("span", { className: "text-slate-400" }, "Syncs to zf-orchestrator, zf-builder, zf-reviewer & root")), React.createElement("button", {
 			type: "button",
 			disabled: isTestingLangfuse,
 			onClick: handleTestLangfuse,
-			className: "px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-50"
-		}, isTestingLangfuse ? "Testing..." : "Test Connection"))), langfuseTestResult && React.createElement("div", { className: `text-[11px] px-2.5 py-1.5 rounded border ${langfuseTestResult.ok ? "bg-emerald-950/40 border-emerald-800/60 text-emerald-300" : "bg-rose-950/40 border-rose-800/60 text-rose-300"}` }, (langfuseTestResult.ok ? "✓ " : "✕ ") + langfuseTestResult.message))));
+			className: "px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+		}, isTestingLangfuse ? "Testing..." : "Test Connection")), langfuseTestResult && React.createElement("div", { className: "text-[11px] px-3 py-2 rounded-lg border " + (langfuseTestResult.ok ? "bg-emerald-950/40 border-emerald-800/60 text-emerald-300" : "bg-rose-950/40 border-rose-800/60 text-rose-300") }, (langfuseTestResult.ok ? "✓ " : "✕ ") + langfuseTestResult.message)) : React.createElement("div", { className: "px-4 sm:px-6 py-4 text-xs text-slate-400" }, "Enable tracing above to configure your Langfuse host, API keys, environment tag, and payload capture mode.")), React.createElement("div", { className: "bg-slate-900/80 border border-slate-800 rounded-2xl px-4 sm:px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3" }, React.createElement("p", { className: "text-[11px] text-slate-400 m-0" }, hasUnsavedSettings ? "You have unsaved changes. Click Save Changes to apply them across the dispatcher and agent profiles." : "All global settings are saved and active."), renderActionButtons()));
 	}
 	//#endregion
 	//#region dashboard/src/views/CronView.jsx
@@ -5057,7 +5117,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			return React.createElement("div", {
 				key: job.id,
 				className: "bg-slate-900/90 border " + (job.enabled ? "border-slate-700/80 shadow-sm" : "border-slate-800/50 opacity-75") + " rounded-xl p-4 transition-all duration-150"
-			}, React.createElement("div", { className: "flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800/80" }, React.createElement("div", { className: "flex items-start gap-2.5" }, React.createElement("span", { className: "px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider shrink-0 mt-0.5 " + (isPoIdeation ? "bg-fuchsia-950/80 text-fuchsia-300 border border-fuchsia-800/60" : isScanner ? "bg-purple-950/80 text-purple-300 border border-purple-800/60" : isOpenWiki ? "bg-sky-950/80 text-sky-300 border border-sky-800/60" : isMemory ? "bg-emerald-950/80 text-emerald-300 border border-emerald-800/60" : "bg-indigo-950/80 text-indigo-300 border border-indigo-800/60") }, isPoIdeation ? "PO Ideation" : isScanner ? "Scanner" : isOpenWiki ? "OpenWiki" : isMemory ? "Memory" : "Core"), React.createElement("div", null, React.createElement("h3", { className: "text-sm font-semibold text-white m-0" }, job.name), (isPoIdeation || isScanner) && React.createElement("p", { className: "text-[11px] text-slate-400 m-0 mt-0.5" }, isPoIdeation ? "PO Ideation (Product Proposals -> Human: triage)" : "Improvement Scanner (Tech Debt -> Todo)"), React.createElement("div", { className: "flex flex-wrap items-center gap-2 mt-1 text-[11px] text-slate-400" }, React.createElement("span", { className: "text-[10px] text-slate-400 bg-slate-950/80 px-1.5 py-0.5 rounded border border-slate-800" }, job.id), boardSlug && React.createElement("span", { className: "text-amber-400/90 font-medium" }, "Board: " + boardSlug), job.workdir && React.createElement("span", { className: "truncate max-w-xs text-slate-400 font-mono text-[10px]" }, "📁 " + job.workdir)))), React.createElement("div", { className: "flex items-center gap-2.5 shrink-0 self-end sm:self-auto" }, React.createElement("span", { className: "text-xs font-semibold " + (job.enabled ? "text-emerald-400" : "text-slate-500") }, job.enabled ? "Active" : "Paused"), React.createElement("button", {
+			}, React.createElement("div", { className: "flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800/80" }, React.createElement("div", { className: "flex items-start gap-2.5" }, React.createElement("span", { className: "px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider shrink-0 mt-0.5 " + (isPoIdeation ? "bg-fuchsia-950/80 text-fuchsia-300 border border-fuchsia-800/60" : isScanner ? "bg-purple-950/80 text-purple-300 border border-purple-800/60" : isOpenWiki ? "bg-sky-950/80 text-sky-300 border border-sky-800/60" : isMemory ? "bg-emerald-950/80 text-emerald-300 border border-emerald-800/60" : "bg-indigo-950/80 text-indigo-300 border border-indigo-800/60") }, isPoIdeation ? "PO Ideation" : isScanner ? "Scanner" : isOpenWiki ? "OpenWiki" : isMemory ? "Memory" : "Core"), React.createElement("div", null, React.createElement("h3", { className: "text-sm font-semibold text-white m-0" }, job.name), (isPoIdeation || isScanner) && React.createElement("p", { className: "text-[11px] text-slate-400 m-0 mt-0.5" }, isPoIdeation ? "PO Ideation (Big Features -> Human: triage)" : "Improvement Scanner (Tech Debt -> Todo)"), React.createElement("div", { className: "flex flex-wrap items-center gap-2 mt-1 text-[11px] text-slate-400" }, React.createElement("span", { className: "text-[10px] text-slate-400 bg-slate-950/80 px-1.5 py-0.5 rounded border border-slate-800" }, job.id), boardSlug && React.createElement("span", { className: "text-amber-400/90 font-medium" }, "Board: " + boardSlug), job.workdir && React.createElement("span", { className: "truncate max-w-xs text-slate-400 font-mono text-[10px]" }, "📁 " + job.workdir)))), React.createElement("div", { className: "flex items-center gap-2.5 shrink-0 self-end sm:self-auto" }, React.createElement("span", { className: "text-xs font-semibold " + (job.enabled ? "text-emerald-400" : "text-slate-500") }, job.enabled ? "Active" : "Paused"), React.createElement("button", {
 				type: "button",
 				role: "switch",
 				"aria-checked": job.enabled,
@@ -5445,6 +5505,69 @@ var ZeroFactoryDashboard = (function(exports) {
 	}
 	//#endregion
 	//#region dashboard/src/App.jsx
+	var DEFAULT_SETTINGS_FORM = {
+		max_active_tasks: 10,
+		max_concurrent_llm_workers: 10,
+		max_turns: 100,
+		done_archive_days: 7,
+		task_timeout_seconds: 3600,
+		inactivity_timeout_seconds: 900,
+		langfuse_enabled: false,
+		langfuse_base_url: "https://cloud.langfuse.com",
+		langfuse_public_key: "",
+		langfuse_secret_key: "",
+		langfuse_capture_mode: "sanitized",
+		langfuse_env: "zerofactory",
+		auto_record_memory: true,
+		auto_create_github_issues: false,
+		auto_start_dispatcher: false
+	};
+	function extractSettingsForm(src = {}) {
+		return {
+			max_active_tasks: src.max_active_tasks ?? 10,
+			max_concurrent_llm_workers: src.max_concurrent_llm_workers ?? 10,
+			max_turns: src.max_turns ?? 100,
+			done_archive_days: src.done_archive_days ?? 7,
+			task_timeout_seconds: src.task_timeout_seconds ?? 3600,
+			inactivity_timeout_seconds: src.inactivity_timeout_seconds ?? 900,
+			langfuse_enabled: Boolean(src.langfuse_enabled),
+			langfuse_base_url: src.langfuse_base_url ?? "https://cloud.langfuse.com",
+			langfuse_public_key: src.langfuse_public_key ?? "",
+			langfuse_secret_key: src.langfuse_secret_key ?? "",
+			langfuse_capture_mode: src.langfuse_capture_mode ?? "sanitized",
+			langfuse_env: src.langfuse_env ?? "zerofactory",
+			auto_record_memory: src.auto_record_memory ?? true,
+			auto_create_github_issues: Boolean(src.auto_create_github_issues),
+			auto_start_dispatcher: Boolean(src.auto_start_dispatcher)
+		};
+	}
+	function areSettingsEqual(a, b) {
+		const numKeys = [
+			"max_active_tasks",
+			"max_concurrent_llm_workers",
+			"max_turns",
+			"done_archive_days",
+			"task_timeout_seconds",
+			"inactivity_timeout_seconds"
+		];
+		const boolKeys = [
+			"langfuse_enabled",
+			"auto_record_memory",
+			"auto_create_github_issues",
+			"auto_start_dispatcher"
+		];
+		const strKeys = [
+			"langfuse_base_url",
+			"langfuse_public_key",
+			"langfuse_secret_key",
+			"langfuse_capture_mode",
+			"langfuse_env"
+		];
+		for (const k of numKeys) if (String(a[k] ?? "") !== String(b[k] ?? "")) return false;
+		for (const k of boolKeys) if (Boolean(a[k]) !== Boolean(b[k])) return false;
+		for (const k of strKeys) if (String(a[k] ?? "") !== String(b[k] ?? "")) return false;
+		return true;
+	}
 	function ZeroFactoryKanbanApp() {
 		const [boards, setBoards] = useState([]);
 		const [selectedBoard, setSelectedBoard] = useState("all");
@@ -5467,24 +5590,11 @@ var ZeroFactoryDashboard = (function(exports) {
 		const [showNewTaskModal, setShowNewTaskModal] = useState(false);
 		const [showNewBoardModal, setShowNewBoardModal] = useState(false);
 		const [showEditBoardModal, setShowEditBoardModal] = useState(false);
-		const [showSettingsModal, setShowSettingsModal] = useState(false);
-		const [settingsForm, setSettingsForm] = useState({
-			max_active_tasks: 10,
-			max_concurrent_llm_workers: 10,
-			max_turns: 100,
-			done_archive_days: 7,
-			task_timeout_seconds: 3600,
-			inactivity_timeout_seconds: 900,
-			langfuse_enabled: false,
-			langfuse_base_url: "https://cloud.langfuse.com",
-			langfuse_public_key: "",
-			langfuse_secret_key: "",
-			langfuse_capture_mode: "sanitized",
-			langfuse_env: "zerofactory",
-			auto_record_memory: true,
-			auto_create_github_issues: false,
-			auto_start_dispatcher: false
-		});
+		const [settingsForm, setSettingsForm] = useState(DEFAULT_SETTINGS_FORM);
+		const [savedSettings, setSavedSettings] = useState(DEFAULT_SETTINGS_FORM);
+		const hasUnsavedSettings = useMemo(() => !areSettingsEqual(settingsForm, savedSettings), [settingsForm, savedSettings]);
+		const hasUnsavedSettingsRef = useRef(hasUnsavedSettings);
+		hasUnsavedSettingsRef.current = hasUnsavedSettings;
 		const [isSavingSettings, setIsSavingSettings] = useState(false);
 		const [isSyncingProfiles, setIsSyncingProfiles] = useState(false);
 		const [syncProfilesResult, setSyncProfilesResult] = useState(null);
@@ -5503,7 +5613,22 @@ var ZeroFactoryDashboard = (function(exports) {
 		const [cronSummary, setCronSummary] = useState(null);
 		const [isSummarizingCron, setIsSummarizingCron] = useState(false);
 		const [newCommentText, setNewCommentText] = useState("");
-		const [activeView, setActiveView] = useState("board");
+		const [activeView, setActiveViewState] = useState("board");
+		const activeViewRef = useRef(activeView);
+		activeViewRef.current = activeView;
+		const [previousView, setPreviousView] = useState("board");
+		const setActiveView = useCallback((nextView) => {
+			const curr = activeViewRef.current;
+			const normalizeTab = (v) => v === "sessions" || v === "activities" ? "agents" : v;
+			if (nextView === "instructions") {
+				if (curr !== "instructions") setPreviousView(normalizeTab(curr));
+			} else setPreviousView(normalizeTab(nextView));
+			setActiveViewState(nextView);
+		}, []);
+		const handleToggleGuide = useCallback(() => {
+			if (activeViewRef.current === "instructions") setActiveViewState(previousView || "board");
+			else setActiveView("instructions");
+		}, [previousView, setActiveView]);
 		const [instructionTab, setInstructionTab] = useState("overview");
 		const [selectedSessionIdx, setSelectedSessionIdx] = useState(0);
 		const SPECIALIST_IDS = [
@@ -5680,34 +5805,24 @@ var ZeroFactoryDashboard = (function(exports) {
 			});
 			setShowNewBoardModal(true);
 		};
-		const loadSettings = useCallback(async () => {
+		const loadSettings = useCallback(async ({ force = false } = {}) => {
 			try {
 				const data = await fetchJSON(API_BASE + "/settings");
 				if (data && data.settings) {
 					const isCronEnabled = data.settings.enable_cron_scheduler ?? true;
-					setSettingsForm({
-						max_active_tasks: data.settings.max_active_tasks ?? 10,
-						max_concurrent_llm_workers: data.settings.max_concurrent_llm_workers ?? 10,
-						max_turns: data.settings.max_turns ?? 100,
-						done_archive_days: data.settings.done_archive_days ?? 7,
-						task_timeout_seconds: data.settings.task_timeout_seconds ?? 3600,
-						inactivity_timeout_seconds: data.settings.inactivity_timeout_seconds ?? 900,
-						langfuse_enabled: Boolean(data.settings.langfuse_enabled),
-						langfuse_base_url: data.settings.langfuse_base_url ?? "https://cloud.langfuse.com",
-						langfuse_public_key: data.settings.langfuse_public_key ?? "",
-						langfuse_secret_key: data.settings.langfuse_secret_key ?? "",
-						langfuse_capture_mode: data.settings.langfuse_capture_mode ?? "sanitized",
-						langfuse_env: data.settings.langfuse_env ?? "zerofactory",
-						auto_record_memory: data.settings.auto_record_memory ?? true,
-						auto_create_github_issues: Boolean(data.settings.auto_create_github_issues),
-						auto_start_dispatcher: Boolean(data.settings.auto_start_dispatcher)
-					});
+					const next = extractSettingsForm(data.settings);
+					setSavedSettings(next);
+					if (force || !hasUnsavedSettingsRef.current) setSettingsForm(next);
 					setCronSchedulerEnabled(isCronEnabled);
 				}
 			} catch (e) {
 				console.error("Failed to load settings", e);
 			}
 		}, []);
+		const handleResetSettings = useCallback(() => {
+			setSettingsForm(savedSettings);
+			setLangfuseTestResult(null);
+		}, [savedSettings]);
 		const handleSaveSettings = async (e) => {
 			if (e && e.preventDefault) e.preventDefault();
 			setIsSavingSettings(true);
@@ -5735,27 +5850,11 @@ var ZeroFactoryDashboard = (function(exports) {
 					body: JSON.stringify(payload)
 				});
 				if (res && res.settings) {
-					res.settings.enable_cron_scheduler;
-					setSettingsForm({
-						max_active_tasks: res.settings.max_active_tasks ?? 10,
-						max_concurrent_llm_workers: res.settings.max_concurrent_llm_workers ?? 10,
-						max_turns: res.settings.max_turns ?? 100,
-						done_archive_days: res.settings.done_archive_days ?? 7,
-						task_timeout_seconds: res.settings.task_timeout_seconds ?? 3600,
-						inactivity_timeout_seconds: res.settings.inactivity_timeout_seconds ?? 900,
-						langfuse_enabled: Boolean(res.settings.langfuse_enabled),
-						langfuse_base_url: res.settings.langfuse_base_url ?? "https://cloud.langfuse.com",
-						langfuse_public_key: res.settings.langfuse_public_key ?? "",
-						langfuse_secret_key: res.settings.langfuse_secret_key ?? "",
-						langfuse_capture_mode: res.settings.langfuse_capture_mode ?? "sanitized",
-						langfuse_env: res.settings.langfuse_env ?? "zerofactory",
-						auto_record_memory: res.settings.auto_record_memory ?? true,
-						auto_create_github_issues: Boolean(res.settings.auto_create_github_issues),
-						auto_start_dispatcher: Boolean(res.settings.auto_start_dispatcher)
-					});
+					const next = extractSettingsForm(res.settings);
+					setSavedSettings(next);
+					setSettingsForm(next);
 				}
 				showToast("Global settings saved successfully!", "success");
-				setShowSettingsModal(false);
 			} catch (err) {
 				showToast("Failed to save settings: " + (err.message || String(err)), "error");
 			} finally {
@@ -6610,7 +6709,7 @@ var ZeroFactoryDashboard = (function(exports) {
 		]);
 		useEffect(() => {
 			if (!autoRefresh) return;
-			if (activeView === "instructions") return;
+			if (activeView === "instructions" || activeView === "settings") return;
 			if (isAgentsView && agentsSubTab === "memory") return;
 			const timer = setInterval(() => {
 				if (activeView === "cron") loadCronJobs();
@@ -7361,8 +7460,8 @@ var ZeroFactoryDashboard = (function(exports) {
 			loadCronJobs,
 			cronSchedulerEnabled,
 			cronJobs,
-			setShowSettingsModal,
-			loadSettings,
+			hasUnsavedSettings,
+			handleToggleGuide,
 			setShowNewTaskModal,
 			setNewTaskForm,
 			isDispatching,
@@ -7396,10 +7495,29 @@ var ZeroFactoryDashboard = (function(exports) {
 			setCronSummary,
 			isSummarizingCron,
 			handleSummarizeCron
+		}) : activeView === "settings" ? React.createElement(SettingsView, {
+			settingsForm,
+			setSettingsForm,
+			hasUnsavedSettings,
+			handleSaveSettings,
+			handleResetSettings,
+			isSavingSettings,
+			isTestingLangfuse,
+			handleTestLangfuse,
+			langfuseTestResult,
+			showLangfuseSecret,
+			setShowLangfuseSecret,
+			isSyncingProfiles,
+			handleSyncProfiles,
+			syncProfilesResult,
+			syncForce,
+			setSyncForce
 		}) : activeView === "instructions" ? React.createElement(InstructionsView, {
 			instructionTab,
 			setInstructionTab,
-			setActiveView
+			setActiveView,
+			previousView,
+			onBack: () => setActiveView(previousView || "board")
 		}) : isAgentsView ? React.createElement(AgentsView, {
 			selectedBoard,
 			tasks,
@@ -7594,23 +7712,6 @@ var ZeroFactoryDashboard = (function(exports) {
 				setActiveView("cron");
 				loadCronJobs();
 			}
-		}), React.createElement(SettingsModal, {
-			showSettingsModal,
-			setShowSettingsModal,
-			settingsForm,
-			setSettingsForm,
-			handleSaveSettings,
-			isSavingSettings,
-			isTestingLangfuse,
-			handleTestLangfuse,
-			langfuseTestResult,
-			showLangfuseSecret,
-			setShowLangfuseSecret,
-			isSyncingProfiles,
-			handleSyncProfiles,
-			syncProfilesResult,
-			syncForce,
-			setSyncForce
 		}), React.createElement(AddMemoryModal, {
 			showAddMemoryModal,
 			setShowAddMemoryModal,
@@ -7635,6 +7736,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			loadCronJobs,
 			cronSchedulerEnabled,
 			cronJobs,
+			hasUnsavedSettings,
 			selectedBoard
 		}));
 	}

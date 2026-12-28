@@ -412,6 +412,8 @@ def test_spawn_auto_egm_orchestrator_prompt_prior_spec_and_env(
     assert "## Assumptions & Reversible Defaults" in prompt
     assert "DO NOT post Grill-with-Docs interview questions" in prompt
     assert "DO NOT run `hermes zerofactory memory add`" in prompt
+    assert "## Increment N Scope" in prompt
+    assert "## Planned Follow-up Increments" in prompt
     assert "Prior draft content" in prompt
     assert kwargs["env"].get("ZEROFACTORY_WORKFLOW_KIND") == "auto_egm"
 
@@ -594,21 +596,24 @@ def test_spawn_agent_worker_docs_only_automerge_and_conditional_precommit(
         assert "Verify your changes with tests, linters, or typechecks." in no_pc_prompt
 
 
-def test_spawn_reviewer_setup_source_sets_skip_untested_check(tmp_path, monkeypatch):
-    """source='setup' tasks pass skip_untested_check=True to reviewer context."""
+def test_spawn_recovery_orchestrator_profile_isolation_and_setup_skip_untested(
+    tmp_path, monkeypatch
+):
+    """Recovery prompt warns zf-orchestrator about builder-only MCP servers & resumable timeouts;
+    source='setup' tasks pass skip_untested_check=True to reviewer context."""
     import json
 
     import dispatcher
 
     monkeypatch.delenv("ZEROFACTORY_SKIP_WORKER_SPAWN", raising=False)
-    ws = tmp_path / "ws_setup"
+    ws = tmp_path / "ws_rec"
     ws.mkdir()
 
     mock_proc = MagicMock(pid=9292)
     mock_proc.poll.return_value = None
 
     with (
-        patch("subprocess.Popen", return_value=mock_proc),
+        patch("subprocess.Popen", return_value=mock_proc) as mock_popen,
         patch.object(dispatcher, "digest_board_memories_context", return_value=""),
         patch.object(dispatcher, "digest_board_architecture_context", return_value=""),
         patch.object(
@@ -618,6 +623,33 @@ def test_spawn_reviewer_setup_source_sets_skip_untested_check(tmp_path, monkeypa
             dispatcher, "digest_reviewer_git_context", return_value=""
         ) as mock_rev_ctx,
     ):
+        spawn_agent_worker(
+            task_id="zf-rec-openwiki",
+            title="chore(repo): setup OpenWiki machine-readable agent documentation",
+            description="Setup OpenWiki via MCP",
+            priority="P0",
+            assignee="zf-orchestrator",
+            workspace_path=str(ws),
+            branch_name="task/zf-rec-openwiki",
+            board_slug="demo",
+            metadata=json.dumps(
+                {
+                    "source": "setup",
+                    "triage_phase": "recovery",
+                    "blocked_reason": "Worker timeout",
+                    "last_worker_failure": {
+                        "retcode": -9,
+                        "reason": "Exceeded running timeout (3603s > 3600s)",
+                    },
+                }
+            ),
+        )
+        rec_prompt = mock_popen.call_args[0][0][-1]
+        assert "Profile Isolation" in rec_prompt
+        assert "zf-builder-only MCP servers" in rec_prompt
+        assert "worker_zf-rec-openwiki.log" in rec_prompt
+        assert "NEVER file `report-bug` for a worker timeout" in rec_prompt
+
         spawn_agent_worker(
             task_id="zf-setup-rev",
             title="chore(repo): setup Zero Factory precommit script",

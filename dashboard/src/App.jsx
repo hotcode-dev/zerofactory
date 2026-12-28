@@ -15,9 +15,81 @@ import { TaskDetailModal } from "./modals/TaskDetailModal.jsx";
 import { NewTaskModal } from "./modals/NewTaskModal.jsx";
 import { NewBoardModal } from "./modals/NewBoardModal.jsx";
 import { EditBoardModal } from "./modals/EditBoardModal.jsx";
-import { SettingsModal } from "./modals/SettingsModal.jsx";
+import { SettingsView } from "./views/SettingsView.jsx";
 import { CronView } from "./views/CronView.jsx";
 import { AddMemoryModal } from "./modals/AddMemoryModal.jsx";
+
+const DEFAULT_SETTINGS_FORM = {
+  max_active_tasks: 10,
+  max_concurrent_llm_workers: 10,
+  max_turns: 100,
+  done_archive_days: 7,
+  task_timeout_seconds: 3600,
+  inactivity_timeout_seconds: 900,
+  langfuse_enabled: false,
+  langfuse_base_url: "https://cloud.langfuse.com",
+  langfuse_public_key: "",
+  langfuse_secret_key: "",
+  langfuse_capture_mode: "sanitized",
+  langfuse_env: "zerofactory",
+  auto_record_memory: true,
+  auto_create_github_issues: false,
+  auto_start_dispatcher: false
+};
+
+function extractSettingsForm(src = {}) {
+  return {
+    max_active_tasks: src.max_active_tasks ?? 10,
+    max_concurrent_llm_workers: src.max_concurrent_llm_workers ?? 10,
+    max_turns: src.max_turns ?? 100,
+    done_archive_days: src.done_archive_days ?? 7,
+    task_timeout_seconds: src.task_timeout_seconds ?? 3600,
+    inactivity_timeout_seconds: src.inactivity_timeout_seconds ?? 900,
+    langfuse_enabled: Boolean(src.langfuse_enabled),
+    langfuse_base_url: src.langfuse_base_url ?? "https://cloud.langfuse.com",
+    langfuse_public_key: src.langfuse_public_key ?? "",
+    langfuse_secret_key: src.langfuse_secret_key ?? "",
+    langfuse_capture_mode: src.langfuse_capture_mode ?? "sanitized",
+    langfuse_env: src.langfuse_env ?? "zerofactory",
+    auto_record_memory: src.auto_record_memory ?? true,
+    auto_create_github_issues: Boolean(src.auto_create_github_issues),
+    auto_start_dispatcher: Boolean(src.auto_start_dispatcher)
+  };
+}
+
+function areSettingsEqual(a, b) {
+  const numKeys = [
+    "max_active_tasks",
+    "max_concurrent_llm_workers",
+    "max_turns",
+    "done_archive_days",
+    "task_timeout_seconds",
+    "inactivity_timeout_seconds"
+  ];
+  const boolKeys = [
+    "langfuse_enabled",
+    "auto_record_memory",
+    "auto_create_github_issues",
+    "auto_start_dispatcher"
+  ];
+  const strKeys = [
+    "langfuse_base_url",
+    "langfuse_public_key",
+    "langfuse_secret_key",
+    "langfuse_capture_mode",
+    "langfuse_env"
+  ];
+  for (const k of numKeys) {
+    if (String(a[k] ?? "") !== String(b[k] ?? "")) return false;
+  }
+  for (const k of boolKeys) {
+    if (Boolean(a[k]) !== Boolean(b[k])) return false;
+  }
+  for (const k of strKeys) {
+    if (String(a[k] ?? "") !== String(b[k] ?? "")) return false;
+  }
+  return true;
+}
 
 export function ZeroFactoryKanbanApp() {
     const [boards, setBoards] = useState([]);
@@ -43,24 +115,14 @@ export function ZeroFactoryKanbanApp() {
     const [showNewTaskModal, setShowNewTaskModal] = useState(false);
     const [showNewBoardModal, setShowNewBoardModal] = useState(false);
     const [showEditBoardModal, setShowEditBoardModal] = useState(false);
-    const [showSettingsModal, setShowSettingsModal] = useState(false);
-    const [settingsForm, setSettingsForm] = useState({
-      max_active_tasks: 10,
-      max_concurrent_llm_workers: 10,
-      max_turns: 100,
-      done_archive_days: 7,
-      task_timeout_seconds: 3600,
-      inactivity_timeout_seconds: 900,
-      langfuse_enabled: false,
-      langfuse_base_url: "https://cloud.langfuse.com",
-      langfuse_public_key: "",
-      langfuse_secret_key: "",
-      langfuse_capture_mode: "sanitized",
-      langfuse_env: "zerofactory",
-      auto_record_memory: true,
-      auto_create_github_issues: false,
-      auto_start_dispatcher: false
-    });
+    const [settingsForm, setSettingsForm] = useState(DEFAULT_SETTINGS_FORM);
+    const [savedSettings, setSavedSettings] = useState(DEFAULT_SETTINGS_FORM);
+    const hasUnsavedSettings = useMemo(
+      () => !areSettingsEqual(settingsForm, savedSettings),
+      [settingsForm, savedSettings]
+    );
+    const hasUnsavedSettingsRef = useRef(hasUnsavedSettings);
+    hasUnsavedSettingsRef.current = hasUnsavedSettings;
     const [isSavingSettings, setIsSavingSettings] = useState(false);
     const [isSyncingProfiles, setIsSyncingProfiles] = useState(false);
     const [syncProfilesResult, setSyncProfilesResult] = useState(null);
@@ -79,7 +141,29 @@ export function ZeroFactoryKanbanApp() {
     const [cronSummary, setCronSummary] = useState(null);
     const [isSummarizingCron, setIsSummarizingCron] = useState(false);
     const [newCommentText, setNewCommentText] = useState("");
-    const [activeView, setActiveView] = useState("board"); // "board" | "agents" | "cron" | "instructions"
+    const [activeView, setActiveViewState] = useState("board"); // "board" | "agents" | "cron" | "settings" | "instructions"
+    const activeViewRef = useRef(activeView);
+    activeViewRef.current = activeView;
+    const [previousView, setPreviousView] = useState("board");
+    const setActiveView = useCallback((nextView) => {
+      const curr = activeViewRef.current;
+      const normalizeTab = (v) => (v === "sessions" || v === "activities" ? "agents" : v);
+      if (nextView === "instructions") {
+        if (curr !== "instructions") {
+          setPreviousView(normalizeTab(curr));
+        }
+      } else {
+        setPreviousView(normalizeTab(nextView));
+      }
+      setActiveViewState(nextView);
+    }, []);
+    const handleToggleGuide = useCallback(() => {
+      if (activeViewRef.current === "instructions") {
+        setActiveViewState(previousView || "board");
+      } else {
+        setActiveView("instructions");
+      }
+    }, [previousView, setActiveView]);
     const [instructionTab, setInstructionTab] = useState("overview");
     const [selectedSessionIdx, setSelectedSessionIdx] = useState(0);
 
@@ -261,34 +345,27 @@ export function ZeroFactoryKanbanApp() {
       setShowNewBoardModal(true);
     };
 
-    const loadSettings = useCallback(async () => {
+    const loadSettings = useCallback(async ({ force = false } = {}) => {
       try {
         const data = await fetchJSON(API_BASE + "/settings");
         if (data && data.settings) {
           const isCronEnabled = data.settings.enable_cron_scheduler ?? true;
-          setSettingsForm({
-            max_active_tasks: data.settings.max_active_tasks ?? 10,
-            max_concurrent_llm_workers: data.settings.max_concurrent_llm_workers ?? 10,
-            max_turns: data.settings.max_turns ?? 100,
-            done_archive_days: data.settings.done_archive_days ?? 7,
-            task_timeout_seconds: data.settings.task_timeout_seconds ?? 3600,
-            inactivity_timeout_seconds: data.settings.inactivity_timeout_seconds ?? 900,
-            langfuse_enabled: Boolean(data.settings.langfuse_enabled),
-            langfuse_base_url: data.settings.langfuse_base_url ?? "https://cloud.langfuse.com",
-            langfuse_public_key: data.settings.langfuse_public_key ?? "",
-            langfuse_secret_key: data.settings.langfuse_secret_key ?? "",
-            langfuse_capture_mode: data.settings.langfuse_capture_mode ?? "sanitized",
-            langfuse_env: data.settings.langfuse_env ?? "zerofactory",
-            auto_record_memory: data.settings.auto_record_memory ?? true,
-            auto_create_github_issues: Boolean(data.settings.auto_create_github_issues),
-            auto_start_dispatcher: Boolean(data.settings.auto_start_dispatcher)
-          });
+          const next = extractSettingsForm(data.settings);
+          setSavedSettings(next);
+          if (force || !hasUnsavedSettingsRef.current) {
+            setSettingsForm(next);
+          }
           setCronSchedulerEnabled(isCronEnabled);
         }
       } catch (e) {
         console.error("Failed to load settings", e);
       }
     }, []);
+
+    const handleResetSettings = useCallback(() => {
+      setSettingsForm(savedSettings);
+      setLangfuseTestResult(null);
+    }, [savedSettings]);
 
     const handleSaveSettings = async (e) => {
       if (e && e.preventDefault) e.preventDefault();
@@ -317,27 +394,11 @@ export function ZeroFactoryKanbanApp() {
           body: JSON.stringify(payload)
         });
         if (res && res.settings) {
-          const isCronEnabled = res.settings.enable_cron_scheduler ?? true;
-          setSettingsForm({
-            max_active_tasks: res.settings.max_active_tasks ?? 10,
-            max_concurrent_llm_workers: res.settings.max_concurrent_llm_workers ?? 10,
-            max_turns: res.settings.max_turns ?? 100,
-            done_archive_days: res.settings.done_archive_days ?? 7,
-            task_timeout_seconds: res.settings.task_timeout_seconds ?? 3600,
-            inactivity_timeout_seconds: res.settings.inactivity_timeout_seconds ?? 900,
-            langfuse_enabled: Boolean(res.settings.langfuse_enabled),
-            langfuse_base_url: res.settings.langfuse_base_url ?? "https://cloud.langfuse.com",
-            langfuse_public_key: res.settings.langfuse_public_key ?? "",
-            langfuse_secret_key: res.settings.langfuse_secret_key ?? "",
-            langfuse_capture_mode: res.settings.langfuse_capture_mode ?? "sanitized",
-            langfuse_env: res.settings.langfuse_env ?? "zerofactory",
-            auto_record_memory: res.settings.auto_record_memory ?? true,
-            auto_create_github_issues: Boolean(res.settings.auto_create_github_issues),
-            auto_start_dispatcher: Boolean(res.settings.auto_start_dispatcher)
-          });
+          const next = extractSettingsForm(res.settings);
+          setSavedSettings(next);
+          setSettingsForm(next);
         }
         showToast("Global settings saved successfully!", "success");
-        setShowSettingsModal(false);
       } catch (err) {
         showToast("Failed to save settings: " + (err.message || String(err)), "error");
       } finally {
@@ -1253,10 +1314,10 @@ export function ZeroFactoryKanbanApp() {
       return () => clearTimeout(timer);
     }, [memoryStatusFilter, memoryCategoryFilter, memorySearchQuery, loadMemories]);
 
-    // Single sub-tab-aware auto-refresh poll (obeys autoRefresh; idle on Memory & Instructions)
+    // Single sub-tab-aware auto-refresh poll (obeys autoRefresh; idle on Memory, Settings & Instructions)
     useEffect(() => {
       if (!autoRefresh) return;
-      if (activeView === "instructions") return;
+      if (activeView === "instructions" || activeView === "settings") return;
       if (isAgentsView && agentsSubTab === "memory") return;
 
       const intervalMs = isAgentsView && agentsSubTab === "sessions" ? 4000 : 8000;
@@ -2088,8 +2149,8 @@ export function ZeroFactoryKanbanApp() {
         loadCronJobs,
         cronSchedulerEnabled,
         cronJobs,
-        setShowSettingsModal,
-        loadSettings,
+        hasUnsavedSettings,
+        handleToggleGuide,
         setShowNewTaskModal,
         setNewTaskForm,
         isDispatching,
@@ -2126,11 +2187,32 @@ export function ZeroFactoryKanbanApp() {
               isSummarizingCron,
               handleSummarizeCron
             })
+        : activeView === "settings"
+          ? React.createElement(SettingsView, {
+              settingsForm,
+              setSettingsForm,
+              hasUnsavedSettings,
+              handleSaveSettings,
+              handleResetSettings,
+              isSavingSettings,
+              isTestingLangfuse,
+              handleTestLangfuse,
+              langfuseTestResult,
+              showLangfuseSecret,
+              setShowLangfuseSecret,
+              isSyncingProfiles,
+              handleSyncProfiles,
+              syncProfilesResult,
+              syncForce,
+              setSyncForce
+            })
         : activeView === "instructions"
           ? React.createElement(InstructionsView, {
               instructionTab,
               setInstructionTab,
-              setActiveView
+              setActiveView,
+              previousView,
+              onBack: () => setActiveView(previousView || "board")
             })
           : isAgentsView
             ? React.createElement(AgentsView, {
@@ -2338,24 +2420,6 @@ export function ZeroFactoryKanbanApp() {
           loadCronJobs();
         }
       }),
-      React.createElement(SettingsModal, {
-        showSettingsModal,
-        setShowSettingsModal,
-        settingsForm,
-        setSettingsForm,
-        handleSaveSettings,
-        isSavingSettings,
-        isTestingLangfuse,
-        handleTestLangfuse,
-        langfuseTestResult,
-        showLangfuseSecret,
-        setShowLangfuseSecret,
-        isSyncingProfiles,
-        handleSyncProfiles,
-        syncProfilesResult,
-        syncForce,
-        setSyncForce
-      }),
       React.createElement(AddMemoryModal, {
         showAddMemoryModal,
         setShowAddMemoryModal,
@@ -2385,6 +2449,7 @@ export function ZeroFactoryKanbanApp() {
       loadCronJobs,
       cronSchedulerEnabled,
       cronJobs,
+      hasUnsavedSettings,
       selectedBoard
     })
   );

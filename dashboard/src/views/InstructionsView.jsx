@@ -1,7 +1,7 @@
 import React from "react";
 import { renderPrIcon } from "../utils/icons.js";
 
-export function InstructionsView({ instructionTab, setInstructionTab, setActiveView }) {
+export function InstructionsView({ instructionTab, setInstructionTab, setActiveView, previousView = "board", onBack }) {
     const renderOverviewSection = () => {
       return React.createElement(
         "div",
@@ -393,8 +393,8 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
           desc: "Supervises the Kanban board, drafts technical specifications in triage, decomposes user epics into atomic tickets, schedules task execution, and detects stuck or hung worker processes.",
           responsibilities: [
             "Drafts end-to-end technical specifications, system contracts, and acceptance criteria in Triage",
-            "Autonomously scans projects via Codebase Improvement Scanner using the Ponytail ladder of laziness to file evidence-backed Todo tasks for zf-builder",
-            "Optionally runs Scheduled PO Ideation (off by default) to propose at most 1 grounded P3 feature card in Human: triage using a <= 32 KB multi-repo pre-digest",
+            "Autonomously scans projects via Codebase Improvement Scanner strictly for technical debt (Ponytail ladder of laziness — never new product features) to file evidence-backed Todo tasks for zf-builder",
+            "Optionally runs Scheduled PO Ideation (off by default) to propose at most 1 grounded P3 big-feature vertical slice (~300–600 net LOC) in Human: triage using a <= 32 KB multi-repo pre-digest with follow-up increment continuity",
             "Audits repository for dead code (Rung 1), stdlib reuse (Rungs 2-3), and anti-overengineering (Rung 6)",
             "Decomposes high-level goals into structured sub-tasks using kanban_decomposer",
             "Diagnoses failure logs and executes autonomous self-recovery for stuck tasks (strictly capped at 1 attempt)",
@@ -1039,7 +1039,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
             "p",
             { className: "text-xs text-slate-100 leading-relaxed m-0 font-normal" },
             "Memory engine settings are easily accessible in the Dashboard ",
-            React.createElement("strong", { className: "text-white" }, "Settings Modal"),
+            React.createElement("strong", { className: "text-white" }, "Settings Tab"),
             " (top navigation bar):"
           ),
           React.createElement(
@@ -1182,15 +1182,15 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
           title: "Improvement Scanner (Tech Debt -> Todo)",
           interval: "On Idle (15m base, up to 24h backoff)",
           tokens: "0 Tokens when Busy / Backoff",
-          desc: "Opt-in per board (DEFAULT_SCAN_ON_IDLE = false). Evaluated deterministically in dispatcher Step 4a (evaluate_idle_scan_wake_gate) with a global 1-scanner cap, durable SQLite KV state, composite remote HEAD-SHA reset, and capped exponential no-op backoff up to 24h. Manual Run Now works even while scan_on_idle is off (still enforcing mutual exclusion and global LLM capacity). Wakes zf-orchestrator (using Global Max Turns, default 100, 600s timeout) to file up to remaining max_todo slots or exit cleanly with 0 tasks.",
+          desc: "Opt-in per board (DEFAULT_SCAN_ON_IDLE = false). Strictly focused on technical debt & internal code health (dead code, real bugs, duplicate logic, dependency bloat, net-LOC simplifications — never new product features). Evaluated deterministically in dispatcher Step 4a (evaluate_idle_scan_wake_gate) with a global 1-scanner cap, durable SQLite KV state, composite remote HEAD-SHA reset, and capped exponential no-op backoff up to 24h. Manual Run Now works even while scan_on_idle is off (still enforcing mutual exclusion and global LLM capacity). Wakes zf-orchestrator (using Global Max Turns, default 100, 600s timeout) to file up to remaining max_todo slots or exit cleanly with 0 tasks.",
           badge: "Wake-Gate • zf-orchestrator"
         },
         {
           id: "zero-factory-po-ideation-{slug}",
-          title: "PO Ideation (Product Proposals -> Human: triage)",
+          title: "PO Ideation (Big Features -> Human: triage)",
           interval: "Every 24h (Opt-In, 6–168h)",
           tokens: "0 Tokens when Suppressed",
-          desc: "Off by default; opt in per board in Cron Automation. Evaluates a 6-gate zero-token wake-gate (enabled, no active PO/scanner worker, no unapproved PO proposal pending, cadence elapsed, no queued P0–P2 triage/recovery work, global LLM capacity). Builds a synchronous <= 32 KB pre-digest (board description, ROADMAP.md, openwiki/quickstart.md, recent tasks, and rejected_proposal memories) and wakes zf-orchestrator (using Global Max Turns, default 100, 600s timeout) to file at most 1 P3 proposal in Human: triage (or route into Auto EGM if enabled). Dismissing a proposal records a SQLite-only rejected_proposal memory to prevent repeat ideas.",
+          desc: "Off by default; opt in per board in Cron Automation. Strictly focused on major user-facing product features (never tech debt or minor polish), framed with the full Big Feature Vision and scoped to a single shippable ~300–600 net LOC vertical slice (with depth-first Planned Follow-up Increments continuity across runs). Evaluates a 6-gate zero-token wake-gate (enabled, no active PO/scanner worker, no unapproved PO proposal pending, cadence elapsed, no queued P0–P2 triage/recovery work, global LLM capacity). Builds a synchronous <= 32 KB pre-digest (board description, ROADMAP.md, openwiki/quickstart.md, recent PO increment plans, recent tasks, and rejected_proposal memories) and wakes zf-orchestrator (using Global Max Turns, default 100, 600s timeout) to file at most 1 P3 proposal in Human: triage (or route into Auto EGM if enabled, preserving Increment scope). Dismissing a proposal records a SQLite-only rejected_proposal memory to prevent repeat ideas.",
           badge: "Opt-In • zf-orchestrator"
         },
         {
@@ -1251,9 +1251,44 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
         { id: "crons", label: "Scheduled Automation", icon: "⏰" }
       ];
 
+      const backLabelMap = {
+        board: "Board",
+        agents: "Agents",
+        cron: "Cron",
+        settings: "Settings"
+      };
+      const backLabel = backLabelMap[previousView] || "Board";
+
       return React.createElement(
         "div",
         { className: "space-y-6 pb-12 max-w-[1400px] mx-auto" },
+
+        // Compact Back Bar
+        React.createElement(
+          "div",
+          { className: "flex items-center justify-between gap-3 flex-wrap" },
+          React.createElement(
+            "button",
+            {
+              type: "button",
+              className:
+                "inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900/90 hover:bg-slate-800 text-slate-200 hover:text-white border border-slate-700/80 transition-colors cursor-pointer",
+              onClick: () => {
+                if (onBack) {
+                  onBack();
+                } else if (setActiveView) {
+                  setActiveView(previousView || "board");
+                }
+              }
+            },
+            "← Back to " + backLabel
+          ),
+          React.createElement(
+            "span",
+            { className: "text-[11px] font-mono text-slate-400" },
+            "Reference Guide • Zero Factory"
+          )
+        ),
 
         // Instruction Hero Banner
         React.createElement(

@@ -439,16 +439,21 @@ def spawn_agent_worker(
                 f"Task {task_id} failed repeatedly during execution and was routed to you for one autonomous recovery check.\n"
                 f"- Failure Summary: {blocked_rsn}\n"
                 f"- Last Worker Failure: {failure_info}\n"
-                f"- Last Precommit Error:\n{precommit_err}\n\n"
+                f"- Last Precommit Error:\n{precommit_err}\n"
+                f"- Worker Log Path: ~/.hermes/logs/worker_{task_id}.log\n\n"
+                f"IMPORTANT DIAGNOSTIC RULES:\n"
+                f"- You are diagnosing why the previous worker (zf-builder / zf-reviewer) failed — you are NOT executing the task yourself.\n"
+                f"- Profile Isolation: zf-orchestrator intentionally does NOT mount zf-builder-only MCP servers (e.g. `openwiki`, which runs via Node.js `npx` in `zf-builder/config.yaml`, not Python `pip`). Missing builder tools or MCP servers in your own zf-orchestrator tool list is EXPECTED and is NEVER a Zero Factory platform bug.\n"
+                f'- Inspect `Last Worker Failure`, `Last Precommit Error`, `~/.hermes/logs/worker_{task_id}.log`, and workspace state before deciding. If a worker hit a running timeout (`Exceeded running timeout`) on a resumable workflow (e.g. `openwiki/.run.json` left in `phase: "generating"`), recover with guidance to resume (`openwiki_begin`) or block for human timeout/model tuning — NEVER file `report-bug` for a worker timeout.\n\n'
                 f"Diagnose the root cause and execute EXACTLY ONE of the following CLI actions before exiting:\n"
-                f"1. RECOVERABLE PROJECT CODE / TEST FAILURE:\n"
-                f"   If zf-builder can fix this with concrete diagnostic guidance:\n"
-                f'   hermes zerofactory recover {task_id} --guidance "<exact root cause and fix instructions>"\n'
+                f"1. RECOVERABLE PROJECT CODE / TEST FAILURE OR RESUMABLE WORKFLOW:\n"
+                f"   If zf-builder can fix or resume this with concrete diagnostic guidance:\n"
+                f'   hermes zerofactory recover {task_id} --guidance "<exact root cause and fix/resume instructions>"\n'
                 f"2. ZERO FACTORY INTERNAL PLATFORM BUG:\n"
-                f"   If the failure was caused by a defect in Zero Factory itself (dispatcher, worktree, CLI, state machine):\n"
+                f"   ONLY if verified by concrete dispatcher/CLI/precommit error evidence in Zero Factory itself (never for worker timeouts or tools absent from zf-orchestrator):\n"
                 f'   hermes zerofactory report-bug --task {task_id} --title "<bug summary>" --body "<diagnosis>"\n'
-                f"3. EXTERNAL / INFRASTRUCTURE BLOCKER REQUIRING HUMAN:\n"
-                f"   If the task requires credentials, external infrastructure, or human intervention:\n"
+                f"3. EXTERNAL / INFRASTRUCTURE / TIMEOUT BLOCKER REQUIRING HUMAN:\n"
+                f"   If the task requires credentials, external infrastructure, timeout tuning, or human intervention:\n"
                 f'   hermes zerofactory block {task_id} --reason "<clear explanation for the human operator>"\n'
             )
         elif is_auto_egm:
@@ -465,6 +470,7 @@ def spawn_agent_worker(
                 f"   - Follow existing conventions and the Ponytail Ladder of Laziness (reuse existing helpers, minimal diff).\n\n"
                 f"3. DRAFT TECHNICAL SPECIFICATION & COMMIT TO SUBSTRATE:\n"
                 f"   - If this is a revision round, address all human feedback above and revise the previous draft.\n"
+                f"   - If the task defines an `## Increment N Scope` and `## Planned Follow-up Increments`, preserve that vertical-slice boundary strictly for this spec and place all follow-up increments under `## Do Not Touch / Non-Goals` (do not expand into the full multi-increment epic).\n"
                 f"   - Include these required sections in your specification markdown:\n"
                 f"     * `## Assumptions & Reversible Defaults` (explicit list of every assumption and default chosen without human Q&A)\n"
                 f"     * `## Existing Code to Reuse` (exact file paths and symbols to call instead of reinventing utilities)\n"
@@ -502,6 +508,7 @@ def spawn_agent_worker(
                 f"       hermes zerofactory move {task_id} triage --assignee human\n"
                 f"     * Finish your turn cleanly (DO NOT proceed with spec drafting until answered).\n\n"
                 f"3. DRAFT TECHNICAL SPECIFICATION & COMMIT TO SUBSTRATE:\n"
+                f"   - If the task defines an `## Increment N Scope` and `## Planned Follow-up Increments`, preserve that vertical-slice boundary strictly for this spec and place all follow-up increments under `## Do Not Touch / Non-Goals` (do not expand into the full multi-increment epic).\n"
                 f"   - If all requirements are clear, draft a comprehensive technical specification including:\n"
                 f"     * Exact architectural boundaries, components, and contracts\n"
                 f"     * Existing Code to Reuse (exact file paths and symbols to call instead of reinventing utilities)\n"

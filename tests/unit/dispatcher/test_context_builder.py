@@ -427,6 +427,65 @@ def test_build_po_ideation_digest_bounds_size_and_enforces_symlink_confinement(
     assert "TOP_SECRET_OUTSIDE_REPO_DATA" not in full_digest
 
 
+def test_build_po_ideation_digest_includes_po_follow_up_increment_continuity(
+    tmp_path: Path,
+):
+    """build_po_ideation_digest surfaces Planned Follow-up Increments from recent po_ideation tasks only and skips terminal 'None' entries."""
+    db_file = tmp_path / "po_continuity.db"
+    with sqlite3.connect(str(db_file)) as conn:
+        conn.row_factory = sqlite3.Row
+        conn.execute(
+            "CREATE TABLE boards (slug TEXT PRIMARY KEY, description TEXT, architecture TEXT)"
+        )
+        conn.execute(
+            "CREATE TABLE tasks (id TEXT PRIMARY KEY, board_slug TEXT, title TEXT, description TEXT, status TEXT, priority TEXT, metadata TEXT, updated_at INTEGER, created_at INTEGER)"
+        )
+        conn.execute(
+            "CREATE TABLE board_memories (id TEXT PRIMARY KEY, board_slug TEXT, task_id TEXT, category TEXT, content TEXT, tags TEXT, author TEXT, created_at INTEGER, updated_at INTEGER)"
+        )
+        conn.execute("INSERT INTO boards VALUES ('b-inc', 'Build great features', '')")
+        conn.execute(
+            "INSERT INTO tasks VALUES (?, 'b-inc', ?, ?, 'done', 'P3', ?, 900, 800)",
+            (
+                "t-po-1",
+                "Analytics Dashboard (Increment 1: Core Metrics)",
+                "## Grounding Provenance\nTier 1\n\n## Big Feature Vision\nFull analytics\n\n"
+                "## Planned Follow-up Increments\n- Increment 2: CSV export and saved filters\n- Increment 3: Alerting\n\n"
+                "## Acceptance Criteria\n- Renders metrics",
+                '{"source": "po_ideation"}',
+            ),
+        )
+        conn.execute(
+            "INSERT INTO tasks VALUES (?, 'b-inc', ?, ?, 'done', 'P3', ?, 850, 750)",
+            (
+                "t-po-final",
+                "Webhooks (Increment 2: Retry Policy)",
+                "## Planned Follow-up Increments\nNone — completes the feature.\n",
+                '{"source": "po_ideation"}',
+            ),
+        )
+        conn.execute(
+            "INSERT INTO tasks VALUES (?, 'b-inc', ?, ?, 'done', 'P2', ?, 950, 850)",
+            (
+                "t-scanner",
+                "Remove dead helper",
+                "## Planned Follow-up Increments\n- Should not appear because source is idle_scanner\n",
+                '{"source": "idle_scanner"}',
+            ),
+        )
+        conn.commit()
+
+        digest = build_po_ideation_digest(
+            conn, "b-inc", max_bytes=32768, db_path=str(db_file), linked_repos=[]
+        )
+
+    assert "### Recent Big-Feature Increment Plans (PO Continuity)" in digest
+    assert "Analytics Dashboard (Increment 1: Core Metrics)" in digest
+    assert "Increment 2: CSV export and saved filters" in digest
+    assert "Webhooks (Increment 2: Retry Policy) — Follow-up:" not in digest
+    assert "Should not appear because source is idle_scanner" not in digest
+
+
 def test_digest_reviewer_git_context_signature_has_no_dead_branch_param():
     """Regression guard: ``branch_name`` was never read by the body (Ponytail
     Rung 1 dead-param removal). The second positional must stay max_diff_lines

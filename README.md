@@ -25,7 +25,7 @@ Human (triage / spec_approval) ──► Todo (AI Queue) ──► Running (Work
 
 ## Dashboard Screenshots
 
-> See the **[Full Dashboard UI Gallery](docs/SCREENSHOTS.md)** for screenshots of all views (Kanban Board, Specialist Agents — AI Sessions / Activity / Repository Memory, Cron Automation, Instructions) and modals (Task Detail, New Task, Board Configuration, Global Settings).
+> See the **[Full Dashboard UI Gallery](docs/SCREENSHOTS.md)** for screenshots of all views (Kanban Board, Specialist Agents — AI Sessions / Activity / Repository Memory, Cron Automation, Global Settings, and the standalone Guide / Instructions page) and modals (Task Detail, New Task, Board Configuration).
 
 #### Kanban Board
 4-column actor workflow (`Human`, `Todo`, `Running`, `Done`) with priority/role filters, GitHub issue sync, and live polling.
@@ -45,7 +45,7 @@ Zero Factory provisions four isolated Hermes profiles in `~/.hermes/profiles/` s
 
 | Profile | Role | Responsibility |
 |---|---|---|
-| **`zf-orchestrator`** | Planner & Recovery | Drafts technical specs (interactive EGM or standalone Auto EGM), runs opt-in bounded/backoff idle improvement scans and Scheduled PO Ideation, and diagnoses 3× failed tasks (capped at 1 autonomous recovery attempt). |
+| **`zf-orchestrator`** | Planner & Recovery | Drafts technical specs (interactive EGM or standalone Auto EGM), runs opt-in tech-debt improvement scans (straight to `Todo`) and Scheduled PO Ideation (big-feature vertical slices to `Human: triage`), and diagnoses 3× failed tasks (capped at 1 autonomous recovery attempt). |
 | **`zf-goldfish`** | Spec Auditor | Runs zero-context adversarial reviews on drafted specs, automatically bouncing `REVISION REQUESTED` verdicts back to `zf-orchestrator` (up to 2 rounds) before human sign-off. |
 | **`zf-builder`** | Software Engineer | Implements minimal diffs and tests inside isolated Git worktrees (`~/.zerofactory/workspaces/<board>/worktrees/<task_id>`). |
 | **`zf-reviewer`** | PR Gatekeeper | Reviews opened GitHub PRs in up to 2 thematic rounds (Correctness & Tests ➔ Verification & Polish) before human merge. |

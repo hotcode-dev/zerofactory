@@ -442,8 +442,14 @@ def test_spawn_board_po_ideation_env_guards_and_cli_flags(tmp_path):
             assert not captured["exit_path"].endswith(".exit")
             popen_env = mock_popen.call_args.kwargs["env"]
             assert popen_env["ZEROFACTORY_PO_IDEATION"] == "1"
+            prompt = cmd[cmd.index("-q") + 1]
             # Hermes terminal children don't inherit launcher env; prompt must pass the flag.
-            assert "--source po_ideation" in cmd[cmd.index("-q") + 1]
+            assert "--source po_ideation" in prompt
+            assert "## Big Feature Vision" in prompt
+            assert "## Increment N Scope (This Proposal)" in prompt
+            assert "## Planned Follow-up Increments" in prompt
+            assert "~300–600 net LOC" in prompt
+            assert "tech debt belongs to the Improvement Scanner" in prompt
             assert "po_ideation_board-a" in scanner.get_active_background_pids()
             assert (
                 tmp_path / "logs" / "po_ideation_board-a.pid"
@@ -850,6 +856,11 @@ def test_spawn_board_scanner_bounds_prompt_and_persists_kv(tmp_path, monkeypatch
             prompt = captured_cmd[q_idx + 1]
             assert "AT MOST 1 task(s)" in prompt
             assert "exit immediately with 0 tasks filed" in prompt
+            assert "strictly for technical debt" in prompt
+            assert (
+                "new product features / UX additions, which belong to PO Ideation"
+                in prompt
+            )
 
         with sqlite3.connect(str(db_path)) as conn:
             kv = dict(conn.execute("SELECT key, value FROM settings").fetchall())

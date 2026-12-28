@@ -604,7 +604,7 @@ export function EditBoardModal(props) {
             "div",
             null,
             React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "💡 Scheduled PO Ideation"),
-            React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Enable opt-in product proposals and adjust cadence (6–168h) in Cron Automation.")
+            React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Enable opt-in big-feature proposals and adjust cadence (6–168h) in Cron Automation.")
           ),
           React.createElement(
             "button",
