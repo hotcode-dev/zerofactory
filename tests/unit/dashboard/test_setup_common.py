@@ -513,6 +513,7 @@ def test_create_setup_task_create_path(
     assert req.files == ["openwiki"]
     assert req.dedup_key == "setup:ow"
     assert req.actor == "tester"
+    assert req.metadata == {"source": "setup", "skip_untested_check": True}
     assert captured["repo_path"] == repo  # resolver result fed to the prompt
     assert captured["slug"] == "create"
 

@@ -592,3 +592,41 @@ def test_spawn_agent_worker_docs_only_automerge_and_conditional_precommit(
         no_pc_prompt = mock_popen.call_args[0][0][-1]
         assert "./.zerofactory/precommit.sh" not in no_pc_prompt
         assert "Verify your changes with tests, linters, or typechecks." in no_pc_prompt
+
+
+def test_spawn_reviewer_setup_source_sets_skip_untested_check(tmp_path, monkeypatch):
+    """source='setup' tasks pass skip_untested_check=True to reviewer context."""
+    import json
+
+    import dispatcher
+
+    monkeypatch.delenv("ZEROFACTORY_SKIP_WORKER_SPAWN", raising=False)
+    ws = tmp_path / "ws_setup"
+    ws.mkdir()
+
+    mock_proc = MagicMock(pid=9292)
+    mock_proc.poll.return_value = None
+
+    with (
+        patch("subprocess.Popen", return_value=mock_proc),
+        patch.object(dispatcher, "digest_board_memories_context", return_value=""),
+        patch.object(dispatcher, "digest_board_architecture_context", return_value=""),
+        patch.object(
+            dispatcher, "digest_parent_and_peer_tasks_context", return_value=""
+        ),
+        patch.object(
+            dispatcher, "digest_reviewer_git_context", return_value=""
+        ) as mock_rev_ctx,
+    ):
+        spawn_agent_worker(
+            task_id="zf-setup-rev",
+            title="chore(repo): setup Zero Factory precommit script",
+            description="Setup precommit",
+            priority="P0",
+            assignee="zf-reviewer",
+            workspace_path=str(ws),
+            branch_name="task/zf-setup-rev",
+            board_slug="demo",
+            metadata=json.dumps({"source": "setup"}),
+        )
+        assert mock_rev_ctx.call_args.kwargs["skip_untested_check"] is True

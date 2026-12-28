@@ -2260,7 +2260,10 @@ def _package_and_open_pr(
         spec_text = str(
             (meta or {}).get("specification") or row_dict.get("description") or ""
         )
-        skip_untested = bool((meta or {}).get("skip_untested_check"))
+        skip_untested = bool(
+            (meta or {}).get("skip_untested_check")
+            or (meta or {}).get("source") == "setup"
+        )
         slop_ok, slop_out, slop_code = _disp.run_deterministic_slop_gate(
             Path(workspace_path),
             target_branch=target_branch or None,

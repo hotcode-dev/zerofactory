@@ -302,7 +302,9 @@ def spawn_agent_worker(
         )
         max_review_rounds = resolve_max_review_rounds(resolved_quality_mode)
         spec_text = str(task_meta.get("specification") or description or "")
-        skip_untested = bool(task_meta.get("skip_untested_check"))
+        skip_untested = bool(
+            task_meta.get("skip_untested_check") or task_meta.get("source") == "setup"
+        )
         pre_digested_git = _d().digest_reviewer_git_context(
             Path(workdir),
             target_branch=target_branch or None,
