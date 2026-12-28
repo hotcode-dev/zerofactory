@@ -253,10 +253,6 @@ class TestProfileManagerUnit(unittest.TestCase):
 
             with (
                 patch("profile_manager.get_hermes_home", return_value=fake_home),
-                patch(
-                    "profile_manager.sync_langfuse_profiles",
-                    return_value={"synced": []},
-                ),
             ):
                 # 1. Initial setup creates profiles with synced LLM config and no default.temperature
                 res1 = PM.ensure_zf_profiles(force=False, update_prompts=False)
@@ -345,10 +341,6 @@ class TestProfileManagerUnit(unittest.TestCase):
             fake_home.mkdir()
             with (
                 patch("profile_manager.get_hermes_home", return_value=fake_home),
-                patch(
-                    "profile_manager.sync_langfuse_profiles",
-                    return_value={"synced": []},
-                ),
             ):
                 PM.ensure_zf_profiles()
                 for role in PM.ZF_PROFILES:
@@ -433,10 +425,6 @@ class TestProfileManagerUnit(unittest.TestCase):
 
             with (
                 patch("profile_manager.get_hermes_home", return_value=fake_home),
-                patch(
-                    "profile_manager.sync_langfuse_profiles",
-                    return_value={"synced": []},
-                ),
             ):
                 PM.ensure_zf_profiles(force=False, update_prompts=False)
 
@@ -546,10 +534,6 @@ class TestProfileManagerUnit(unittest.TestCase):
                 patch("profile_manager.get_hermes_home", return_value=fake_home),
                 patch("profile_manager.check_gh_auth_status", return_value=True),
                 patch("profile_manager.check_plugin_update", return_value={}),
-                patch(
-                    "profile_manager.sync_langfuse_profiles",
-                    return_value={"synced": []},
-                ),
             ):
                 PM.ensure_zf_profiles()
 
@@ -682,10 +666,6 @@ class TestProfileManagerUnit(unittest.TestCase):
                 patch("profile_manager.get_hermes_home", return_value=fake_home),
                 patch("profile_manager.check_gh_auth_status", return_value=True),
                 patch("profile_manager.check_plugin_update", return_value={}),
-                patch(
-                    "profile_manager.sync_langfuse_profiles",
-                    return_value={"synced": []},
-                ),
             ):
                 PM.ensure_zf_profiles()
                 st_keyless = PM.check_setup_status(use_cache=False)

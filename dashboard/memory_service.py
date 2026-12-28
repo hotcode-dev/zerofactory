@@ -10,6 +10,8 @@ Replaces the legacy Mem0/Qdrant/FastEmbed stack with zero-dependency local stora
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import json
 import logging
 import os
@@ -1104,6 +1106,58 @@ def _match_provider_by_endpoint(
     return matches[0][1]
 
 
+def _resolve_active_hermes_home() -> Path:
+    """Resolve the active Hermes home, honoring Hermes's context-local profile override."""
+    try:
+        from hermes_constants import get_hermes_home_override
+
+        override = get_hermes_home_override()
+        if override:
+            return Path(override)
+    except Exception:
+        pass
+    try:
+        from ..paths import get_hermes_home  # type: ignore
+    except (ImportError, ValueError):
+        from paths import get_hermes_home  # type: ignore
+    return Path(get_hermes_home())
+
+
+@contextlib.contextmanager
+def _ensure_profile_secret_scope():
+    """Bind the active profile's secret scope when running unscoped under multiplexing.
+
+    Background threads (such as Zero Factory's dispatcher Step 4c auto-reflect) do not
+    inherit a per-request FastAPI scope, so ``agent.secret_scope.get_secret`` fails
+    closed with ``UnscopedSecretError`` when ``gateway.multiplex_profiles`` is enabled.
+    When a scope is already active (e.g. from ``_plugin_route_secret_scope`` or copied
+    via ``contextvars.copy_context()``), this leaves it untouched.
+    """
+    try:
+        from agent.secret_scope import (
+            build_profile_secret_scope,
+            current_secret_scope,
+            is_multiplex_active,
+            reset_secret_scope,
+            set_secret_scope,
+        )
+    except ImportError:
+        yield
+        return
+
+    if current_secret_scope() is not None or not is_multiplex_active():
+        yield
+        return
+
+    hermes_home = _resolve_active_hermes_home()
+    secrets_map = build_profile_secret_scope(hermes_home)
+    token = set_secret_scope(secrets_map, profile_home=str(hermes_home))
+    try:
+        yield
+    finally:
+        reset_secret_scope(token)
+
+
 def _lookup_scoped_secret(var_name: str) -> str:
     """Resolve a secret strictly via Hermes's ``agent.secret_scope.get_secret``.
 
@@ -1140,12 +1194,7 @@ def get_hermes_model_defaults() -> tuple[str, str, str]:
     try:
         import yaml
 
-        try:
-            from ..paths import get_hermes_home  # type: ignore
-        except (ImportError, ValueError):
-            from paths import get_hermes_home  # type: ignore
-
-        hermes_home = get_hermes_home()
+        hermes_home = _resolve_active_hermes_home()
         hermes_cfg_file = hermes_home / "config.yaml"
         if hermes_cfg_file.exists():
             loaded = yaml.safe_load(hermes_cfg_file.read_text(encoding="utf-8")) or {}
@@ -1500,7 +1549,10 @@ def reflect_board_memories(
         ]
         if len(remaining) >= 2:
             try:
-                proposed = _call_reflect_llm(board_slug, remaining, head_sha=head_sha)
+                with _ensure_profile_secret_scope():
+                    proposed = _call_reflect_llm(
+                        board_slug, remaining, head_sha=head_sha
+                    )
                 llm_out = apply_reflect_actions(
                     conn, board_slug, proposed, head_sha=head_sha, dry_run=dry_run
                 )
@@ -1646,6 +1698,25 @@ def record_reflect_run_status(
         "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
         rows,
     )
+    try:
+        from .summary_service import record_cron_run
+    except (ImportError, ValueError):
+        try:
+            from summary_service import record_cron_run  # type: ignore
+        except ImportError:
+            record_cron_run = None  # type: ignore
+    if callable(record_cron_run):
+        record_cron_run(
+            conn,
+            f"zero-factory-memory-reflect-{board_slug}",
+            "memory",
+            board_slug=board_slug,
+            status=status,
+            details=llm_err[:200] if llm_err else f"applied={total_applied}",
+            started_at=ts,
+            finished_at=ts,
+            now=ts,
+        )
 
 
 def evaluate_auto_reflect_wake_gate(
@@ -1805,8 +1876,10 @@ def spawn_board_auto_reflect(
                 (res.get("llm") or {}).get("error") or "none",
             )
 
+    ctx = contextvars.copy_context()
     t = threading.Thread(
-        target=_worker,
+        target=ctx.run,
+        args=(_worker,),
         name=f"zf-auto-reflect-{board_slug}",
         daemon=True,
     )

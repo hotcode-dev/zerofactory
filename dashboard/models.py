@@ -390,24 +390,25 @@ class SettingsUpdate(BaseModel):
         ge=1,
         description="Global max turns limit applied uniformly across all spawned agent workers and background cron jobs (default 100)",
     )
-    langfuse_enabled: bool | None = Field(
+    overview_summary_enabled: bool | None = Field(
         default=None,
-        description="Enable Langfuse observability tracing across profiles",
+        description="Enable deterministic Overview Summary cron and top-bar summary strip (default True)",
     )
-    langfuse_base_url: str | None = Field(
-        default=None, description="Langfuse base API URL"
+    overview_summary_interval_hours: int | None = Field(
+        default=None,
+        ge=1,
+        le=168,
+        description="Interval and stats window (hours) for the Overview Summary cron (default 24)",
     )
-    langfuse_public_key: str | None = Field(
-        default=None, description="Langfuse public API key (pk-lf-...)"
+    session_analytics_enabled: bool | None = Field(
+        default=None,
+        description="Enable opt-in AI Session Analytics cron over Hermes state.db (default False)",
     )
-    langfuse_secret_key: str | None = Field(
-        default=None, description="Langfuse secret API key (sk-lf-...)"
-    )
-    langfuse_capture_mode: str | None = Field(
-        default=None, description="Capture mode: sanitized, metadata, or full"
-    )
-    langfuse_env: str | None = Field(
-        default=None, description="Langfuse environment tag"
+    session_analytics_interval_hours: int | None = Field(
+        default=None,
+        ge=1,
+        le=168,
+        description="Interval and analysis window (hours) for the AI Session Analytics cron (default 24)",
     )
     auto_record_memory: bool | None = Field(
         default=None,
@@ -424,18 +425,6 @@ class SettingsUpdate(BaseModel):
     auto_start_dispatcher: bool | None = Field(
         default=None,
         description="Automatically start the background dispatcher during plugin register()",
-    )
-
-
-class LangfuseTestRequest(BaseModel):
-    base_url: str | None = Field(
-        default="https://cloud.langfuse.com", description="Langfuse host URL"
-    )
-    public_key: str | None = Field(
-        default="", description="Langfuse public key (pk-lf-...)"
-    )
-    secret_key: str | None = Field(
-        default="", description="Langfuse secret key (sk-lf-...)"
     )
 
 
@@ -542,6 +531,12 @@ class CronJobUpdate(BaseModel):
         ge=6,
         le=168,
         description="Hours between scheduled PO ideation runs (6-168)",
+    )
+    interval_hours: int | None = Field(
+        default=None,
+        ge=1,
+        le=168,
+        description="Interval in hours for global summary/analytics cron jobs (1-168)",
     )
     minutes: int | None = Field(default=None, ge=1, description="Interval in minutes")
     cron_expr: str | None = Field(

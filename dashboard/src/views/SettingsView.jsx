@@ -29,11 +29,6 @@ export function SettingsView(props) {
     handleSaveSettings,
     handleResetSettings,
     isSavingSettings = false,
-    isTestingLangfuse = false,
-    handleTestLangfuse,
-    langfuseTestResult,
-    showLangfuseSecret = false,
-    setShowLangfuseSecret,
     isSyncingProfiles = false,
     handleSyncProfiles,
     syncProfilesResult,
@@ -89,10 +84,40 @@ export function SettingsView(props) {
       step: 60,
       fallback: 900,
       help: "Max idle time with no log output or session update before a worker is reaped. Default: 900 (15 minutes)."
+    },
+    {
+      key: "overview_summary_interval_hours",
+      label: "Overview Summary Window (Hours)",
+      min: 1,
+      step: 1,
+      fallback: 24,
+      help: "Cadence and stats window (1–168 hours) for the deterministic Overview Summary cron (scans, cron runs, tokens). Default: 24."
+    },
+    {
+      key: "session_analytics_interval_hours",
+      label: "AI Session Analytics Window (Hours)",
+      min: 1,
+      step: 1,
+      fallback: 24,
+      help: "Cadence and analysis window (1–168 hours) for the opt-in AI Session Analytics cron. Default: 24."
     }
   ];
 
   const automationToggles = [
+    {
+      key: "overview_summary_enabled",
+      icon: "📝",
+      label: "Daily Overview Summary & Top-Bar Strip (0 LLM Tokens)",
+      checked: Boolean(settingsForm.overview_summary_enabled !== false),
+      desc: "Deterministically summarize tasks with clickable links plus scan, cron run, and token stats on the top bar and Agents -> Summaries. Disabling pauses the cron and hides the top bar strip."
+    },
+    {
+      key: "session_analytics_enabled",
+      icon: "🔬",
+      label: "AI Session Analytics & Workflow Advisor (Opt-In)",
+      checked: Boolean(settingsForm.session_analytics_enabled),
+      desc: "Periodically analyze local Hermes profile sessions (tokens, tool errors, retries) to propose Zero Factory platform and per-board/repo workflow improvements in Agents -> Summaries."
+    },
     {
       key: "auto_record_memory",
       icon: "🧠",
@@ -395,224 +420,6 @@ export function SettingsView(props) {
             (syncProfilesResult.ok ? "✓ " : "✕ ") + syncProfilesResult.message
           )
       )
-    ),
-
-    // Card 4: Langfuse Observability & Tracing
-    React.createElement(
-      "section",
-      { className: "bg-slate-900/75 border border-slate-800 rounded-2xl overflow-hidden shadow-lg" },
-      React.createElement(
-        "div",
-        {
-          className:
-            "px-4 sm:px-6 py-3.5 border-b border-slate-800 bg-slate-900/60 flex items-center justify-between gap-4"
-        },
-        React.createElement(
-          "div",
-          { className: "min-w-0" },
-          React.createElement(
-            "h3",
-            { className: "text-xs sm:text-sm font-bold text-white m-0 flex items-center gap-2" },
-            React.createElement("span", null, "🔭"),
-            "Langfuse Observability & Tracing"
-          ),
-          React.createElement(
-            "p",
-            { className: "text-[11px] text-slate-400 m-0 mt-0.5" },
-            "Trace LLM calls, tool executions, latencies, and token costs across all agent profiles."
-          )
-        ),
-        React.createElement(ToggleSwitch, {
-          checked: Boolean(settingsForm.langfuse_enabled),
-          ariaLabel: "Enable Langfuse Observability & Tracing",
-          onChange: (nextVal) => setSettingsForm({ ...settingsForm, langfuse_enabled: nextVal })
-        })
-      ),
-      settingsForm.langfuse_enabled
-        ? React.createElement(
-            "div",
-            { className: "p-4 sm:p-6 space-y-4" },
-            React.createElement(
-              "div",
-              { className: "space-y-1.5" },
-              React.createElement(
-                "label",
-                {
-                  htmlFor: "zf-setting-langfuse-url",
-                  className: "block text-[11px] font-semibold text-slate-300"
-                },
-                "Langfuse Host / Base URL"
-              ),
-              React.createElement("input", {
-                id: "zf-setting-langfuse-url",
-                type: "text",
-                placeholder: "https://cloud.langfuse.com",
-                className:
-                  "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 font-mono",
-                value: settingsForm.langfuse_base_url ?? "https://cloud.langfuse.com",
-                onChange: (e) => setSettingsForm({ ...settingsForm, langfuse_base_url: e.target.value })
-              }),
-              React.createElement(
-                "p",
-                { className: "text-[11px] text-slate-500 m-0" },
-                "Cloud instance (https://cloud.langfuse.com) or self-hosted URL (e.g. http://localhost:3000)."
-              )
-            ),
-            React.createElement(
-              "div",
-              { className: "grid grid-cols-1 md:grid-cols-2 gap-4" },
-              React.createElement(
-                "div",
-                { className: "space-y-1.5" },
-                React.createElement(
-                  "label",
-                  {
-                    htmlFor: "zf-setting-langfuse-pk",
-                    className: "block text-[11px] font-semibold text-slate-300"
-                  },
-                  "Public Key"
-                ),
-                React.createElement("input", {
-                  id: "zf-setting-langfuse-pk",
-                  type: "text",
-                  placeholder: "pk-lf-...",
-                  className:
-                    "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 font-mono",
-                  value: settingsForm.langfuse_public_key ?? "",
-                  onChange: (e) => setSettingsForm({ ...settingsForm, langfuse_public_key: e.target.value })
-                })
-              ),
-              React.createElement(
-                "div",
-                { className: "space-y-1.5" },
-                React.createElement(
-                  "div",
-                  { className: "flex items-center justify-between" },
-                  React.createElement(
-                    "label",
-                    {
-                      htmlFor: "zf-setting-langfuse-sk",
-                      className: "block text-[11px] font-semibold text-slate-300"
-                    },
-                    "Secret Key"
-                  ),
-                  React.createElement(
-                    "button",
-                    {
-                      type: "button",
-                      className: "text-[11px] text-slate-400 hover:text-slate-200 cursor-pointer",
-                      onClick: () => setShowLangfuseSecret(!showLangfuseSecret)
-                    },
-                    showLangfuseSecret ? "Hide" : "Show"
-                  )
-                ),
-                React.createElement("input", {
-                  id: "zf-setting-langfuse-sk",
-                  type: showLangfuseSecret ? "text" : "password",
-                  placeholder: "sk-lf-...",
-                  className:
-                    "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 font-mono",
-                  value: settingsForm.langfuse_secret_key ?? "",
-                  onChange: (e) => setSettingsForm({ ...settingsForm, langfuse_secret_key: e.target.value })
-                })
-              )
-            ),
-            React.createElement(
-              "div",
-              { className: "grid grid-cols-1 md:grid-cols-2 gap-4" },
-              React.createElement(
-                "div",
-                { className: "space-y-1.5" },
-                React.createElement(
-                  "label",
-                  {
-                    htmlFor: "zf-setting-langfuse-env",
-                    className: "block text-[11px] font-semibold text-slate-300"
-                  },
-                  "Environment Tag"
-                ),
-                React.createElement("input", {
-                  id: "zf-setting-langfuse-env",
-                  type: "text",
-                  placeholder: "zerofactory",
-                  className:
-                    "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 outline-none focus:border-indigo-500 font-mono",
-                  value: settingsForm.langfuse_env ?? "zerofactory",
-                  onChange: (e) => setSettingsForm({ ...settingsForm, langfuse_env: e.target.value })
-                })
-              ),
-              React.createElement(
-                "div",
-                { className: "space-y-1.5" },
-                React.createElement(
-                  "label",
-                  {
-                    htmlFor: "zf-setting-langfuse-mode",
-                    className: "block text-[11px] font-semibold text-slate-300"
-                  },
-                  "Content Capture Mode"
-                ),
-                React.createElement(
-                  "select",
-                  {
-                    id: "zf-setting-langfuse-mode",
-                    className:
-                      "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 outline-none focus:border-indigo-500 cursor-pointer",
-                    value: settingsForm.langfuse_capture_mode ?? "sanitized",
-                    onChange: (e) => setSettingsForm({ ...settingsForm, langfuse_capture_mode: e.target.value })
-                  },
-                  React.createElement("option", { value: "sanitized" }, "Sanitized (Redact secrets & truncate)"),
-                  React.createElement("option", { value: "metadata" }, "Metadata Only (No prompts/outputs)"),
-                  React.createElement("option", { value: "full" }, "Full Content (Raw payloads)")
-                )
-              )
-            ),
-            React.createElement(
-              "div",
-              {
-                className:
-                  "pt-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 border-t border-slate-800/80"
-              },
-              React.createElement(
-                "div",
-                { className: "flex items-center gap-1.5 text-[11px]" },
-                React.createElement("span", { className: "text-emerald-400" }, "✓"),
-                React.createElement(
-                  "span",
-                  { className: "text-slate-400" },
-                  "Syncs to zf-orchestrator, zf-builder, zf-reviewer & root"
-                )
-              ),
-              React.createElement(
-                "button",
-                {
-                  type: "button",
-                  disabled: isTestingLangfuse,
-                  onClick: handleTestLangfuse,
-                  className:
-                    "px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                },
-                isTestingLangfuse ? "Testing..." : "Test Connection"
-              )
-            ),
-            langfuseTestResult &&
-              React.createElement(
-                "div",
-                {
-                  className:
-                    "text-[11px] px-3 py-2 rounded-lg border " +
-                    (langfuseTestResult.ok
-                      ? "bg-emerald-950/40 border-emerald-800/60 text-emerald-300"
-                      : "bg-rose-950/40 border-rose-800/60 text-rose-300")
-                },
-                (langfuseTestResult.ok ? "✓ " : "✕ ") + langfuseTestResult.message
-              )
-          )
-        : React.createElement(
-            "div",
-            { className: "px-4 sm:px-6 py-4 text-xs text-slate-400" },
-            "Enable tracing above to configure your Langfuse host, API keys, environment tag, and payload capture mode."
-          )
     ),
 
     // Bottom Save Footer Bar

@@ -1031,3 +1031,131 @@ def test_auto_reflect_wake_gate_and_runner(api_client, test_db_path):
         )
         assert ok is False
         assert reason == "disabled"
+
+
+def test_reflect_binds_and_propagates_profile_secret_scope_under_multiplex(
+    tmp_path: Path, monkeypatch
+):
+    """Reflect binds a profile secret scope when unscoped under multiplexing and propagates caller context into background threads."""
+    import contextvars
+    import sys
+    import threading
+    import types
+
+    from dashboard.memory_service import (
+        _ensure_profile_secret_scope,
+        _lookup_scoped_secret,
+        reflect_board_memories,
+        spawn_board_auto_reflect,
+    )
+
+    hermes_home = tmp_path / "hermes-home"
+    hermes_home.mkdir()
+    monkeypatch.setenv("HERMES_HOME", str(hermes_home))
+
+    scope_var: contextvars.ContextVar[dict[str, str] | None] = contextvars.ContextVar(
+        "test_zf_secret_scope", default=None
+    )
+    multiplex_state = {"active": True}
+    built_homes: list[Path] = []
+
+    class _FakeUnscopedError(RuntimeError):
+        pass
+
+    def _get_secret(name: str, default=None):
+        bound = scope_var.get()
+        if bound is not None:
+            return bound.get(name, default)
+        if multiplex_state["active"]:
+            raise _FakeUnscopedError(f"unscoped read of {name}")
+        return default
+
+    def _build_profile_secret_scope(home: Path) -> dict[str, str]:
+        built_homes.append(Path(home))
+        return {"ZEROFACTORY_REFLECT_API_KEY": "sk-profile-built"}
+
+    def _set_secret_scope(secrets_map, *, profile_home=None):
+        return scope_var.set(dict(secrets_map) if secrets_map is not None else None)
+
+    def _reset_secret_scope(token):
+        scope_var.reset(token)
+
+    agent_mod = sys.modules.get("agent") or types.ModuleType("agent")
+    monkeypatch.setitem(sys.modules, "agent", agent_mod)
+    scope_mod = types.ModuleType("agent.secret_scope")
+    scope_mod.get_secret = _get_secret  # type: ignore[attr-defined]
+    scope_mod.is_multiplex_active = lambda: multiplex_state["active"]  # type: ignore[attr-defined]
+    scope_mod.current_secret_scope = lambda: scope_var.get()  # type: ignore[attr-defined]
+    scope_mod.build_profile_secret_scope = _build_profile_secret_scope  # type: ignore[attr-defined]
+    scope_mod.set_secret_scope = _set_secret_scope  # type: ignore[attr-defined]
+    scope_mod.reset_secret_scope = _reset_secret_scope  # type: ignore[attr-defined]
+    monkeypatch.setattr(agent_mod, "secret_scope", scope_mod, raising=False)
+    monkeypatch.setitem(sys.modules, "agent.secret_scope", scope_mod)
+
+    # 1. Unscoped under multiplexing: _ensure_profile_secret_scope binds and resets cleanly
+    assert scope_var.get() is None
+    with _ensure_profile_secret_scope():
+        assert (
+            _lookup_scoped_secret("ZEROFACTORY_REFLECT_API_KEY") == "sk-profile-built"
+        )
+    assert scope_var.get() is None
+    assert built_homes == [hermes_home.resolve()]
+
+    # 2. Already-bound scope is preserved untouched (never overwritten)
+    built_homes.clear()
+    tok = _set_secret_scope({"ZEROFACTORY_REFLECT_API_KEY": "sk-routed-req"})
+    try:
+        with _ensure_profile_secret_scope():
+            assert (
+                _lookup_scoped_secret("ZEROFACTORY_REFLECT_API_KEY") == "sk-routed-req"
+            )
+    finally:
+        _reset_secret_scope(tok)
+    assert built_homes == []
+
+    # 3. reflect_board_memories wraps _call_reflect_llm so an unscoped call succeeds under multiplexing
+    conn = _init_migrated_db()
+    conn.execute(
+        "INSERT INTO boards (slug, description, created_at, updated_at) VALUES ('b1', '', 1, 1)"
+    )
+    for i in range(2):
+        conn.execute(
+            "INSERT INTO board_memories "
+            "(id, board_slug, category, content, tags, author, status, created_at, updated_at) "
+            "VALUES (?, 'b1', 'convention', ?, '[]', 'tester', 'active', ?, ?)",
+            (f"m{i}", f"Distinct architectural rule {i}", 100 + i, 100 + i),
+        )
+    conn.commit()
+    seen_in_llm: list[str] = []
+
+    def _fake_call_llm(board_slug, memories, head_sha=None):
+        seen_in_llm.append(_lookup_scoped_secret("ZEROFACTORY_REFLECT_API_KEY"))
+        return []
+
+    monkeypatch.setattr("dashboard.memory_service._call_reflect_llm", _fake_call_llm)
+    res = reflect_board_memories(conn, "b1", use_llm=True)
+    assert res["llm"]["error"] is None
+    assert seen_in_llm == ["sk-profile-built"]
+    assert scope_var.get() is None
+
+    # 4. spawn_board_auto_reflect copies caller's contextvars into the daemon thread
+    done = threading.Event()
+    worker_seen: list[str] = []
+
+    def _fake_run_auto_reflect(
+        board_slug, *, db_path=None, repo_path=None, use_llm=True
+    ):
+        worker_seen.append(_lookup_scoped_secret("ZEROFACTORY_REFLECT_API_KEY"))
+        done.set()
+        return {"ok": True, "total_applied": 0, "staleness": {}, "llm": {"error": None}}
+
+    monkeypatch.setattr(
+        "dashboard.memory_service.run_auto_reflect_for_board", _fake_run_auto_reflect
+    )
+    req_tok = _set_secret_scope({"ZEROFACTORY_REFLECT_API_KEY": "sk-from-http-request"})
+    started = spawn_board_auto_reflect("b1")
+    # Simulate FastAPI tearing down the request's secret scope right after returning 200
+    _reset_secret_scope(req_tok)
+    assert started is True
+    assert done.wait(timeout=5.0)
+    assert worker_seen == ["sk-from-http-request"]

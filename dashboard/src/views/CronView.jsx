@@ -636,7 +636,64 @@ export function CronView(props) {
                     isEditing && React.createElement(
                       "div",
                       { className: "mt-3.5 pt-3.5 border-t border-slate-800/80 space-y-3.5 bg-slate-950/40 -mx-4 -mb-4 p-4 rounded-b-xl" },
-                      isPoIdeation
+                      (job.id === "zero-factory-overview-summary" || job.id === "zero-factory-session-analytics")
+                        ? React.createElement(
+                            React.Fragment,
+                            null,
+                            React.createElement(
+                              "div",
+                              { className: "space-y-1.5" },
+                              React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "Window & Cadence Presets"),
+                              React.createElement(
+                                "div",
+                                { className: "flex flex-wrap gap-1.5" },
+                                [
+                                  { label: "Every 6h", hours: 6 },
+                                  { label: "Every 12h", hours: 12 },
+                                  { label: "Daily (24h)", hours: 24 },
+                                  { label: "Every 48h", hours: 48 },
+                                  { label: "Weekly (168h)", hours: 168 }
+                                ].map((preset) => {
+                                  const currH = parseInt(form.interval_hours ?? job.interval_hours ?? 24, 10);
+                                  const isSel = currH === preset.hours;
+                                  return React.createElement(
+                                    "button",
+                                    {
+                                      key: preset.hours,
+                                      type: "button",
+                                      className: "px-2.5 py-1 rounded-md text-xs font-medium border transition-colors cursor-pointer " +
+                                        (isSel
+                                          ? "bg-indigo-600 text-white border-indigo-500 shadow-xs"
+                                          : "bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800"),
+                                      onClick: () => setCronEditForms({
+                                        ...cronEditForms,
+                                        [job.id]: { ...form, interval_hours: preset.hours }
+                                      })
+                                    },
+                                    preset.label
+                                  );
+                                })
+                              )
+                            ),
+                            React.createElement(
+                              "div",
+                              { className: "space-y-1" },
+                              React.createElement("label", { className: "block text-xs font-medium text-slate-400" }, "Interval & Telemetry Window (Hours, 1–168)"),
+                              React.createElement("input", {
+                                type: "number",
+                                min: 1,
+                                max: 168,
+                                step: 1,
+                                className: "w-full max-w-xs bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 outline-none focus:border-indigo-500",
+                                value: form.interval_hours ?? job.interval_hours ?? 24,
+                                onChange: (e) => setCronEditForms({
+                                  ...cronEditForms,
+                                  [job.id]: { ...form, interval_hours: e.target.value }
+                                })
+                              })
+                            )
+                          )
+                        : isPoIdeation
                         ? React.createElement(
                             React.Fragment,
                             null,

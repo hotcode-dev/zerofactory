@@ -495,11 +495,11 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
           React.createElement(
             "div",
             { className: "space-y-1" },
-            React.createElement("div", { className: "font-bold text-indigo-300" }, "🤖 Unified Agents Tab (AI Sessions • Activity • Repository Memory)"),
+            React.createElement("div", { className: "font-bold text-indigo-300" }, "🤖 Unified Agents Tab (AI Sessions • Activity • Summaries • Repository Memory)"),
             React.createElement(
               "p",
               { className: "text-slate-200 leading-relaxed m-0 font-normal" },
-              "Monitor live Active/Stuck/Idle status, stop running sessions, click any specialist card to filter AI Sessions and the board-scoped Activity timeline, or browse/reflect Repository Memory from a single top-level Agents view."
+              "Monitor live Active/Stuck/Idle status, stop running sessions, click any specialist card to filter AI Sessions and the board-scoped Activity timeline, review deterministic Overview Summaries & opt-in AI Session Analytics (with 1-click Create Task), or browse/reflect Repository Memory from a single top-level Agents view."
             )
           ),
           React.createElement(
@@ -1174,8 +1174,24 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
           title: "Task Queue Watchdog & Dispatcher",
           interval: "Every 30 seconds",
           tokens: "0 Tokens when Idle",
-          desc: "Runs purely in Python inside the background dispatcher thread (0 LLM tokens). Audits running tasks, reaps crashed/timed-out subprocesses, recovers orphaned tasks, claims queued work, packages PRs, and evaluates all Step 4 built-in cron wake-gates (Improvement Scanner, PO Ideation, Memory Reflect, and OpenWiki Sync). Honors its Active/Paused toggle for scheduled ticks and persists durable last_run_at/last_status in SQLite. The Cron tab shows all jobs in a compact Overview table (with per-category card tabs, stale-watchdog warning, and an on-demand AI Summary button).",
+          desc: "Runs purely in Python inside the background dispatcher thread (0 LLM tokens). Audits running tasks, reaps crashed/timed-out subprocesses, recovers orphaned tasks, claims queued work, packages PRs, and evaluates all Step 4 built-in cron wake-gates (Improvement Scanner, PO Ideation, Memory Reflect, OpenWiki Sync, Daily Overview Summary, and AI Session Analytics). Honors its Active/Paused toggle for scheduled ticks and persists durable last_run_at/last_status in SQLite.",
           badge: "Core • Deterministic Engine"
+        },
+        {
+          id: "zero-factory-overview-summary",
+          title: "Daily Overview Summary (Top Bar + Summaries Log)",
+          interval: "Every 24h (configurable 1–168h)",
+          tokens: "0 LLM Tokens",
+          desc: "Enabled by default (disable in Settings to pause the cron and hide the top-bar strip). Deterministically summarizes Completed, Needs Human, Running, and Newly Created tasks with clickable in-app task links, plus windowed Scans, Cron Runs (excluding 30s watchdog ticks), and Token stats from Hermes profile state.db databases. Board-filterable on the Board Overview top bar and archived in Agents -> Summaries.",
+          badge: "Core • Deterministic"
+        },
+        {
+          id: "zero-factory-session-analytics",
+          title: "AI Session Analytics & Workflow Advisor",
+          interval: "Every 24h (Opt-In, 1–168h)",
+          tokens: "0 Tokens when No New Sessions",
+          desc: "Opt-in native SQLite replacement for Langfuse tracing. Pre-digests local Hermes profile sessions (tokens, cache hit rate, high-turn sessions, tool failures, precommit/slop-gate/review friction) and runs a single compact LLM analysis to surface both Zero Factory platform and per-board/repo workflow improvements (e.g. adding deterministic .zerofactory/precommit.sh checks or .zerofactory/prestart.sh worktree bootstrap scripts) with 1-click Create Task in Agents -> Summaries.",
+          badge: "Core • Opt-In Analytics"
         },
         {
           id: "zero-factory-improvement-scanner-{slug}",

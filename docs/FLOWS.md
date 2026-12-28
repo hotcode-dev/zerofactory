@@ -589,4 +589,4 @@ All spawned task workers, improvement scanners, and PO ideation runs uniformly u
 - **Storage & Migrations**: Backed by embedded SQLite (`kanban.db` / `zerofactory.db`) in WAL mode. Schema is managed via ordered migrations (`migrations/0001_initial_schema.sql` through `migrations/0007_drop_cron_registry.sql`).
 - **Board Settings (`boards`)**: `slug`, `description` (product goals for PO Ideation), `architecture`, `max_concurrent_running`, `auto_record_memory`, `automerge`, `quality_mode`, `auto_egm_enabled`, `enabled`.
 - **Repository Settings (`board_repositories`)**: `repo_alias`, `git_url`, `target_branch`, `additional_reviewer_usernames`.
-- **Global Settings (dashboard)**: `max_active_tasks`, `max_concurrent_llm_workers`, Langfuse tracing, auto-record toggle.
+- **Global Settings (dashboard)**: `max_active_tasks`, `max_concurrent_llm_workers`, `overview_summary_enabled` / `overview_summary_interval_hours`, `session_analytics_enabled` / `session_analytics_interval_hours`, auto-record memory toggle.

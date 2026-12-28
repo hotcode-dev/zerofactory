@@ -68,7 +68,6 @@ def test_profile_manager_never_touches_root_or_non_zf_profiles(tmp_path, monkeyp
     monkeypatch.setenv("HERMES_HOME", str(hermes_home))
 
     profile_manager.ensure_zf_profiles()
-    profile_manager.sync_langfuse_profiles({"langfuse_enabled": False})
 
     # Root and non-zf profile must remain untouched
     assert list((hermes_home / "skills").iterdir()) == []

@@ -1135,6 +1135,21 @@ def spawn_board_scanner(
             if clean_sha != str(cron_cfg.get("last_sha") or "").strip():
                 kv_updates[f"idle_scan_noop_streak_{board_slug}"] = "0"
         _write_settings_kv(kv_updates, now=now_ts, db_path=db_path)
+        try:
+            from dashboard.summary_service import record_cron_run_standalone
+
+            record_cron_run_standalone(
+                f"zero-factory-improvement-scanner-{board_slug}",
+                "scanner",
+                board_slug=board_slug,
+                status="running",
+                details=f"PID {proc.pid}",
+                started_at=now_ts,
+                finished_at=now_ts,
+                db_path=db_path,
+            )
+        except Exception:
+            pass
         _log.info(
             "Spawned idle improvement scanner for board '%s' (PID: %d, cwd: %s, max_turns: %d, slots: %d)",
             board_slug,
@@ -1254,6 +1269,21 @@ def spawn_board_po_ideation(
         now=now,
         db_path=eff_db,
     )
+    try:
+        from dashboard.summary_service import record_cron_run_standalone
+
+        record_cron_run_standalone(
+            f"zero-factory-po-ideation-{board_slug}",
+            "po_ideation",
+            board_slug=board_slug,
+            status="running",
+            details="PO ideation spawned",
+            started_at=now,
+            finished_at=now,
+            db_path=eff_db,
+        )
+    except Exception:
+        pass
 
     digest = ""
     if eff_db.exists():

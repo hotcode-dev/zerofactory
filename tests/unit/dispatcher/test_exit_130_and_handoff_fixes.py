@@ -214,7 +214,6 @@ def test_spawn_agent_worker_sets_hermes_kanban_task(tmp_path):
         patch("dispatcher.worker_spawner.shutil.which", return_value="/usr/bin/hermes"),
         patch("dispatcher.worker_spawner.subprocess.Popen", side_effect=fake_popen),
         patch("dispatcher.worker_spawner.cleanup_process_artifacts"),
-        patch("dispatcher.worker_spawner._inject_langfuse_env"),
         patch("paths.get_hermes_home", return_value=tmp_path),
     ):
         spawn_agent_worker(
@@ -270,7 +269,6 @@ def test_worker_spawner_ignores_dispatcher_retry_comments(tmp_path):
         patch("dispatcher.worker_spawner.shutil.which", return_value="/usr/bin/hermes"),
         patch("dispatcher.worker_spawner.subprocess.Popen", side_effect=fake_popen),
         patch("dispatcher.worker_spawner.cleanup_process_artifacts"),
-        patch("dispatcher.worker_spawner._inject_langfuse_env"),
         patch("paths.get_hermes_home", return_value=tmp_path),
     ):
         spawn_agent_worker(

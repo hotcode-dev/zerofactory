@@ -241,6 +241,17 @@ def init_db(force: bool = False):
                     >= ACTIVITY_PRUNE_INTERVAL_SECONDS
                 ):
                     _deleted = prune_old_activity(conn=conn)
+                    try:
+                        from .summary_service import prune_old_summaries_and_cron_runs
+                    except (ImportError, ValueError):
+                        try:
+                            from summary_service import (
+                                prune_old_summaries_and_cron_runs,
+                            )  # type: ignore
+                        except ImportError:
+                            prune_old_summaries_and_cron_runs = None  # type: ignore
+                    if callable(prune_old_summaries_and_cron_runs):
+                        prune_old_summaries_and_cron_runs(conn)
                     conn.execute(
                         "INSERT OR REPLACE INTO settings (key, value, updated_at) "
                         "VALUES ('activity_last_prune', ?, ?)",

@@ -25,7 +25,7 @@ Human (triage / spec_approval) ──► Todo (AI Queue) ──► Running (Work
 
 ## Dashboard Screenshots
 
-> See the **[Full Dashboard UI Gallery](docs/SCREENSHOTS.md)** for screenshots of all views (Kanban Board, Specialist Agents — AI Sessions / Activity / Repository Memory, Cron Automation, Global Settings, and the standalone Guide / Instructions page) and modals (Task Detail, New Task, Board Configuration).
+> See the **[Full Dashboard UI Gallery](docs/SCREENSHOTS.md)** for screenshots of all views (Kanban Board with Overview Summary Strip, Specialist Agents — AI Sessions / Activity / Summaries / Repository Memory, Cron Automation, Global Settings, and the standalone Guide / Instructions page) and modals (Task Detail, New Task, Board Configuration).
 
 #### Kanban Board
 4-column actor workflow (`Human`, `Todo`, `Running`, `Done`) with priority/role filters, GitHub issue sync, and live polling.
@@ -50,9 +50,10 @@ Zero Factory provisions four isolated Hermes profiles in `~/.hermes/profiles/` s
 | **`zf-builder`** | Software Engineer | Implements minimal diffs and tests inside isolated Git worktrees (`~/.zerofactory/workspaces/<board>/worktrees/<task_id>`). |
 | **`zf-reviewer`** | PR Gatekeeper | Reviews opened GitHub PRs in up to 2 thematic rounds (Correctness & Tests ➔ Verification & Polish) before human merge. |
 
-Every PR passes through two zero-token deterministic gates before reaching review:
-1. **`.zerofactory/precommit.sh`** — format ➔ build ➔ tests, with up to 3 automatic builder fix retries on failure.
-2. **Anti-Slop Gate (`dispatcher/slop_gate.py`)** — blocks leftover debuggers, skipped/assertion-free tests, untested diffs >20 lines, and `Do Not Touch` violations (with non-blocking scorecard warnings for >1,000-line diffs).
+Every PR passes through deterministic zero-token hooks and gates:
+1. **`.zerofactory/prestart.sh` (opt-in)** — runs in the worktree right before `zf-builder` begins (dependency hydration, codegen, baseline checks, and optional context injection).
+2. **`.zerofactory/precommit.sh`** — format ➔ build ➔ tests, with up to 3 automatic builder fix retries on failure.
+3. **Anti-Slop Gate (`dispatcher/slop_gate.py`)** — blocks leftover debuggers, skipped/assertion-free tests, untested diffs >20 lines, and `Do Not Touch` violations (with non-blocking scorecard warnings for >1,000-line diffs).
 
 ---
 

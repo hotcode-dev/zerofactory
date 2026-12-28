@@ -66,14 +66,6 @@ except (ImportError, ValueError):
         resolve_profile_state_db,
     )
 
-try:
-    from ..profile_manager import sync_langfuse_profiles  # type: ignore
-except (ImportError, ValueError):
-    try:
-        from profile_manager import sync_langfuse_profiles  # type: ignore
-    except (ImportError, ValueError):
-        sync_langfuse_profiles = None  # type: ignore
-
 _log = logging.getLogger(__name__)
 
 # --- Re-export DB layer ------------------------------------------------------
@@ -121,7 +113,6 @@ try:
         BoardUpdate,
         CommentCreate,
         DependencyLink,
-        LangfuseTestRequest,
         MemoryCreate,
         MemoryUpdate,
         SettingsUpdate,
@@ -148,7 +139,6 @@ except (ImportError, ValueError):
         BoardUpdate,
         CommentCreate,
         DependencyLink,
-        LangfuseTestRequest,
         MemoryCreate,
         MemoryUpdate,
         SettingsUpdate,
@@ -281,6 +271,7 @@ try:
         router,
         settings_router,
         stats_router,
+        summaries_router,
         tasks_router,
     )
     from .routes.agents import get_agents_status
@@ -320,12 +311,17 @@ try:
     from .routes.settings import (
         get_settings,
         sync_profiles,
-        test_langfuse_connection,
         update_settings,
     )
     from .routes.stats import (
         get_activities,
         get_stats,
+    )
+    from .routes.summaries import (
+        get_latest_overview_summary,
+        get_summaries,
+        run_overview_summary_now,
+        run_session_analytics_now,
     )
     from .routes.tasks import (
         add_comment,
@@ -357,6 +353,7 @@ except (ImportError, ValueError):
         router,
         settings_router,
         stats_router,
+        summaries_router,
         tasks_router,
     )
     from routes.agents import get_agents_status  # type: ignore
@@ -396,12 +393,17 @@ except (ImportError, ValueError):
     from routes.settings import (  # type: ignore
         get_settings,
         sync_profiles,
-        test_langfuse_connection,
         update_settings,
     )
     from routes.stats import (  # type: ignore
         get_activities,
         get_stats,
+    )
+    from routes.summaries import (  # type: ignore
+        get_latest_overview_summary,
+        get_summaries,
+        run_overview_summary_now,
+        run_session_analytics_now,
     )
     from routes.tasks import (  # type: ignore
         add_comment,

@@ -173,7 +173,6 @@ def test_doctor_warns_on_profile_llm_drift_without_leaking_secrets(
     )
 
     monkeypatch.setattr(pm, "get_hermes_home", lambda: hermes_home)
-    monkeypatch.setattr(pm, "sync_langfuse_profiles", lambda *a, **kw: {"synced": []})
     pm.ensure_zf_profiles(force=False, update_prompts=False)
 
     # Introduce drift + unused default.temperature on zf-builder

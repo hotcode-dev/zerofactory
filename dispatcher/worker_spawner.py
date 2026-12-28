@@ -77,46 +77,132 @@ def is_unattended_approvals_enabled() -> bool:
     return False
 
 
-def _inject_langfuse_env(env: dict[str, str], conn_or_cursor: Any = None) -> None:
-    """Inject active Langfuse credentials and configuration into worker subprocess environment."""
-    try:
-        if conn_or_cursor is None:
-            try:
-                from ..dashboard.plugin_api import get_db_conn
-            except (ImportError, ValueError):
-                from dashboard.plugin_api import get_db_conn
-            with get_db_conn() as conn:
-                settings = load_settings(conn)
-        else:
-            settings = load_settings(conn_or_cursor)
+DEFAULT_PRESTART_TIMEOUT_SECONDS = 300
+PRESTART_OUTPUT_MAX_CHARS = 4000
+PRESTART_HARD_BLOCK_EXIT_CODE = 78  # EX_CONFIG: hard environment block
 
-        if settings.get("langfuse_enabled"):
-            env["HERMES_LANGFUSE_PUBLIC_KEY"] = str(
-                settings.get("langfuse_public_key") or ""
-            ).strip()
-            env["HERMES_LANGFUSE_SECRET_KEY"] = str(
-                settings.get("langfuse_secret_key") or ""
-            ).strip()
-            env["HERMES_LANGFUSE_BASE_URL"] = str(
-                settings.get("langfuse_base_url") or "https://cloud.langfuse.com"
-            ).strip()
-            env["HERMES_LANGFUSE_CAPTURE"] = str(
-                settings.get("langfuse_capture_mode") or "sanitized"
-            ).strip()
-            env["HERMES_LANGFUSE_ENV"] = str(
-                settings.get("langfuse_env") or "zerofactory"
-            ).strip()
+
+def run_worktree_prestart(
+    workdir: Path,
+    *,
+    task_id: str,
+    board_slug: str | None = None,
+    repo_alias: str | None = None,
+    branch_name: str | None = None,
+    timeout_seconds: int | None = None,
+) -> dict[str, Any]:
+    """Run opt-in deterministic ``.zerofactory/prestart.sh`` inside ``workdir`` before ``zf-builder`` starts.
+
+    Returns a dict with ``ran`` (bool), ``ok`` (bool), ``exit_code`` (int | None),
+    ``hard_blocked`` (bool), ``output`` (str), and ``prompt_block`` (str).
+    Zero-cost no-op when ``.zerofactory/prestart.sh`` does not exist or when
+    ``ZEROFACTORY_SKIP_PRESTART`` / ``ZEROFACTORY_SKIP_GIT`` is set.
+    """
+    result: dict[str, Any] = {
+        "ran": False,
+        "ok": True,
+        "exit_code": None,
+        "hard_blocked": False,
+        "output": "",
+        "prompt_block": "",
+    }
+    if os.environ.get("ZEROFACTORY_SKIP_PRESTART") or os.environ.get(
+        "ZEROFACTORY_SKIP_GIT"
+    ):
+        return result
+
+    script_path = workdir / ".zerofactory" / "prestart.sh"
+    if not script_path.is_file():
+        return result
+
+    try:
+        eff_timeout = max(
+            5,
+            int(
+                timeout_seconds
+                if timeout_seconds is not None
+                else os.environ.get(
+                    "ZEROFACTORY_PRESTART_TIMEOUT_SECONDS",
+                    str(DEFAULT_PRESTART_TIMEOUT_SECONDS),
+                )
+            ),
+        )
+    except (TypeError, ValueError):
+        eff_timeout = DEFAULT_PRESTART_TIMEOUT_SECONDS
+
+    cmd = (
+        [str(script_path)]
+        if os.access(script_path, os.X_OK)
+        else ["bash", str(script_path)]
+    )
+    env = build_minimal_child_env(
+        {
+            "ZEROFACTORY_TASK_ID": str(task_id or ""),
+            "ZEROFACTORY_BOARD_SLUG": str(board_slug or ""),
+            "ZEROFACTORY_REPO_ALIAS": str(repo_alias or ""),
+            "ZEROFACTORY_BRANCH": str(branch_name or ""),
+            "ZEROFACTORY_WORKSPACE": str(workdir),
+        }
+    )
+
+    result["ran"] = True
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=str(workdir),
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            errors="replace",
+            timeout=eff_timeout,
+        )
+        raw_out = (proc.stdout or "").strip()
+        if len(raw_out) > PRESTART_OUTPUT_MAX_CHARS:
+            raw_out = "...[truncated]\n" + raw_out[-PRESTART_OUTPUT_MAX_CHARS:]
+        result["exit_code"] = proc.returncode
+        result["output"] = raw_out
+        if proc.returncode == 0:
+            result["ok"] = True
+            if raw_out:
+                result["prompt_block"] = (
+                    "## Worktree Pre-Start Context (.zerofactory/prestart.sh)\n"
+                    f"```\n{raw_out}\n```\n\n"
+                )
         else:
-            for k in (
-                "HERMES_LANGFUSE_PUBLIC_KEY",
-                "HERMES_LANGFUSE_SECRET_KEY",
-                "HERMES_LANGFUSE_BASE_URL",
-                "HERMES_LANGFUSE_CAPTURE",
-                "HERMES_LANGFUSE_ENV",
-            ):
-                env.pop(k, None)
+            result["ok"] = False
+            result["hard_blocked"] = proc.returncode == PRESTART_HARD_BLOCK_EXIT_CODE
+            snippet = raw_out or "(no output)"
+            result["prompt_block"] = (
+                f"## ⚠️ Worktree Pre-Start Warning (.zerofactory/prestart.sh exited with code {proc.returncode})\n"
+                f"The repository's deterministic pre-start script reported an environment or baseline issue before implementation began:\n"
+                f"```\n{snippet}\n```\n\n"
+            )
+    except subprocess.TimeoutExpired as e:
+        raw_out = ""
+        if e.stdout:
+            raw_out = (
+                e.stdout.decode("utf-8", errors="replace")
+                if isinstance(e.stdout, bytes)
+                else str(e.stdout)
+            ).strip()[-PRESTART_OUTPUT_MAX_CHARS:]
+        result["ok"] = False
+        result["exit_code"] = 124
+        result["output"] = raw_out or f"Timed out after {eff_timeout}s"
+        result["prompt_block"] = (
+            f"## ⚠️ Worktree Pre-Start Warning (.zerofactory/prestart.sh timed out after {eff_timeout}s)\n"
+            f"```\n{result['output']}\n```\n\n"
+        )
     except Exception as e:
-        _log.debug("Could not inject Langfuse env: %s", e)
+        result["ok"] = False
+        result["exit_code"] = -1
+        result["output"] = str(e)
+        result["prompt_block"] = (
+            f"## ⚠️ Worktree Pre-Start Warning (.zerofactory/prestart.sh failed to launch: {e})\n\n"
+        )
+
+    return result
 
 
 def spawn_agent_worker(
@@ -815,6 +901,52 @@ def spawn_agent_worker(
                     f"NOTE: Do NOT run git commands (git add/commit/push/checkout). Your worktree is already synced with latest main. The factory dispatcher automatically stages, commits, and opens PRs upon task completion.\n"
                 )
 
+            prestart_block = ""
+            if assignee == "zf-builder":
+                ps_res = run_worktree_prestart(
+                    workdir,
+                    task_id=task_id,
+                    board_slug=board_slug,
+                    repo_alias=repo_alias,
+                    branch_name=branch_name,
+                )
+                if ps_res["ran"]:
+                    prestart_block = ps_res["prompt_block"]
+                    try:
+                        _db = Path(os.environ.get("ZEROFACTORY_DB") or get_db_path())
+                        if _db.exists():
+                            with sqlite3.connect(str(_db), timeout=5.0) as _psc:
+                                _psc.execute(
+                                    "INSERT INTO task_activity (task_id, actor, action, details, created_at) VALUES (?, ?, ?, ?, ?)",
+                                    (
+                                        task_id,
+                                        "dispatcher",
+                                        "prestart_ok"
+                                        if ps_res["ok"]
+                                        else "prestart_failed",
+                                        (
+                                            f".zerofactory/prestart.sh exited {ps_res['exit_code']}: "
+                                            + (ps_res["output"][:300] or "ok")
+                                        ),
+                                        int(time.time()),
+                                    ),
+                                )
+                                _psc.commit()
+                    except Exception:
+                        pass
+                    if ps_res["hard_blocked"]:
+                        steps.end(
+                            "fail",
+                            f"prestart hard-blocked (exit {PRESTART_HARD_BLOCK_EXIT_CODE})",
+                        )
+                        _log.warning(
+                            "Task %s hard-blocked by .zerofactory/prestart.sh (exit %d): %s",
+                            task_id,
+                            PRESTART_HARD_BLOCK_EXIT_CODE,
+                            ps_res["output"][:240],
+                        )
+                        return None, None
+
             prompt = (
                 f"Task ID: {task_id}\n"
                 f"Title: {title}\n"
@@ -829,6 +961,7 @@ def spawn_agent_worker(
                 f"{arch_block}"
                 f"{deps_block}"
                 f"{automerge_builder_block}"
+                f"{prestart_block}"
                 f"{review_comments_prompt}"
                 f"{goal_instructions}"
             )

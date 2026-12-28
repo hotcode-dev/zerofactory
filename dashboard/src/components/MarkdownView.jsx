@@ -6,7 +6,7 @@ import React from "react";
  */
 
 // Helper to parse inline markdown (bold, italic, code, links)
-function parseInline(text) {
+function parseInline(text, onTaskClick) {
   if (!text) return null;
 
   // Split by inline markdown tokens: `code`, **bold**, *italic*, [link](url)
@@ -36,7 +36,7 @@ function parseInline(text) {
       return React.createElement(
         "strong",
         { key: index, className: "font-semibold text-white" },
-        parseInline(boldText)
+        parseInline(boldText, onTaskClick)
       );
     }
 
@@ -46,24 +46,44 @@ function parseInline(text) {
       return React.createElement(
         "em",
         { key: index, className: "italic text-slate-200" },
-        parseInline(italicText)
+        parseInline(italicText, onTaskClick)
       );
     }
 
-    // Link: [label](url)
+    // Link: [label](url) — support internal task://<task_id> deep-links
     const linkMatch = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
     if (linkMatch) {
+      const label = linkMatch[1];
+      const href = linkMatch[2];
+      if (href.startsWith("task://")) {
+        const taskId = href.slice("task://".length).trim();
+        return React.createElement(
+          "button",
+          {
+            key: index,
+            type: "button",
+            className:
+              "inline-flex items-center font-mono text-[11px] font-semibold text-indigo-300 hover:text-indigo-200 bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/35 px-1.5 py-0.5 rounded cursor-pointer transition-colors align-baseline",
+            onClick: (e) => {
+              e.stopPropagation();
+              if (onTaskClick && taskId) onTaskClick(taskId);
+            },
+            title: "Open task " + taskId
+          },
+          label
+        );
+      }
       return React.createElement(
         "a",
         {
           key: index,
-          href: linkMatch[2],
+          href,
           target: "_blank",
           rel: "noopener noreferrer",
           className: "text-indigo-400 hover:text-indigo-300 underline underline-offset-2 transition-colors",
           onClick: (e) => e.stopPropagation()
         },
-        linkMatch[1]
+        label
       );
     }
 
@@ -71,7 +91,7 @@ function parseInline(text) {
   });
 }
 
-export function MarkdownView({ content = "", className = "" }) {
+export function MarkdownView({ content = "", className = "", onTaskClick = null }) {
   if (!content) return null;
 
   const rawLines = content.split("\n");
@@ -101,7 +121,7 @@ export function MarkdownView({ content = "", className = "" }) {
                   { className: "inline-flex items-center gap-1 font-semibold text-emerald-400 bg-emerald-950/40 border border-emerald-500/30 px-1.5 py-0.5 rounded text-[0.6875rem] mr-1.5" },
                   "✓ Pros:"
                 ),
-                parseInline(item.replace(/^[-*]?\s*Pros:\s*/i, ""))
+                parseInline(item.replace(/^[-*]?\s*Pros:\s*/i, ""), onTaskClick)
               );
             }
 
@@ -114,14 +134,14 @@ export function MarkdownView({ content = "", className = "" }) {
                   { className: "inline-flex items-center gap-1 font-semibold text-rose-300 bg-rose-950/40 border border-rose-500/30 px-1.5 py-0.5 rounded text-[0.6875rem] mr-1.5" },
                   "✗ Cons:"
                 ),
-                parseInline(item.replace(/^[-*]?\s*Cons:\s*/i, ""))
+                parseInline(item.replace(/^[-*]?\s*Cons:\s*/i, ""), onTaskClick)
               );
             }
 
             return React.createElement(
               "li",
               { key: idx, className: "leading-relaxed text-slate-300" },
-              parseInline(item)
+              parseInline(item, onTaskClick)
             );
           })
         )
@@ -154,14 +174,26 @@ export function MarkdownView({ content = "", className = "" }) {
       continue;
     }
 
-    // Headers: ### Header
+    // Headers: #### / ### / ## / # Header
+    if (trimmed.startsWith("#### ")) {
+      flushList();
+      elements.push(
+        React.createElement(
+          "h5",
+          { key: `h4-${i}`, className: "text-[11px] font-bold text-slate-200 uppercase tracking-wide mt-2 mb-1" },
+          parseInline(trimmed.replace(/^####\s+/, ""), onTaskClick)
+        )
+      );
+      continue;
+    }
+
     if (trimmed.startsWith("### ")) {
       flushList();
       elements.push(
         React.createElement(
           "h4",
           { key: `h3-${i}`, className: "text-xs font-bold text-indigo-300 mt-2.5 mb-1 flex items-center gap-1.5" },
-          parseInline(trimmed.replace(/^###\s+/, ""))
+          parseInline(trimmed.replace(/^###\s+/, ""), onTaskClick)
         )
       );
       continue;
@@ -173,7 +205,7 @@ export function MarkdownView({ content = "", className = "" }) {
         React.createElement(
           "h3",
           { key: `h2-${i}`, className: "text-sm font-bold text-slate-100 mt-3 mb-1" },
-          parseInline(trimmed.replace(/^##\s+/, ""))
+          parseInline(trimmed.replace(/^##\s+/, ""), onTaskClick)
         )
       );
       continue;
@@ -185,7 +217,7 @@ export function MarkdownView({ content = "", className = "" }) {
         React.createElement(
           "h2",
           { key: `h1-${i}`, className: "text-base font-bold text-white mt-3.5 mb-1.5" },
-          parseInline(trimmed.replace(/^#\s+/, ""))
+          parseInline(trimmed.replace(/^#\s+/, ""), onTaskClick)
         )
       );
       continue;
@@ -219,7 +251,7 @@ export function MarkdownView({ content = "", className = "" }) {
       React.createElement(
         "p",
         { key: `p-${i}`, className: "my-1 leading-relaxed text-slate-300" },
-        parseInline(trimmed)
+        parseInline(trimmed, onTaskClick)
       )
     );
   }

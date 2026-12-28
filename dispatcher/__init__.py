@@ -194,7 +194,7 @@ from .slop_gate import (
     run_deterministic_slop_gate,
 )
 from .worker_spawner import (
-    _inject_langfuse_env,
+    run_worktree_prestart,
     spawn_agent_worker,
 )
 from .worktree import (
@@ -295,7 +295,7 @@ __all__ = [
     "terminate_process_group",
     "terminate_worker_process",
     "stop_task_worker",
-    "_inject_langfuse_env",
+    "run_worktree_prestart",
     # State Machine
     "VALID_TRANSITIONS",
     "InvalidStateTransitionError",

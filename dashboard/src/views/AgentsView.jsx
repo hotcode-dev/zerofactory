@@ -3,6 +3,7 @@ import { AGENT_META } from "../constants.js";
 import { timeAgo } from "../utils/formatters.js";
 import { SessionsTab } from "./agents/SessionsTab.jsx";
 import { ActivityTab } from "./agents/ActivityTab.jsx";
+import { SummariesTab } from "./agents/SummariesTab.jsx";
 import { MemoryTab } from "./agents/MemoryTab.jsx";
 
 const SPECIALIST_METAS = [
@@ -72,6 +73,20 @@ export function AgentsView(props) {
     handlePurgeSupersededMemories = () => {},
     loadMemories = () => {},
     loadMoreMemories = () => {},
+    // Summaries & AI Session Analytics props
+    summaries = [],
+    summariesTotal = 0,
+    summariesLoading = false,
+    summaryKindFilter = "all",
+    setSummaryKindFilter = () => {},
+    isRunningOverview = false,
+    isRunningAnalytics = false,
+    overviewSummaryEnabled = true,
+    sessionAnalyticsEnabled = false,
+    loadSummaries = () => {},
+    handleRunOverviewSummary = () => {},
+    handleRunSessionAnalytics = () => {},
+    handleCreateTaskFromFinding = () => {},
     // Global helpers
     autoRefresh = true,
     setAutoRefresh = () => {},
@@ -177,6 +192,7 @@ export function AgentsView(props) {
     agentsLoading ||
     (agentsSubTab === "sessions" && sessionsLoading) ||
     (agentsSubTab === "activity" && activitiesLoading) ||
+    (agentsSubTab === "summaries" && summariesLoading) ||
     (agentsSubTab === "memory" && memoriesLoading);
 
   const handleRefresh = () => {
@@ -185,6 +201,8 @@ export function AgentsView(props) {
       loadSessions(selectedBoard);
     } else if (agentsSubTab === "activity") {
       loadActivities({ board: selectedBoard });
+    } else if (agentsSubTab === "summaries") {
+      loadSummaries(selectedBoard);
     } else if (agentsSubTab === "memory") {
       loadMemories(selectedBoard);
     }
@@ -516,6 +534,16 @@ export function AgentsView(props) {
           }
         },
         {
+          id: "summaries",
+          icon: "📊",
+          label: "Summaries",
+          count: summariesTotal || summaries.length,
+          onClick: () => {
+            setAgentsSubTab("summaries");
+            loadSummaries(selectedBoard);
+          }
+        },
+        {
           id: "memory",
           icon: "🧠",
           label: "Repository Memory",
@@ -590,6 +618,22 @@ export function AgentsView(props) {
             setExpandedActivityId,
             loadTaskDetails
           })
+        : agentsSubTab === "summaries"
+          ? React.createElement(SummariesTab, {
+              selectedBoard,
+              summaries,
+              summariesLoading,
+              summaryKindFilter,
+              setSummaryKindFilter,
+              isRunningOverview,
+              isRunningAnalytics,
+              overviewSummaryEnabled,
+              sessionAnalyticsEnabled,
+              onRunOverviewNow: handleRunOverviewSummary,
+              onRunAnalyticsNow: handleRunSessionAnalytics,
+              onOpenTask: loadTaskDetails,
+              onCreateTaskFromFinding: handleCreateTaskFromFinding
+            })
         : React.createElement(MemoryTab, {
             selectedBoard,
             boards,

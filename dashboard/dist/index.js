@@ -503,9 +503,157 @@ var ZeroFactoryDashboard = (function(exports) {
 		}, React.createElement("span", { className: "text-indigo-400 font-bold" }, "+"), "Create New Board"))));
 	}
 	//#endregion
+	//#region dashboard/src/utils/formatters.js
+	var timeAgo = utils.timeAgo || function(ts) {
+		if (!ts) return "";
+		const diff = Math.floor(Date.now() / 1e3 - ts);
+		if (diff < 60) return "just now";
+		if (diff < 3600) return Math.floor(diff / 60) + "m ago";
+		if (diff < 86400) return Math.floor(diff / 3600) + "h ago";
+		return Math.floor(diff / 86400) + "d ago";
+	};
+	var formatPrLabel = function(url) {
+		if (!url) return "";
+		const trimmed = String(url).trim();
+		if (/^#?\d+$/.test(trimmed)) return "PR #" + trimmed.replace(/^#/, "");
+		const m = trimmed.match(/\/(?:pull|merge_requests)\/(\d+)/i);
+		if (m) return "PR #" + m[1];
+		return "PR ↗";
+	};
+	var computeGitSlug = function(gitUrl) {
+		if (!gitUrl) return "";
+		let cleaned = gitUrl.trim().replace(/\.git$/, "").replace(/\/+$/, "");
+		cleaned = cleaned.replace(/^[a-zA-Z]+:\/\//, "");
+		if (cleaned.includes("@")) {
+			cleaned = cleaned.split("@")[1];
+			if (cleaned.includes(":")) cleaned = cleaned.split(":")[1];
+			else if (cleaned.includes("/")) cleaned = cleaned.split("/").slice(1).join("/");
+		} else if (cleaned.includes("/")) {
+			const first = cleaned.split("/")[0];
+			if (first.includes(".") || first.includes(":")) cleaned = cleaned.split("/").slice(1).join("/");
+		}
+		const parts = cleaned.split("/").filter(Boolean);
+		const repo = parts.length >= 1 ? parts[parts.length - 1].replace(/[^a-zA-Z0-9_\-.]/g, "") : "";
+		const owner = parts.length >= 2 ? parts[parts.length - 2].replace(/[^a-zA-Z0-9_\-.]/g, "") : "";
+		if (owner && repo) return (owner + "-" + repo).toLowerCase().replace(/[^a-zA-Z0-9_\-]/g, "-").replace(/^-+|-+$/g, "");
+		if (repo) return repo.toLowerCase().replace(/[^a-zA-Z0-9_\-]/g, "-").replace(/^-+|-+$/g, "");
+		return "";
+	};
+	//#endregion
+	//#region dashboard/src/components/OverviewSummaryStrip.jsx
+	function formatCompactTokens(n) {
+		const num = Number(n) || 0;
+		if (num >= 1e9) return (num / 1e9).toFixed(2) + "B";
+		if (num >= 1e6) return (num / 1e6).toFixed(2) + "M";
+		if (num >= 1e3) return (num / 1e3).toFixed(1) + "k";
+		return String(num);
+	}
+	var BUCKET_META = [
+		{
+			key: "needs_human",
+			label: "Needs Human",
+			icon: "🙋",
+			badgeCls: "bg-amber-500/15 text-amber-300 border-amber-500/30"
+		},
+		{
+			key: "completed",
+			label: "Completed",
+			icon: "✅",
+			badgeCls: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+		},
+		{
+			key: "running",
+			label: "Running",
+			icon: "⚡",
+			badgeCls: "bg-sky-500/15 text-sky-300 border-sky-500/30"
+		},
+		{
+			key: "created",
+			label: "New Tasks",
+			icon: "✨",
+			badgeCls: "bg-indigo-500/15 text-indigo-300 border-indigo-500/30"
+		}
+	];
+	function OverviewSummaryStrip(props) {
+		const { enabled = true, report = null, expanded = false, setExpanded = () => {}, isRunning = false, onRunNow = () => {}, onOpenSummariesTab = () => {}, onOpenTask = () => {} } = props;
+		if (!enabled) return null;
+		const stats = report && report.stats || {};
+		const tokens = stats.tokens || {};
+		const payload = report && report.payload || {};
+		const buckets = payload.buckets || {};
+		const bucketTotals = payload.bucket_totals || {};
+		const windowHours = report && report.window_hours || stats.window_hours || 24;
+		const scansCount = stats.scans_count || 0;
+		const cronRunsCount = stats.cron_runs_count || 0;
+		const totalTokens = tokens.total_tokens || 0;
+		const tokenTooltip = `Input: ${formatCompactTokens(tokens.input_tokens || 0)} · Output: ${formatCompactTokens(tokens.output_tokens || 0)} · Cache Read: ${formatCompactTokens(tokens.cache_read_tokens || 0)} · Reasoning: ${formatCompactTokens(tokens.reasoning_tokens || 0)}` + (report && report.tokens_scope === "global" && report.board_scope && report.board_scope !== "all" ? " (global across profiles)" : "");
+		const byProfile = stats.tokens_by_profile || {};
+		return React.createElement("section", {
+			id: "zf-overview-summary-strip",
+			className: "bg-slate-900/70 backdrop-blur-md border border-slate-800/90 rounded-2xl overflow-hidden shadow-sm transition-all"
+		}, React.createElement("div", { className: "px-3.5 sm:px-4 py-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5" }, React.createElement("div", { className: "flex flex-wrap items-center gap-2 min-w-0 flex-1" }, React.createElement("button", {
+			type: "button",
+			onClick: () => setExpanded(!expanded),
+			className: "inline-flex items-center gap-1.5 text-xs font-bold text-white hover:text-indigo-300 transition-colors cursor-pointer shrink-0",
+			title: expanded ? "Collapse overview summary" : "Expand overview summary with task links"
+		}, React.createElement("span", null, "📝"), "Overview", React.createElement("span", { className: "px-1.5 py-0.5 rounded-md text-[10px] font-mono bg-indigo-500/15 text-indigo-300 border border-indigo-500/30" }, windowHours + "h")), React.createElement("div", { className: "flex flex-wrap items-center gap-1.5" }, React.createElement("span", {
+			className: "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-950/80 text-purple-300 border border-purple-500/30 tabular-nums",
+			title: "Improvement scanner + PO ideation runs in window"
+		}, "🔎 " + scansCount + " scans"), React.createElement("span", {
+			className: "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-950/80 text-sky-300 border border-sky-500/30 tabular-nums",
+			title: "Meaningful automation cron runs in window (excludes 30s watchdog ticks)"
+		}, "⏰ " + cronRunsCount + " cron runs"), React.createElement("span", {
+			className: "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-950/80 text-emerald-300 border border-emerald-500/30 tabular-nums",
+			title: tokenTooltip
+		}, "🪙 " + formatCompactTokens(totalTokens) + " tokens", report && report.tokens_scope === "global" && report.board_scope && report.board_scope !== "all" ? React.createElement("span", { className: "text-[9px] text-slate-400 font-normal" }, "(all)") : null)), report && report.headline && React.createElement("span", { className: "text-xs text-slate-300 truncate min-w-0 hidden xl:inline" }, report.headline)), React.createElement("div", { className: "flex items-center gap-1.5 shrink-0 flex-wrap justify-end" }, report && report.created_at && React.createElement("span", { className: "text-[11px] text-slate-500 mr-1 hidden sm:inline" }, report.id ? "Updated " + timeAgo(report.created_at) : "Live preview"), React.createElement("button", {
+			type: "button",
+			disabled: isRunning,
+			onClick: onRunNow,
+			className: "inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors cursor-pointer disabled:opacity-50",
+			title: "Run deterministic Overview Summary now (0 LLM tokens)"
+		}, isRunning ? React.createElement("span", { className: "zfk-spinning inline-block" }, "⏳") : "↻", isRunning ? "Running..." : "Refresh"), React.createElement("button", {
+			type: "button",
+			onClick: onOpenSummariesTab,
+			className: "inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800/80 hover:bg-slate-700 text-indigo-300 border border-slate-700/80 transition-colors cursor-pointer",
+			title: "Open Agents -> Summaries log & AI Session Analytics"
+		}, "Logs →"), React.createElement("button", {
+			type: "button",
+			"aria-expanded": expanded,
+			onClick: () => setExpanded(!expanded),
+			className: "inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-600/20 hover:bg-indigo-600/35 text-indigo-200 border border-indigo-500/40 transition-colors cursor-pointer"
+		}, expanded ? "Hide ▲" : "Details ▼"))), expanded && React.createElement("div", { className: "px-4 pb-4 pt-3 border-t border-slate-800/80 bg-slate-950/40 space-y-3.5" }, React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 bg-slate-900/70 border border-slate-800/80 rounded-xl px-3 py-2" }, React.createElement("div", { className: "flex flex-wrap items-center gap-3" }, React.createElement("span", { className: "font-semibold text-slate-200" }, "Token Breakdown:"), React.createElement("span", null, "In: ", React.createElement("strong", { className: "text-slate-200 font-mono" }, formatCompactTokens(tokens.input_tokens || 0))), React.createElement("span", null, "Out: ", React.createElement("strong", { className: "text-slate-200 font-mono" }, formatCompactTokens(tokens.output_tokens || 0))), React.createElement("span", null, "Cache Read: ", React.createElement("strong", { className: "text-sky-300 font-mono" }, formatCompactTokens(tokens.cache_read_tokens || 0))), React.createElement("span", null, "Reasoning: ", React.createElement("strong", { className: "text-purple-300 font-mono" }, formatCompactTokens(tokens.reasoning_tokens || 0))), React.createElement("span", null, "Sessions: ", React.createElement("strong", { className: "text-slate-200 font-mono" }, tokens.session_count || 0))), Object.keys(byProfile).length > 0 && React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, Object.entries(byProfile).map(([prof, pStats]) => React.createElement("span", {
+			key: prof,
+			className: "px-1.5 py-0.5 rounded bg-slate-950 border border-slate-800 font-mono text-[10px] text-slate-300"
+		}, prof.replace("zf-", "") + ": " + formatCompactTokens(pStats && pStats.total_tokens || 0))))), React.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3" }, BUCKET_META.map((bm) => {
+			const items = buckets[bm.key] || [];
+			const total = bucketTotals[bm.key] ?? items.length;
+			return React.createElement("div", {
+				key: bm.key,
+				className: "bg-slate-900/70 border border-slate-800/80 rounded-xl p-3 space-y-2"
+			}, React.createElement("div", { className: "flex items-center justify-between gap-2" }, React.createElement("span", { className: "text-xs font-bold text-slate-200 flex items-center gap-1.5" }, bm.icon, " ", bm.label), React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-bold border " + bm.badgeCls }, total)), items.length === 0 ? React.createElement("p", { className: "text-[11px] text-slate-500 m-0 italic" }, "None in this window") : React.createElement("ul", { className: "space-y-1.5 m-0 p-0 list-none" }, items.slice(0, 6).map((t) => React.createElement("li", {
+				key: t.id,
+				className: "flex items-start gap-1.5 text-[11px] leading-snug"
+			}, React.createElement("button", {
+				type: "button",
+				onClick: () => onOpenTask(t.id),
+				className: "text-left text-indigo-300 hover:text-indigo-200 hover:underline font-mono shrink-0 cursor-pointer",
+				title: "Open " + t.id
+			}, t.id), React.createElement("button", {
+				type: "button",
+				onClick: () => onOpenTask(t.id),
+				className: "text-left text-slate-200 hover:text-white truncate cursor-pointer min-w-0 flex-1",
+				title: t.title
+			}, t.title))), total > 6 && React.createElement("li", { className: "text-[10px] text-slate-500 pt-0.5" }, "+" + (total - 6) + " more — ", React.createElement("button", {
+				type: "button",
+				onClick: onOpenSummariesTab,
+				className: "text-indigo-400 hover:underline cursor-pointer"
+			}, "view all in Summaries"))));
+		}))));
+	}
+	//#endregion
 	//#region dashboard/src/components/Header.jsx
 	function Header(props) {
-		const { activeView, setActiveView, hasActiveAgents, sessionsList = [], agentsList = [], loadSessions, loadAgents, loadMemories, boards = [], selectedBoard, setSelectedBoard, handleOpenEditBoard, handleOpenEditBoardModal, handleOpenNewBoardModal, handleOpenCronModal, setShowCronModal, loadCronJobs, cronSchedulerEnabled = true, cronJobs = [], hasUnsavedSettings = false, handleToggleGuide, setShowNewTaskModal, setNewTaskForm, isDispatching, handleRunDispatcher, handleDispatch, setupStatus, isTogglingDispatcher, handleStartDispatcher, handleStopDispatcher, loadBoards, loadTasksAndStats } = props;
+		const { activeView, setActiveView, hasActiveAgents, sessionsList = [], agentsList = [], loadSessions, loadAgents, loadMemories, boards = [], selectedBoard, setSelectedBoard, handleOpenEditBoard, handleOpenEditBoardModal, handleOpenNewBoardModal, handleOpenCronModal, setShowCronModal, loadCronJobs, cronSchedulerEnabled = true, cronJobs = [], hasUnsavedSettings = false, handleToggleGuide, setShowNewTaskModal, setNewTaskForm, isDispatching, handleRunDispatcher, handleDispatch, setupStatus, isTogglingDispatcher, handleStartDispatcher, handleStopDispatcher, loadBoards, loadTasksAndStats, overviewSummaryEnabled = true, latestOverviewSummary = null, overviewSummaryExpanded = false, onToggleHeaderSummary = null } = props;
 		const isAgentsActive = activeView === "agents" || activeView === "sessions" || activeView === "activities";
 		const agentsHaveActivity = hasActiveAgents || sessionsList.some((s) => s.status === "ongoing" || s.is_active) || agentsList.some((a) => a.is_active);
 		const handleOpenAgents = () => {
@@ -591,7 +739,14 @@ var ZeroFactoryDashboard = (function(exports) {
 		}, item.icon + " " + item.label, item.pulse && React.createElement("span", { className: "w-2 h-2 rounded-full bg-emerald-400 zfk-pulse-active shrink-0" }), item.dirty && React.createElement("span", {
 			className: "w-2 h-2 rounded-full bg-amber-400 shrink-0",
 			title: "Unsaved settings changes"
-		}))))), React.createElement("div", { className: "flex items-center gap-2 overflow-x-auto zfk-no-scrollbar md:flex-wrap md:justify-end lg:ml-auto" }, selectedBoard && selectedBoard !== "all" && React.createElement("button", {
+		}))))), React.createElement("div", { className: "flex items-center gap-2 overflow-x-auto zfk-no-scrollbar md:flex-wrap md:justify-end lg:ml-auto" }, overviewSummaryEnabled && React.createElement("button", {
+			type: "button",
+			className: "inline-flex items-center gap-1.5 px-2.5 h-9 rounded-lg text-xs font-semibold border shadow-sm transition-all duration-150 cursor-pointer shrink-0 " + (activeView === "board" && overviewSummaryExpanded ? "bg-indigo-600/25 text-indigo-200 border-indigo-500/60" : "bg-slate-900/80 hover:bg-slate-800 text-slate-200 border-slate-700/80 hover:border-slate-600"),
+			onClick: () => {
+				if (onToggleHeaderSummary) onToggleHeaderSummary();
+			},
+			title: latestOverviewSummary && latestOverviewSummary.headline || "Toggle daily overview summary & token stats"
+		}, "📝", React.createElement("span", { className: "font-mono text-[11px] text-emerald-300" }, formatCompactTokens(latestOverviewSummary && latestOverviewSummary.stats && latestOverviewSummary.stats.tokens && latestOverviewSummary.stats.tokens.total_tokens || 0)), React.createElement("span", { className: "text-[10px] text-slate-400 hidden sm:inline" }, "· " + (latestOverviewSummary && latestOverviewSummary.stats && latestOverviewSummary.stats.scans_count || 0) + " scans")), selectedBoard && selectedBoard !== "all" && React.createElement("button", {
 			type: "button",
 			className: "inline-flex items-center gap-1.5 px-3 h-9 rounded-lg text-xs font-semibold bg-slate-800/80 hover:bg-slate-700/90 text-slate-200 border border-slate-700/80 hover:border-slate-600 shadow-sm transition-all duration-150 cursor-pointer shrink-0",
 			onClick: handleOpenEditBoard || handleOpenEditBoardModal,
@@ -884,43 +1039,6 @@ var ZeroFactoryDashboard = (function(exports) {
 			onClick: () => handleTriggerGhIssuesSetup(selectedBoard)
 		}, isSettingUpGhIssues ? "Initiating Setup..." : "🏷️ Setup GitHub Issues")));
 	}
-	//#endregion
-	//#region dashboard/src/utils/formatters.js
-	var timeAgo = utils.timeAgo || function(ts) {
-		if (!ts) return "";
-		const diff = Math.floor(Date.now() / 1e3 - ts);
-		if (diff < 60) return "just now";
-		if (diff < 3600) return Math.floor(diff / 60) + "m ago";
-		if (diff < 86400) return Math.floor(diff / 3600) + "h ago";
-		return Math.floor(diff / 86400) + "d ago";
-	};
-	var formatPrLabel = function(url) {
-		if (!url) return "";
-		const trimmed = String(url).trim();
-		if (/^#?\d+$/.test(trimmed)) return "PR #" + trimmed.replace(/^#/, "");
-		const m = trimmed.match(/\/(?:pull|merge_requests)\/(\d+)/i);
-		if (m) return "PR #" + m[1];
-		return "PR ↗";
-	};
-	var computeGitSlug = function(gitUrl) {
-		if (!gitUrl) return "";
-		let cleaned = gitUrl.trim().replace(/\.git$/, "").replace(/\/+$/, "");
-		cleaned = cleaned.replace(/^[a-zA-Z]+:\/\//, "");
-		if (cleaned.includes("@")) {
-			cleaned = cleaned.split("@")[1];
-			if (cleaned.includes(":")) cleaned = cleaned.split(":")[1];
-			else if (cleaned.includes("/")) cleaned = cleaned.split("/").slice(1).join("/");
-		} else if (cleaned.includes("/")) {
-			const first = cleaned.split("/")[0];
-			if (first.includes(".") || first.includes(":")) cleaned = cleaned.split("/").slice(1).join("/");
-		}
-		const parts = cleaned.split("/").filter(Boolean);
-		const repo = parts.length >= 1 ? parts[parts.length - 1].replace(/[^a-zA-Z0-9_\-.]/g, "") : "";
-		const owner = parts.length >= 2 ? parts[parts.length - 2].replace(/[^a-zA-Z0-9_\-.]/g, "") : "";
-		if (owner && repo) return (owner + "-" + repo).toLowerCase().replace(/[^a-zA-Z0-9_\-]/g, "-").replace(/^-+|-+$/g, "");
-		if (repo) return repo.toLowerCase().replace(/[^a-zA-Z0-9_\-]/g, "-").replace(/^-+|-+$/g, "");
-		return "";
-	};
 	//#endregion
 	//#region dashboard/src/components/KanbanBoard.jsx
 	function KanbanBoard(props) {
@@ -1679,6 +1797,311 @@ var ZeroFactoryDashboard = (function(exports) {
 		}, "Next →")))));
 	}
 	//#endregion
+	//#region dashboard/src/components/MarkdownView.jsx
+	/**
+	* Lightweight, zero-dependency Markdown renderer for Zero Factory dashboard.
+	* Parses headers, bold, italics, inline code, links, lists, and Pros/Cons callouts.
+	*/
+	function parseInline(text, onTaskClick) {
+		if (!text) return null;
+		return text.split(/(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g).map((part, index) => {
+			if (!part) return null;
+			if (part.startsWith("`") && part.endsWith("`") && part.length >= 2) {
+				const code = part.slice(1, -1);
+				return React.createElement("code", {
+					key: index,
+					className: "px-1.5 py-0.5 mx-0.5 rounded font-mono text-[0.6875rem] bg-slate-800 text-indigo-200 border border-slate-700/60 font-medium"
+				}, code);
+			}
+			if (part.startsWith("**") && part.endsWith("**") && part.length >= 4) {
+				const boldText = part.slice(2, -2);
+				return React.createElement("strong", {
+					key: index,
+					className: "font-semibold text-white"
+				}, parseInline(boldText, onTaskClick));
+			}
+			if (part.startsWith("*") && part.endsWith("*") && part.length >= 2) {
+				const italicText = part.slice(1, -1);
+				return React.createElement("em", {
+					key: index,
+					className: "italic text-slate-200"
+				}, parseInline(italicText, onTaskClick));
+			}
+			const linkMatch = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+			if (linkMatch) {
+				const label = linkMatch[1];
+				const href = linkMatch[2];
+				if (href.startsWith("task://")) {
+					const taskId = href.slice(7).trim();
+					return React.createElement("button", {
+						key: index,
+						type: "button",
+						className: "inline-flex items-center font-mono text-[11px] font-semibold text-indigo-300 hover:text-indigo-200 bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/35 px-1.5 py-0.5 rounded cursor-pointer transition-colors align-baseline",
+						onClick: (e) => {
+							e.stopPropagation();
+							if (onTaskClick && taskId) onTaskClick(taskId);
+						},
+						title: "Open task " + taskId
+					}, label);
+				}
+				return React.createElement("a", {
+					key: index,
+					href,
+					target: "_blank",
+					rel: "noopener noreferrer",
+					className: "text-indigo-400 hover:text-indigo-300 underline underline-offset-2 transition-colors",
+					onClick: (e) => e.stopPropagation()
+				}, label);
+			}
+			return part;
+		});
+	}
+	function MarkdownView({ content = "", className = "", onTaskClick = null }) {
+		if (!content) return null;
+		const rawLines = content.split("\n");
+		const elements = [];
+		let currentList = null;
+		const flushList = () => {
+			if (currentList) {
+				elements.push(React.createElement(currentList.type, {
+					key: `list-${elements.length}`,
+					className: "space-y-1 my-1.5 pl-4 list-outside text-slate-300 " + (currentList.type === "ul" ? "list-disc" : "list-decimal")
+				}, currentList.items.map((item, idx) => {
+					const isPros = item.trim().startsWith("Pros:") || item.trim().startsWith("- Pros:");
+					const isCons = item.trim().startsWith("Cons:") || item.trim().startsWith("- Cons:");
+					if (isPros) return React.createElement("li", {
+						key: idx,
+						className: "leading-relaxed text-slate-200"
+					}, React.createElement("span", { className: "inline-flex items-center gap-1 font-semibold text-emerald-400 bg-emerald-950/40 border border-emerald-500/30 px-1.5 py-0.5 rounded text-[0.6875rem] mr-1.5" }, "✓ Pros:"), parseInline(item.replace(/^[-*]?\s*Pros:\s*/i, ""), onTaskClick));
+					if (isCons) return React.createElement("li", {
+						key: idx,
+						className: "leading-relaxed text-slate-200"
+					}, React.createElement("span", { className: "inline-flex items-center gap-1 font-semibold text-rose-300 bg-rose-950/40 border border-rose-500/30 px-1.5 py-0.5 rounded text-[0.6875rem] mr-1.5" }, "✗ Cons:"), parseInline(item.replace(/^[-*]?\s*Cons:\s*/i, ""), onTaskClick));
+					return React.createElement("li", {
+						key: idx,
+						className: "leading-relaxed text-slate-300"
+					}, parseInline(item, onTaskClick));
+				})));
+				currentList = null;
+			}
+		};
+		for (let i = 0; i < rawLines.length; i++) {
+			const trimmed = rawLines[i].trim();
+			if (!trimmed) {
+				flushList();
+				continue;
+			}
+			if (trimmed.startsWith("```")) {
+				flushList();
+				const codeLines = [];
+				i += 1;
+				while (i < rawLines.length && !rawLines[i].trim().startsWith("```")) {
+					codeLines.push(rawLines[i]);
+					i += 1;
+				}
+				elements.push(React.createElement("pre", {
+					key: `code-${i}`,
+					className: "mt-1.5 mb-1 p-2.5 bg-black/40 border border-slate-800 rounded-lg text-[0.6875rem] font-mono text-emerald-300/90 whitespace-pre-wrap overflow-x-auto zfk-scrollbar leading-relaxed"
+				}, React.createElement("code", null, codeLines.join("\n"))));
+				continue;
+			}
+			if (trimmed.startsWith("#### ")) {
+				flushList();
+				elements.push(React.createElement("h5", {
+					key: `h4-${i}`,
+					className: "text-[11px] font-bold text-slate-200 uppercase tracking-wide mt-2 mb-1"
+				}, parseInline(trimmed.replace(/^####\s+/, ""), onTaskClick)));
+				continue;
+			}
+			if (trimmed.startsWith("### ")) {
+				flushList();
+				elements.push(React.createElement("h4", {
+					key: `h3-${i}`,
+					className: "text-xs font-bold text-indigo-300 mt-2.5 mb-1 flex items-center gap-1.5"
+				}, parseInline(trimmed.replace(/^###\s+/, ""), onTaskClick)));
+				continue;
+			}
+			if (trimmed.startsWith("## ")) {
+				flushList();
+				elements.push(React.createElement("h3", {
+					key: `h2-${i}`,
+					className: "text-sm font-bold text-slate-100 mt-3 mb-1"
+				}, parseInline(trimmed.replace(/^##\s+/, ""), onTaskClick)));
+				continue;
+			}
+			if (trimmed.startsWith("# ")) {
+				flushList();
+				elements.push(React.createElement("h2", {
+					key: `h1-${i}`,
+					className: "text-base font-bold text-white mt-3.5 mb-1.5"
+				}, parseInline(trimmed.replace(/^#\s+/, ""), onTaskClick)));
+				continue;
+			}
+			const bulletMatch = trimmed.match(/^[-*]\s+(.*)$/);
+			if (bulletMatch) {
+				if (!currentList || currentList.type !== "ul") {
+					flushList();
+					currentList = {
+						type: "ul",
+						items: []
+					};
+				}
+				currentList.items.push(bulletMatch[1]);
+				continue;
+			}
+			const numMatch = trimmed.match(/^\d+\.\s+(.*)$/);
+			if (numMatch) {
+				if (!currentList || currentList.type !== "ol") {
+					flushList();
+					currentList = {
+						type: "ol",
+						items: []
+					};
+				}
+				currentList.items.push(numMatch[1]);
+				continue;
+			}
+			flushList();
+			elements.push(React.createElement("p", {
+				key: `p-${i}`,
+				className: "my-1 leading-relaxed text-slate-300"
+			}, parseInline(trimmed, onTaskClick)));
+		}
+		flushList();
+		return React.createElement("div", { className: `text-xs leading-relaxed space-y-1 ${className}` }, elements);
+	}
+	//#endregion
+	//#region dashboard/src/views/agents/SummariesTab.jsx
+	function severityBadge(sev) {
+		if (sev === "high") return "bg-rose-500/15 text-rose-300 border-rose-500/35";
+		if (sev === "low") return "bg-slate-700/40 text-slate-300 border-slate-600/40";
+		return "bg-amber-500/15 text-amber-300 border-amber-500/35";
+	}
+	function categoryLabel(cat) {
+		return {
+			zerofactory_platform: "Platform",
+			repo_workflow: "Repo Workflow",
+			deterministic_script: "Deterministic Script",
+			prompt_tuning: "Prompt Tuning",
+			token_efficiency: "Token Efficiency"
+		}[cat] || cat || "Improvement";
+	}
+	function SummariesTab(props) {
+		const { selectedBoard = "all", summaries = [], summariesLoading = false, summaryKindFilter = "all", setSummaryKindFilter = () => {}, isRunningOverview = false, isRunningAnalytics = false, overviewSummaryEnabled = true, sessionAnalyticsEnabled = false, onRunOverviewNow = () => {}, onRunAnalyticsNow = () => {}, onOpenTask = () => {}, onCreateTaskFromFinding = () => {} } = props;
+		const [scopeFilter, setScopeFilter] = useState("all");
+		const [expandedIds, setExpandedIds] = useState({});
+		const toggleExpand = (id, defaultOpen) => {
+			setExpandedIds((prev) => ({
+				...prev,
+				[id]: prev[id] !== void 0 ? !prev[id] : !defaultOpen
+			}));
+		};
+		const filteredReports = (summaries || []).filter((r) => {
+			if (summaryKindFilter !== "all" && r.kind !== summaryKindFilter) return false;
+			return true;
+		});
+		return React.createElement("div", { className: "space-y-4" }, React.createElement("div", { className: "bg-slate-900/50 border border-slate-800/80 rounded-xl p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3" }, React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, React.createElement("div", { className: "flex items-center gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800 text-xs" }, [
+			{
+				id: "all",
+				label: "All Logs"
+			},
+			{
+				id: "overview_summary",
+				label: "📝 Overview"
+			},
+			{
+				id: "session_analytics",
+				label: "🔬 AI Analytics"
+			}
+		].map((f) => React.createElement("button", {
+			key: f.id,
+			type: "button",
+			onClick: () => setSummaryKindFilter(f.id),
+			className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer " + (summaryKindFilter === f.id ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200")
+		}, f.label))), summaryKindFilter !== "overview_summary" && React.createElement("select", {
+			className: "bg-slate-800 border border-slate-700 rounded-lg px-2.5 h-8 text-xs font-medium text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer",
+			value: scopeFilter,
+			onChange: (e) => setScopeFilter(e.target.value)
+		}, React.createElement("option", { value: "all" }, "All Finding Scopes"), React.createElement("option", { value: "platform" }, "Zero Factory Platform"), React.createElement("option", { value: "board" }, "Board / Repo Workflow")), React.createElement("span", { className: "text-[11px] text-slate-500 ml-1" }, "Overview cron: ", React.createElement("strong", { className: overviewSummaryEnabled ? "text-emerald-400" : "text-amber-400" }, overviewSummaryEnabled ? "ON" : "OFF"), " · AI Analytics cron: ", React.createElement("strong", { className: sessionAnalyticsEnabled ? "text-emerald-400" : "text-slate-400" }, sessionAnalyticsEnabled ? "ON" : "OFF"))), React.createElement("div", { className: "flex flex-wrap items-center gap-2 shrink-0" }, React.createElement("button", {
+			type: "button",
+			disabled: isRunningOverview,
+			onClick: onRunOverviewNow,
+			className: "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition-colors cursor-pointer disabled:opacity-50"
+		}, isRunningOverview ? React.createElement("span", { className: "zfk-spinning inline-block" }, "⏳") : "📝", isRunningOverview ? "Generating..." : "Run Overview (0 tokens)"), React.createElement("button", {
+			type: "button",
+			disabled: isRunningAnalytics,
+			onClick: () => onRunAnalyticsNow(selectedBoard),
+			className: "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white border border-indigo-500/50 transition-colors cursor-pointer disabled:opacity-50"
+		}, isRunningAnalytics ? React.createElement("span", { className: "zfk-spinning inline-block" }, "⏳") : "🔬", isRunningAnalytics ? "Analyzing Sessions..." : "Run AI Session Analytics"))), summariesLoading && filteredReports.length === 0 ? React.createElement("div", { className: "bg-slate-900/30 border border-slate-800 rounded-2xl p-10 text-center text-xs text-slate-400" }, "Loading summary and analytics logs...") : filteredReports.length === 0 ? React.createElement("div", { className: "bg-slate-900/30 border border-dashed border-slate-800 rounded-2xl p-12 text-center space-y-3" }, React.createElement("div", { className: "text-3xl" }, "📊"), React.createElement("h3", { className: "text-sm font-semibold text-slate-200 m-0" }, "No Summary or Analytics Reports Yet"), React.createElement("p", { className: "text-xs text-slate-500 max-w-md mx-auto m-0" }, "Run a 0-token Overview Summary or trigger AI Session Analytics to inspect token hotspots, tool errors, and workflow improvements.")) : React.createElement("div", { className: "space-y-3" }, filteredReports.map((rep, idx) => {
+			const isOverview = rep.kind === "overview_summary";
+			const defaultOpen = idx === 0;
+			const isOpen = expandedIds[rep.id] !== void 0 ? expandedIds[rep.id] : defaultOpen;
+			const stats = rep.stats || {};
+			const payload = rep.payload || {};
+			const tokens = isOverview ? stats.tokens || {} : stats.overview || {};
+			const findings = Array.isArray(payload.findings) ? payload.findings : [];
+			const visibleFindings = findings.filter((f) => {
+				if (scopeFilter !== "all" && f.scope !== scopeFilter) return false;
+				if (selectedBoard && selectedBoard !== "all" && f.scope === "board" && f.board_slug && f.board_slug !== selectedBoard) return false;
+				return true;
+			});
+			return React.createElement("article", {
+				key: rep.id || `${rep.kind}-${idx}`,
+				className: "bg-slate-900/70 border border-slate-800/90 rounded-2xl overflow-hidden shadow-sm"
+			}, React.createElement("div", {
+				role: "button",
+				tabIndex: 0,
+				onClick: () => toggleExpand(rep.id, defaultOpen),
+				onKeyDown: (e) => {
+					if (e.key === "Enter" || e.key === " ") {
+						e.preventDefault();
+						toggleExpand(rep.id, defaultOpen);
+					}
+				},
+				className: "px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 cursor-pointer hover:bg-slate-800/30 transition-colors"
+			}, React.createElement("div", { className: "flex items-start sm:items-center gap-2.5 min-w-0" }, React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 " + (isOverview ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/35" : "bg-indigo-500/15 text-indigo-300 border-indigo-500/35") }, isOverview ? "📝 Overview (0 tokens)" : "🔬 AI Analytics"), React.createElement("span", { className: "px-1.5 py-0.5 rounded text-[10px] font-mono bg-slate-950 text-slate-400 border border-slate-800 shrink-0" }, (rep.window_hours || 24) + "h"), React.createElement("span", { className: "text-xs font-semibold text-white truncate" }, rep.headline || (isOverview ? "Overview Summary" : "AI Session Analytics"))), React.createElement("div", { className: "flex items-center gap-2 text-[11px] text-slate-400 shrink-0" }, isOverview ? React.createElement(React.Fragment, null, React.createElement("span", { className: "font-mono text-purple-300" }, (stats.scans_count || 0) + " scans"), React.createElement("span", null, "·"), React.createElement("span", { className: "font-mono text-sky-300" }, (stats.cron_runs_count || 0) + " crons"), React.createElement("span", null, "·"), React.createElement("span", { className: "font-mono text-emerald-300" }, formatCompactTokens(tokens.total_tokens || 0) + " tok")) : React.createElement(React.Fragment, null, React.createElement("span", { className: "font-mono text-indigo-300" }, findings.length + " findings"), rep.model && React.createElement("span", { className: "font-mono text-slate-500 hidden md:inline" }, rep.model)), React.createElement("span", null, "·"), React.createElement("span", null, rep.created_at ? timeAgo(rep.created_at) : ""), React.createElement("span", { className: "text-slate-500 ml-1" }, isOpen ? "▲" : "▼"))), isOpen && React.createElement("div", { className: "px-4 pb-4 pt-3 border-t border-slate-800/80 bg-slate-950/35 space-y-4" }, !isOverview && React.createElement("div", { className: "grid grid-cols-2 sm:grid-cols-4 gap-2.5" }, [
+				{
+					label: "Sessions Analyzed",
+					val: tokens.total_sessions || 0,
+					cls: "text-white"
+				},
+				{
+					label: "Total Tokens",
+					val: formatCompactTokens(tokens.total_tokens || 0),
+					cls: "text-emerald-300"
+				},
+				{
+					label: "Cache Hit Rate",
+					val: (tokens.cache_hit_pct ?? 0) + "%",
+					cls: "text-sky-300"
+				},
+				{
+					label: "Improvements Found",
+					val: findings.length,
+					cls: "text-indigo-300"
+				}
+			].map((m) => React.createElement("div", {
+				key: m.label,
+				className: "bg-slate-900/70 border border-slate-800 rounded-xl px-3 py-2"
+			}, React.createElement("div", { className: "text-base font-bold font-mono " + m.cls }, m.val), React.createElement("div", { className: "text-[10px] text-slate-400 mt-0.5" }, m.label)))), rep.summary_markdown && React.createElement("div", { className: "bg-slate-900/50 border border-slate-800/70 rounded-xl p-3.5 text-xs" }, React.createElement(MarkdownView, {
+				content: rep.summary_markdown,
+				onTaskClick: onOpenTask
+			})), !isOverview && visibleFindings.length > 0 && React.createElement("div", { className: "space-y-2.5" }, React.createElement("h4", { className: "text-xs font-bold text-slate-200 m-0 flex items-center gap-2" }, "💡 Actionable Improvements (" + visibleFindings.length + ")"), React.createElement("div", { className: "grid grid-cols-1 lg:grid-cols-2 gap-3" }, visibleFindings.map((f, fIdx) => React.createElement("div", {
+				key: f.id || fIdx,
+				className: "bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 flex flex-col justify-between gap-3"
+			}, React.createElement("div", { className: "space-y-2" }, React.createElement("div", { className: "flex flex-wrap items-center gap-1.5" }, React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border " + severityBadge(f.severity) }, f.severity || "medium"), React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-semibold border " + (f.scope === "board" ? "bg-purple-500/15 text-purple-300 border-purple-500/35" : "bg-sky-500/15 text-sky-300 border-sky-500/35") }, f.scope === "board" ? "Board: " + (f.board_slug || "repo") : "Zero Factory Platform"), React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-800 text-slate-300 border border-slate-700" }, categoryLabel(f.category))), React.createElement("h5", { className: "text-xs font-bold text-white m-0" }, f.title), f.problem && React.createElement("p", { className: "text-[11px] text-slate-300 m-0 leading-relaxed" }, React.createElement("strong", { className: "text-slate-200" }, "Problem: "), f.problem), f.evidence && React.createElement("p", { className: "text-[11px] text-slate-400 m-0 leading-relaxed" }, React.createElement("strong", { className: "text-slate-300" }, "Evidence: "), f.evidence), f.suggested_fix && React.createElement("p", { className: "text-[11px] text-emerald-300/90 m-0 leading-relaxed" }, React.createElement("strong", { className: "text-emerald-200" }, "Suggested Fix: "), f.suggested_fix)), React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80" }, React.createElement("div", { className: "flex flex-wrap items-center gap-1" }, (f.task_ids || []).map((tid) => React.createElement("button", {
+				key: tid,
+				type: "button",
+				onClick: () => onOpenTask(tid),
+				className: "px-1.5 py-0.5 rounded font-mono text-[10px] font-semibold bg-indigo-500/15 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/35 cursor-pointer"
+			}, tid))), React.createElement("button", {
+				type: "button",
+				onClick: () => onCreateTaskFromFinding(f),
+				className: "inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-xs transition-colors cursor-pointer shrink-0"
+			}, "+ Create Task"))))))));
+		})));
+	}
+	//#endregion
 	//#region dashboard/src/views/agents/MemoryTab.jsx
 	function MemoryTab(props) {
 		const { selectedBoard, boards = [], boardMemories = [], memoriesLoading = false, memoriesLoadingMore = false, memoriesTotal = 0, memoryCategoryCounts = null, memoryStatusCounts = null, memoryStatusFilter = "active", setMemoryStatusFilter = () => {}, memoryCategoryFilter = "all", setMemoryCategoryFilter = () => {}, memorySearchQuery = "", setMemorySearchQuery = () => {}, setShowAddMemoryModal = () => {}, handleDeleteMemory = () => {}, handlePurgeSupersededMemories = () => {}, loadMemories = () => {}, loadMoreMemories = () => {}, loadTaskDetails = () => {}, showToast = () => {}, loadBoards = () => {} } = props;
@@ -1965,7 +2388,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			actors: [],
 			actions: [],
 			boards: []
-		}, activityPage = 0, setActivityPage = () => {}, activityLimit = 15, expandedActivityId = null, setExpandedActivityId = () => {}, loadActivities = () => {}, boardMemories = [], memoriesLoading = false, memoriesLoadingMore = false, memoriesTotal = 0, memoryCategoryCounts = null, memoryStatusCounts = null, memoryStatusFilter = "active", setMemoryStatusFilter = () => {}, memoryCategoryFilter = "all", setMemoryCategoryFilter = () => {}, memorySearchQuery = "", setMemorySearchQuery = () => {}, setShowAddMemoryModal = () => {}, handleDeleteMemory = () => {}, handlePurgeSupersededMemories = () => {}, loadMemories = () => {}, loadMoreMemories = () => {}, autoRefresh = true, setAutoRefresh = () => {}, loadTaskDetails = () => {}, showToast = () => {}, loadBoards = () => {} } = props;
+		}, activityPage = 0, setActivityPage = () => {}, activityLimit = 15, expandedActivityId = null, setExpandedActivityId = () => {}, loadActivities = () => {}, boardMemories = [], memoriesLoading = false, memoriesLoadingMore = false, memoriesTotal = 0, memoryCategoryCounts = null, memoryStatusCounts = null, memoryStatusFilter = "active", setMemoryStatusFilter = () => {}, memoryCategoryFilter = "all", setMemoryCategoryFilter = () => {}, memorySearchQuery = "", setMemorySearchQuery = () => {}, setShowAddMemoryModal = () => {}, handleDeleteMemory = () => {}, handlePurgeSupersededMemories = () => {}, loadMemories = () => {}, loadMoreMemories = () => {}, summaries = [], summariesTotal = 0, summariesLoading = false, summaryKindFilter = "all", setSummaryKindFilter = () => {}, isRunningOverview = false, isRunningAnalytics = false, overviewSummaryEnabled = true, sessionAnalyticsEnabled = false, loadSummaries = () => {}, handleRunOverviewSummary = () => {}, handleRunSessionAnalytics = () => {}, handleCreateTaskFromFinding = () => {}, autoRefresh = true, setAutoRefresh = () => {}, loadTaskDetails = () => {}, showToast = () => {}, loadBoards = () => {} } = props;
 		const boardFilteredSessions = sessionsList.filter((s) => {
 			if (!selectedBoard || selectedBoard === "all") return true;
 			if (s.board_slug) return s.board_slug === selectedBoard;
@@ -2025,11 +2448,12 @@ var ZeroFactoryDashboard = (function(exports) {
 		const stuckSpecialistCount = specialistCards.filter((c) => c.isStuck).length;
 		const allMemoryTotal = memoryCategoryCounts && typeof memoryCategoryCounts === "object" ? Object.values(memoryCategoryCounts).reduce((acc, n) => acc + (Number(n) || 0), 0) : memoriesTotal || boardMemories.length;
 		const activityBadgeCount = typeof effectiveStats.actions_today === "number" && effectiveStats.actions_today > 0 ? effectiveStats.actions_today : typeof effectiveStats.total_activities === "number" ? effectiveStats.total_activities : activitiesTotal || activities.length;
-		const isAnyLoading = agentsLoading || agentsSubTab === "sessions" && sessionsLoading || agentsSubTab === "activity" && activitiesLoading || agentsSubTab === "memory" && memoriesLoading;
+		const isAnyLoading = agentsLoading || agentsSubTab === "sessions" && sessionsLoading || agentsSubTab === "activity" && activitiesLoading || agentsSubTab === "summaries" && summariesLoading || agentsSubTab === "memory" && memoriesLoading;
 		const handleRefresh = () => {
 			loadAgents(selectedBoard);
 			if (agentsSubTab === "sessions") loadSessions(selectedBoard);
 			else if (agentsSubTab === "activity") loadActivities({ board: selectedBoard });
+			else if (agentsSubTab === "summaries") loadSummaries(selectedBoard);
 			else if (agentsSubTab === "memory") loadMemories(selectedBoard);
 		};
 		return React.createElement("div", { className: "space-y-5 pb-10" }, React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-4 bg-slate-900/60 backdrop-blur-md border border-slate-800/80 p-4 sm:p-5 rounded-2xl shadow-sm" }, React.createElement("div", { className: "flex items-center gap-3 min-w-0" }, React.createElement("div", { className: "w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-xl sm:text-2xl shadow-xs shrink-0" }, "🤖"), React.createElement("div", { className: "min-w-0" }, React.createElement("h2", { className: "text-base font-bold text-white tracking-tight flex flex-wrap items-center gap-2 m-0" }, "Specialist Agents", activeSpecialistCount > 0 && React.createElement("span", { className: "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30" }, React.createElement("span", { className: "w-1.5 h-1.5 rounded-full bg-emerald-400 zfk-pulse-active" }), activeSpecialistCount + " Active"), stuckSpecialistCount > 0 && React.createElement("span", { className: "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-500/15 text-rose-300 border border-rose-500/30" }, "⚠️ " + stuckSpecialistCount + " Stuck")), React.createElement("p", { className: "text-xs text-slate-400 mt-0.5 m-0" }, "Live status of 4 specialist agents, AI sessions, event activity, and persistent repository memory."))), React.createElement("div", { className: "flex items-center gap-2.5 shrink-0" }, agentsSubTab !== "memory" && React.createElement("label", { className: "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs text-slate-300 bg-slate-950/70 border border-slate-800 cursor-pointer select-none font-medium" }, React.createElement("input", {
@@ -2111,6 +2535,16 @@ var ZeroFactoryDashboard = (function(exports) {
 				}
 			},
 			{
+				id: "summaries",
+				icon: "📊",
+				label: "Summaries",
+				count: summariesTotal || summaries.length,
+				onClick: () => {
+					setAgentsSubTab("summaries");
+					loadSummaries(selectedBoard);
+				}
+			},
+			{
 				id: "memory",
 				icon: "🧠",
 				label: "Repository Memory",
@@ -2160,6 +2594,20 @@ var ZeroFactoryDashboard = (function(exports) {
 			expandedActivityId,
 			setExpandedActivityId,
 			loadTaskDetails
+		}) : agentsSubTab === "summaries" ? React.createElement(SummariesTab, {
+			selectedBoard,
+			summaries,
+			summariesLoading,
+			summaryKindFilter,
+			setSummaryKindFilter,
+			isRunningOverview,
+			isRunningAnalytics,
+			overviewSummaryEnabled,
+			sessionAnalyticsEnabled,
+			onRunOverviewNow: handleRunOverviewSummary,
+			onRunAnalyticsNow: handleRunSessionAnalytics,
+			onOpenTask: loadTaskDetails,
+			onCreateTaskFromFinding: handleCreateTaskFromFinding
 		}) : React.createElement(MemoryTab, {
 			selectedBoard,
 			boards,
@@ -2693,7 +3141,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			}, React.createElement("div", { className: "flex items-center justify-between gap-2" }, React.createElement("h3", { className: "text-base font-bold text-white font-mono m-0" }, agent.name), React.createElement("span", { className: "text-xs font-bold px-2.5 py-1 rounded-full border shadow-xs " + agent.color }, agent.badge)), React.createElement("p", { className: "text-xs font-bold text-slate-200 m-0" }, agent.title), React.createElement("p", { className: "text-xs text-slate-100 leading-relaxed m-0 flex-1 font-normal" }, agent.desc), React.createElement("div", { className: "space-y-2 pt-3 border-t border-slate-700/80" }, React.createElement("span", { className: "text-xs font-bold text-slate-200 uppercase tracking-wider block" }, "Core Responsibilities:"), React.createElement("ul", { className: "list-disc list-inside space-y-1.5 text-xs text-slate-200 m-0 p-0 leading-relaxed font-normal" }, agent.responsibilities.map((r, idx) => React.createElement("li", {
 				key: idx,
 				className: "leading-relaxed"
-			}, r)))), React.createElement("div", { className: "pt-3 text-xs font-mono text-slate-300 border-t border-slate-700/70 flex items-center justify-between gap-2" }, React.createElement("span", { className: "font-semibold text-slate-300" }, "Profile Path:"), React.createElement("span", { className: "text-indigo-200 bg-slate-950 px-2 py-1 rounded-md border border-slate-700 font-bold select-all" }, agent.dir))))), React.createElement("div", { className: "bg-slate-900/70 border border-slate-700/80 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs" }, React.createElement("div", { className: "space-y-1" }, React.createElement("div", { className: "font-bold text-indigo-300" }, "🤖 Unified Agents Tab (AI Sessions • Activity • Repository Memory)"), React.createElement("p", { className: "text-slate-200 leading-relaxed m-0 font-normal" }, "Monitor live Active/Stuck/Idle status, stop running sessions, click any specialist card to filter AI Sessions and the board-scoped Activity timeline, or browse/reflect Repository Memory from a single top-level Agents view.")), React.createElement("button", {
+			}, r)))), React.createElement("div", { className: "pt-3 text-xs font-mono text-slate-300 border-t border-slate-700/70 flex items-center justify-between gap-2" }, React.createElement("span", { className: "font-semibold text-slate-300" }, "Profile Path:"), React.createElement("span", { className: "text-indigo-200 bg-slate-950 px-2 py-1 rounded-md border border-slate-700 font-bold select-all" }, agent.dir))))), React.createElement("div", { className: "bg-slate-900/70 border border-slate-700/80 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs" }, React.createElement("div", { className: "space-y-1" }, React.createElement("div", { className: "font-bold text-indigo-300" }, "🤖 Unified Agents Tab (AI Sessions • Activity • Summaries • Repository Memory)"), React.createElement("p", { className: "text-slate-200 leading-relaxed m-0 font-normal" }, "Monitor live Active/Stuck/Idle status, stop running sessions, click any specialist card to filter AI Sessions and the board-scoped Activity timeline, review deterministic Overview Summaries & opt-in AI Session Analytics (with 1-click Create Task), or browse/reflect Repository Memory from a single top-level Agents view.")), React.createElement("button", {
 				type: "button",
 				className: "px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-xs transition-colors cursor-pointer shrink-0",
 				onClick: () => setActiveView && setActiveView("agents")
@@ -3072,8 +3520,24 @@ var ZeroFactoryDashboard = (function(exports) {
 					title: "Task Queue Watchdog & Dispatcher",
 					interval: "Every 30 seconds",
 					tokens: "0 Tokens when Idle",
-					desc: "Runs purely in Python inside the background dispatcher thread (0 LLM tokens). Audits running tasks, reaps crashed/timed-out subprocesses, recovers orphaned tasks, claims queued work, packages PRs, and evaluates all Step 4 built-in cron wake-gates (Improvement Scanner, PO Ideation, Memory Reflect, and OpenWiki Sync). Honors its Active/Paused toggle for scheduled ticks and persists durable last_run_at/last_status in SQLite. The Cron tab shows all jobs in a compact Overview table (with per-category card tabs, stale-watchdog warning, and an on-demand AI Summary button).",
+					desc: "Runs purely in Python inside the background dispatcher thread (0 LLM tokens). Audits running tasks, reaps crashed/timed-out subprocesses, recovers orphaned tasks, claims queued work, packages PRs, and evaluates all Step 4 built-in cron wake-gates (Improvement Scanner, PO Ideation, Memory Reflect, OpenWiki Sync, Daily Overview Summary, and AI Session Analytics). Honors its Active/Paused toggle for scheduled ticks and persists durable last_run_at/last_status in SQLite.",
 					badge: "Core • Deterministic Engine"
+				},
+				{
+					id: "zero-factory-overview-summary",
+					title: "Daily Overview Summary (Top Bar + Summaries Log)",
+					interval: "Every 24h (configurable 1–168h)",
+					tokens: "0 LLM Tokens",
+					desc: "Enabled by default (disable in Settings to pause the cron and hide the top-bar strip). Deterministically summarizes Completed, Needs Human, Running, and Newly Created tasks with clickable in-app task links, plus windowed Scans, Cron Runs (excluding 30s watchdog ticks), and Token stats from Hermes profile state.db databases. Board-filterable on the Board Overview top bar and archived in Agents -> Summaries.",
+					badge: "Core • Deterministic"
+				},
+				{
+					id: "zero-factory-session-analytics",
+					title: "AI Session Analytics & Workflow Advisor",
+					interval: "Every 24h (Opt-In, 1–168h)",
+					tokens: "0 Tokens when No New Sessions",
+					desc: "Opt-in native SQLite replacement for Langfuse tracing. Pre-digests local Hermes profile sessions (tokens, cache hit rate, high-turn sessions, tool failures, precommit/slop-gate/review friction) and runs a single compact LLM analysis to surface both Zero Factory platform and per-board/repo workflow improvements (e.g. adding deterministic .zerofactory/precommit.sh checks or .zerofactory/prestart.sh worktree bootstrap scripts) with 1-click Create Task in Agents -> Summaries.",
+					badge: "Core • Opt-In Analytics"
 				},
 				{
 					id: "zero-factory-improvement-scanner-{slug}",
@@ -3264,155 +3728,6 @@ var ZeroFactoryDashboard = (function(exports) {
 		} catch {
 			return {};
 		}
-	}
-	//#endregion
-	//#region dashboard/src/components/MarkdownView.jsx
-	/**
-	* Lightweight, zero-dependency Markdown renderer for Zero Factory dashboard.
-	* Parses headers, bold, italics, inline code, links, lists, and Pros/Cons callouts.
-	*/
-	function parseInline(text) {
-		if (!text) return null;
-		return text.split(/(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g).map((part, index) => {
-			if (!part) return null;
-			if (part.startsWith("`") && part.endsWith("`") && part.length >= 2) {
-				const code = part.slice(1, -1);
-				return React.createElement("code", {
-					key: index,
-					className: "px-1.5 py-0.5 mx-0.5 rounded font-mono text-[0.6875rem] bg-slate-800 text-indigo-200 border border-slate-700/60 font-medium"
-				}, code);
-			}
-			if (part.startsWith("**") && part.endsWith("**") && part.length >= 4) {
-				const boldText = part.slice(2, -2);
-				return React.createElement("strong", {
-					key: index,
-					className: "font-semibold text-white"
-				}, parseInline(boldText));
-			}
-			if (part.startsWith("*") && part.endsWith("*") && part.length >= 2) {
-				const italicText = part.slice(1, -1);
-				return React.createElement("em", {
-					key: index,
-					className: "italic text-slate-200"
-				}, parseInline(italicText));
-			}
-			const linkMatch = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
-			if (linkMatch) return React.createElement("a", {
-				key: index,
-				href: linkMatch[2],
-				target: "_blank",
-				rel: "noopener noreferrer",
-				className: "text-indigo-400 hover:text-indigo-300 underline underline-offset-2 transition-colors",
-				onClick: (e) => e.stopPropagation()
-			}, linkMatch[1]);
-			return part;
-		});
-	}
-	function MarkdownView({ content = "", className = "" }) {
-		if (!content) return null;
-		const rawLines = content.split("\n");
-		const elements = [];
-		let currentList = null;
-		const flushList = () => {
-			if (currentList) {
-				elements.push(React.createElement(currentList.type, {
-					key: `list-${elements.length}`,
-					className: "space-y-1 my-1.5 pl-4 list-outside text-slate-300 " + (currentList.type === "ul" ? "list-disc" : "list-decimal")
-				}, currentList.items.map((item, idx) => {
-					const isPros = item.trim().startsWith("Pros:") || item.trim().startsWith("- Pros:");
-					const isCons = item.trim().startsWith("Cons:") || item.trim().startsWith("- Cons:");
-					if (isPros) return React.createElement("li", {
-						key: idx,
-						className: "leading-relaxed text-slate-200"
-					}, React.createElement("span", { className: "inline-flex items-center gap-1 font-semibold text-emerald-400 bg-emerald-950/40 border border-emerald-500/30 px-1.5 py-0.5 rounded text-[0.6875rem] mr-1.5" }, "✓ Pros:"), parseInline(item.replace(/^[-*]?\s*Pros:\s*/i, "")));
-					if (isCons) return React.createElement("li", {
-						key: idx,
-						className: "leading-relaxed text-slate-200"
-					}, React.createElement("span", { className: "inline-flex items-center gap-1 font-semibold text-rose-300 bg-rose-950/40 border border-rose-500/30 px-1.5 py-0.5 rounded text-[0.6875rem] mr-1.5" }, "✗ Cons:"), parseInline(item.replace(/^[-*]?\s*Cons:\s*/i, "")));
-					return React.createElement("li", {
-						key: idx,
-						className: "leading-relaxed text-slate-300"
-					}, parseInline(item));
-				})));
-				currentList = null;
-			}
-		};
-		for (let i = 0; i < rawLines.length; i++) {
-			const trimmed = rawLines[i].trim();
-			if (!trimmed) {
-				flushList();
-				continue;
-			}
-			if (trimmed.startsWith("```")) {
-				flushList();
-				const codeLines = [];
-				i += 1;
-				while (i < rawLines.length && !rawLines[i].trim().startsWith("```")) {
-					codeLines.push(rawLines[i]);
-					i += 1;
-				}
-				elements.push(React.createElement("pre", {
-					key: `code-${i}`,
-					className: "mt-1.5 mb-1 p-2.5 bg-black/40 border border-slate-800 rounded-lg text-[0.6875rem] font-mono text-emerald-300/90 whitespace-pre-wrap overflow-x-auto zfk-scrollbar leading-relaxed"
-				}, React.createElement("code", null, codeLines.join("\n"))));
-				continue;
-			}
-			if (trimmed.startsWith("### ")) {
-				flushList();
-				elements.push(React.createElement("h4", {
-					key: `h3-${i}`,
-					className: "text-xs font-bold text-indigo-300 mt-2.5 mb-1 flex items-center gap-1.5"
-				}, parseInline(trimmed.replace(/^###\s+/, ""))));
-				continue;
-			}
-			if (trimmed.startsWith("## ")) {
-				flushList();
-				elements.push(React.createElement("h3", {
-					key: `h2-${i}`,
-					className: "text-sm font-bold text-slate-100 mt-3 mb-1"
-				}, parseInline(trimmed.replace(/^##\s+/, ""))));
-				continue;
-			}
-			if (trimmed.startsWith("# ")) {
-				flushList();
-				elements.push(React.createElement("h2", {
-					key: `h1-${i}`,
-					className: "text-base font-bold text-white mt-3.5 mb-1.5"
-				}, parseInline(trimmed.replace(/^#\s+/, ""))));
-				continue;
-			}
-			const bulletMatch = trimmed.match(/^[-*]\s+(.*)$/);
-			if (bulletMatch) {
-				if (!currentList || currentList.type !== "ul") {
-					flushList();
-					currentList = {
-						type: "ul",
-						items: []
-					};
-				}
-				currentList.items.push(bulletMatch[1]);
-				continue;
-			}
-			const numMatch = trimmed.match(/^\d+\.\s+(.*)$/);
-			if (numMatch) {
-				if (!currentList || currentList.type !== "ol") {
-					flushList();
-					currentList = {
-						type: "ol",
-						items: []
-					};
-				}
-				currentList.items.push(numMatch[1]);
-				continue;
-			}
-			flushList();
-			elements.push(React.createElement("p", {
-				key: `p-${i}`,
-				className: "my-1 leading-relaxed text-slate-300"
-			}, parseInline(trimmed)));
-		}
-		flushList();
-		return React.createElement("div", { className: `text-xs leading-relaxed space-y-1 ${className}` }, elements);
 	}
 	//#endregion
 	//#region dashboard/src/components/GrillInterviewPanel.jsx
@@ -4702,7 +5017,7 @@ var ZeroFactoryDashboard = (function(exports) {
 		}, React.createElement("span", { className: "pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out " + (checked ? "translate-x-4" : "translate-x-0") }));
 	}
 	function SettingsView(props) {
-		const { settingsForm, setSettingsForm, hasUnsavedSettings = false, handleSaveSettings, handleResetSettings, isSavingSettings = false, isTestingLangfuse = false, handleTestLangfuse, langfuseTestResult, showLangfuseSecret = false, setShowLangfuseSecret, isSyncingProfiles = false, handleSyncProfiles, syncProfilesResult, syncForce = false, setSyncForce } = props;
+		const { settingsForm, setSettingsForm, hasUnsavedSettings = false, handleSaveSettings, handleResetSettings, isSavingSettings = false, isSyncingProfiles = false, handleSyncProfiles, syncProfilesResult, syncForce = false, setSyncForce } = props;
 		const limitFields = [
 			{
 				key: "max_active_tasks",
@@ -4751,9 +5066,39 @@ var ZeroFactoryDashboard = (function(exports) {
 				step: 60,
 				fallback: 900,
 				help: "Max idle time with no log output or session update before a worker is reaped. Default: 900 (15 minutes)."
+			},
+			{
+				key: "overview_summary_interval_hours",
+				label: "Overview Summary Window (Hours)",
+				min: 1,
+				step: 1,
+				fallback: 24,
+				help: "Cadence and stats window (1–168 hours) for the deterministic Overview Summary cron (scans, cron runs, tokens). Default: 24."
+			},
+			{
+				key: "session_analytics_interval_hours",
+				label: "AI Session Analytics Window (Hours)",
+				min: 1,
+				step: 1,
+				fallback: 24,
+				help: "Cadence and analysis window (1–168 hours) for the opt-in AI Session Analytics cron. Default: 24."
 			}
 		];
 		const automationToggles = [
+			{
+				key: "overview_summary_enabled",
+				icon: "📝",
+				label: "Daily Overview Summary & Top-Bar Strip (0 LLM Tokens)",
+				checked: Boolean(settingsForm.overview_summary_enabled !== false),
+				desc: "Deterministically summarize tasks with clickable links plus scan, cron run, and token stats on the top bar and Agents -> Summaries. Disabling pauses the cron and hides the top bar strip."
+			},
+			{
+				key: "session_analytics_enabled",
+				icon: "🔬",
+				label: "AI Session Analytics & Workflow Advisor (Opt-In)",
+				checked: Boolean(settingsForm.session_analytics_enabled),
+				desc: "Periodically analyze local Hermes profile sessions (tokens, tool errors, retries) to propose Zero Factory platform and per-board/repo workflow improvements in Agents -> Summaries."
+			},
 			{
 				key: "auto_record_memory",
 				icon: "🧠",
@@ -4826,86 +5171,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			className: "h-3.5 w-3.5 rounded border-slate-700 bg-slate-950 text-indigo-600 focus:ring-indigo-500 cursor-pointer",
 			checked: Boolean(syncForce),
 			onChange: (e) => setSyncForce(e.target.checked)
-		}), React.createElement("span", null, "Force overwrite config.yaml with defaults")), React.createElement("span", { className: "text-[10px] text-slate-400 font-mono bg-slate-950 border border-slate-800 px-2.5 py-1 rounded-md self-start sm:self-auto" }, "hermes zerofactory sync-profiles")), syncProfilesResult && React.createElement("div", { className: "text-[11px] px-3 py-2 rounded-lg border " + (syncProfilesResult.ok ? "bg-emerald-950/40 border-emerald-800/60 text-emerald-300" : "bg-rose-950/40 border-rose-800/60 text-rose-300") }, (syncProfilesResult.ok ? "✓ " : "✕ ") + syncProfilesResult.message))), React.createElement("section", { className: "bg-slate-900/75 border border-slate-800 rounded-2xl overflow-hidden shadow-lg" }, React.createElement("div", { className: "px-4 sm:px-6 py-3.5 border-b border-slate-800 bg-slate-900/60 flex items-center justify-between gap-4" }, React.createElement("div", { className: "min-w-0" }, React.createElement("h3", { className: "text-xs sm:text-sm font-bold text-white m-0 flex items-center gap-2" }, React.createElement("span", null, "🔭"), "Langfuse Observability & Tracing"), React.createElement("p", { className: "text-[11px] text-slate-400 m-0 mt-0.5" }, "Trace LLM calls, tool executions, latencies, and token costs across all agent profiles.")), React.createElement(ToggleSwitch, {
-			checked: Boolean(settingsForm.langfuse_enabled),
-			ariaLabel: "Enable Langfuse Observability & Tracing",
-			onChange: (nextVal) => setSettingsForm({
-				...settingsForm,
-				langfuse_enabled: nextVal
-			})
-		})), settingsForm.langfuse_enabled ? React.createElement("div", { className: "p-4 sm:p-6 space-y-4" }, React.createElement("div", { className: "space-y-1.5" }, React.createElement("label", {
-			htmlFor: "zf-setting-langfuse-url",
-			className: "block text-[11px] font-semibold text-slate-300"
-		}, "Langfuse Host / Base URL"), React.createElement("input", {
-			id: "zf-setting-langfuse-url",
-			type: "text",
-			placeholder: "https://cloud.langfuse.com",
-			className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 font-mono",
-			value: settingsForm.langfuse_base_url ?? "https://cloud.langfuse.com",
-			onChange: (e) => setSettingsForm({
-				...settingsForm,
-				langfuse_base_url: e.target.value
-			})
-		}), React.createElement("p", { className: "text-[11px] text-slate-500 m-0" }, "Cloud instance (https://cloud.langfuse.com) or self-hosted URL (e.g. http://localhost:3000).")), React.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-4" }, React.createElement("div", { className: "space-y-1.5" }, React.createElement("label", {
-			htmlFor: "zf-setting-langfuse-pk",
-			className: "block text-[11px] font-semibold text-slate-300"
-		}, "Public Key"), React.createElement("input", {
-			id: "zf-setting-langfuse-pk",
-			type: "text",
-			placeholder: "pk-lf-...",
-			className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 font-mono",
-			value: settingsForm.langfuse_public_key ?? "",
-			onChange: (e) => setSettingsForm({
-				...settingsForm,
-				langfuse_public_key: e.target.value
-			})
-		})), React.createElement("div", { className: "space-y-1.5" }, React.createElement("div", { className: "flex items-center justify-between" }, React.createElement("label", {
-			htmlFor: "zf-setting-langfuse-sk",
-			className: "block text-[11px] font-semibold text-slate-300"
-		}, "Secret Key"), React.createElement("button", {
-			type: "button",
-			className: "text-[11px] text-slate-400 hover:text-slate-200 cursor-pointer",
-			onClick: () => setShowLangfuseSecret(!showLangfuseSecret)
-		}, showLangfuseSecret ? "Hide" : "Show")), React.createElement("input", {
-			id: "zf-setting-langfuse-sk",
-			type: showLangfuseSecret ? "text" : "password",
-			placeholder: "sk-lf-...",
-			className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-indigo-500 font-mono",
-			value: settingsForm.langfuse_secret_key ?? "",
-			onChange: (e) => setSettingsForm({
-				...settingsForm,
-				langfuse_secret_key: e.target.value
-			})
-		}))), React.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-4" }, React.createElement("div", { className: "space-y-1.5" }, React.createElement("label", {
-			htmlFor: "zf-setting-langfuse-env",
-			className: "block text-[11px] font-semibold text-slate-300"
-		}, "Environment Tag"), React.createElement("input", {
-			id: "zf-setting-langfuse-env",
-			type: "text",
-			placeholder: "zerofactory",
-			className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 outline-none focus:border-indigo-500 font-mono",
-			value: settingsForm.langfuse_env ?? "zerofactory",
-			onChange: (e) => setSettingsForm({
-				...settingsForm,
-				langfuse_env: e.target.value
-			})
-		})), React.createElement("div", { className: "space-y-1.5" }, React.createElement("label", {
-			htmlFor: "zf-setting-langfuse-mode",
-			className: "block text-[11px] font-semibold text-slate-300"
-		}, "Content Capture Mode"), React.createElement("select", {
-			id: "zf-setting-langfuse-mode",
-			className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 outline-none focus:border-indigo-500 cursor-pointer",
-			value: settingsForm.langfuse_capture_mode ?? "sanitized",
-			onChange: (e) => setSettingsForm({
-				...settingsForm,
-				langfuse_capture_mode: e.target.value
-			})
-		}, React.createElement("option", { value: "sanitized" }, "Sanitized (Redact secrets & truncate)"), React.createElement("option", { value: "metadata" }, "Metadata Only (No prompts/outputs)"), React.createElement("option", { value: "full" }, "Full Content (Raw payloads)")))), React.createElement("div", { className: "pt-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 border-t border-slate-800/80" }, React.createElement("div", { className: "flex items-center gap-1.5 text-[11px]" }, React.createElement("span", { className: "text-emerald-400" }, "✓"), React.createElement("span", { className: "text-slate-400" }, "Syncs to zf-orchestrator, zf-builder, zf-reviewer & root")), React.createElement("button", {
-			type: "button",
-			disabled: isTestingLangfuse,
-			onClick: handleTestLangfuse,
-			className: "px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
-		}, isTestingLangfuse ? "Testing..." : "Test Connection")), langfuseTestResult && React.createElement("div", { className: "text-[11px] px-3 py-2 rounded-lg border " + (langfuseTestResult.ok ? "bg-emerald-950/40 border-emerald-800/60 text-emerald-300" : "bg-rose-950/40 border-rose-800/60 text-rose-300") }, (langfuseTestResult.ok ? "✓ " : "✕ ") + langfuseTestResult.message)) : React.createElement("div", { className: "px-4 sm:px-6 py-4 text-xs text-slate-400" }, "Enable tracing above to configure your Langfuse host, API keys, environment tag, and payload capture mode.")), React.createElement("div", { className: "bg-slate-900/80 border border-slate-800 rounded-2xl px-4 sm:px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3" }, React.createElement("p", { className: "text-[11px] text-slate-400 m-0" }, hasUnsavedSettings ? "You have unsaved changes. Click Save Changes to apply them across the dispatcher and agent profiles." : "All global settings are saved and active."), renderActionButtons()));
+		}), React.createElement("span", null, "Force overwrite config.yaml with defaults")), React.createElement("span", { className: "text-[10px] text-slate-400 font-mono bg-slate-950 border border-slate-800 px-2.5 py-1 rounded-md self-start sm:self-auto" }, "hermes zerofactory sync-profiles")), syncProfilesResult && React.createElement("div", { className: "text-[11px] px-3 py-2 rounded-lg border " + (syncProfilesResult.ok ? "bg-emerald-950/40 border-emerald-800/60 text-emerald-300" : "bg-rose-950/40 border-rose-800/60 text-rose-300") }, (syncProfilesResult.ok ? "✓ " : "✕ ") + syncProfilesResult.message))), React.createElement("div", { className: "bg-slate-900/80 border border-slate-800 rounded-2xl px-4 sm:px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3" }, React.createElement("p", { className: "text-[11px] text-slate-400 m-0" }, hasUnsavedSettings ? "You have unsaved changes. Click Save Changes to apply them across the dispatcher and agent profiles." : "All global settings are saved and active."), renderActionButtons()));
 	}
 	//#endregion
 	//#region dashboard/src/views/CronView.jsx
@@ -5140,7 +5406,56 @@ var ZeroFactoryDashboard = (function(exports) {
 				className: "inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-amber-300 hover:bg-amber-950/30 border border-transparent hover:border-amber-800/40 transition-colors cursor-pointer",
 				onClick: () => handleResetCronJob(job.id),
 				title: "Reset schedule and settings to built-in default"
-			}, "↺ Reset"))), job.suppression_reason && React.createElement("div", { className: "mt-2.5 p-2 rounded-lg bg-amber-950/30 border border-amber-800/50 text-xs text-amber-300 font-mono break-all" }, "ℹ️ Wake-gate: " + job.suppression_reason), job.last_error && React.createElement("div", { className: "mt-2.5 p-2 rounded-lg bg-rose-950/40 border border-rose-900/60 text-xs text-rose-300 font-mono break-all" }, "⚠️ " + job.last_error), isEditing && React.createElement("div", { className: "mt-3.5 pt-3.5 border-t border-slate-800/80 space-y-3.5 bg-slate-950/40 -mx-4 -mb-4 p-4 rounded-b-xl" }, isPoIdeation ? React.createElement(React.Fragment, null, React.createElement("div", { className: "space-y-1.5" }, React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "PO Ideation Cadence Presets"), React.createElement("div", { className: "flex flex-wrap gap-1.5" }, [
+			}, "↺ Reset"))), job.suppression_reason && React.createElement("div", { className: "mt-2.5 p-2 rounded-lg bg-amber-950/30 border border-amber-800/50 text-xs text-amber-300 font-mono break-all" }, "ℹ️ Wake-gate: " + job.suppression_reason), job.last_error && React.createElement("div", { className: "mt-2.5 p-2 rounded-lg bg-rose-950/40 border border-rose-900/60 text-xs text-rose-300 font-mono break-all" }, "⚠️ " + job.last_error), isEditing && React.createElement("div", { className: "mt-3.5 pt-3.5 border-t border-slate-800/80 space-y-3.5 bg-slate-950/40 -mx-4 -mb-4 p-4 rounded-b-xl" }, job.id === "zero-factory-overview-summary" || job.id === "zero-factory-session-analytics" ? React.createElement(React.Fragment, null, React.createElement("div", { className: "space-y-1.5" }, React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "Window & Cadence Presets"), React.createElement("div", { className: "flex flex-wrap gap-1.5" }, [
+				{
+					label: "Every 6h",
+					hours: 6
+				},
+				{
+					label: "Every 12h",
+					hours: 12
+				},
+				{
+					label: "Daily (24h)",
+					hours: 24
+				},
+				{
+					label: "Every 48h",
+					hours: 48
+				},
+				{
+					label: "Weekly (168h)",
+					hours: 168
+				}
+			].map((preset) => {
+				const isSel = parseInt(form.interval_hours ?? job.interval_hours ?? 24, 10) === preset.hours;
+				return React.createElement("button", {
+					key: preset.hours,
+					type: "button",
+					className: "px-2.5 py-1 rounded-md text-xs font-medium border transition-colors cursor-pointer " + (isSel ? "bg-indigo-600 text-white border-indigo-500 shadow-xs" : "bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800"),
+					onClick: () => setCronEditForms({
+						...cronEditForms,
+						[job.id]: {
+							...form,
+							interval_hours: preset.hours
+						}
+					})
+				}, preset.label);
+			}))), React.createElement("div", { className: "space-y-1" }, React.createElement("label", { className: "block text-xs font-medium text-slate-400" }, "Interval & Telemetry Window (Hours, 1–168)"), React.createElement("input", {
+				type: "number",
+				min: 1,
+				max: 168,
+				step: 1,
+				className: "w-full max-w-xs bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 outline-none focus:border-indigo-500",
+				value: form.interval_hours ?? job.interval_hours ?? 24,
+				onChange: (e) => setCronEditForms({
+					...cronEditForms,
+					[job.id]: {
+						...form,
+						interval_hours: e.target.value
+					}
+				})
+			}))) : isPoIdeation ? React.createElement(React.Fragment, null, React.createElement("div", { className: "space-y-1.5" }, React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "PO Ideation Cadence Presets"), React.createElement("div", { className: "flex flex-wrap gap-1.5" }, [
 				{
 					label: "Every 6h",
 					hours: 6
@@ -5512,12 +5827,10 @@ var ZeroFactoryDashboard = (function(exports) {
 		done_archive_days: 7,
 		task_timeout_seconds: 3600,
 		inactivity_timeout_seconds: 900,
-		langfuse_enabled: false,
-		langfuse_base_url: "https://cloud.langfuse.com",
-		langfuse_public_key: "",
-		langfuse_secret_key: "",
-		langfuse_capture_mode: "sanitized",
-		langfuse_env: "zerofactory",
+		overview_summary_enabled: true,
+		overview_summary_interval_hours: 24,
+		session_analytics_enabled: false,
+		session_analytics_interval_hours: 24,
 		auto_record_memory: true,
 		auto_create_github_issues: false,
 		auto_start_dispatcher: false
@@ -5530,12 +5843,10 @@ var ZeroFactoryDashboard = (function(exports) {
 			done_archive_days: src.done_archive_days ?? 7,
 			task_timeout_seconds: src.task_timeout_seconds ?? 3600,
 			inactivity_timeout_seconds: src.inactivity_timeout_seconds ?? 900,
-			langfuse_enabled: Boolean(src.langfuse_enabled),
-			langfuse_base_url: src.langfuse_base_url ?? "https://cloud.langfuse.com",
-			langfuse_public_key: src.langfuse_public_key ?? "",
-			langfuse_secret_key: src.langfuse_secret_key ?? "",
-			langfuse_capture_mode: src.langfuse_capture_mode ?? "sanitized",
-			langfuse_env: src.langfuse_env ?? "zerofactory",
+			overview_summary_enabled: src.overview_summary_enabled ?? true,
+			overview_summary_interval_hours: src.overview_summary_interval_hours ?? 24,
+			session_analytics_enabled: Boolean(src.session_analytics_enabled),
+			session_analytics_interval_hours: src.session_analytics_interval_hours ?? 24,
 			auto_record_memory: src.auto_record_memory ?? true,
 			auto_create_github_issues: Boolean(src.auto_create_github_issues),
 			auto_start_dispatcher: Boolean(src.auto_start_dispatcher)
@@ -5548,24 +5859,19 @@ var ZeroFactoryDashboard = (function(exports) {
 			"max_turns",
 			"done_archive_days",
 			"task_timeout_seconds",
-			"inactivity_timeout_seconds"
+			"inactivity_timeout_seconds",
+			"overview_summary_interval_hours",
+			"session_analytics_interval_hours"
 		];
 		const boolKeys = [
-			"langfuse_enabled",
+			"overview_summary_enabled",
+			"session_analytics_enabled",
 			"auto_record_memory",
 			"auto_create_github_issues",
 			"auto_start_dispatcher"
 		];
-		const strKeys = [
-			"langfuse_base_url",
-			"langfuse_public_key",
-			"langfuse_secret_key",
-			"langfuse_capture_mode",
-			"langfuse_env"
-		];
 		for (const k of numKeys) if (String(a[k] ?? "") !== String(b[k] ?? "")) return false;
 		for (const k of boolKeys) if (Boolean(a[k]) !== Boolean(b[k])) return false;
-		for (const k of strKeys) if (String(a[k] ?? "") !== String(b[k] ?? "")) return false;
 		return true;
 	}
 	function ZeroFactoryKanbanApp() {
@@ -5599,9 +5905,14 @@ var ZeroFactoryDashboard = (function(exports) {
 		const [isSyncingProfiles, setIsSyncingProfiles] = useState(false);
 		const [syncProfilesResult, setSyncProfilesResult] = useState(null);
 		const [syncForce, setSyncForce] = useState(false);
-		const [isTestingLangfuse, setIsTestingLangfuse] = useState(false);
-		const [langfuseTestResult, setLangfuseTestResult] = useState(null);
-		const [showLangfuseSecret, setShowLangfuseSecret] = useState(false);
+		const [latestOverviewSummary, setLatestOverviewSummary] = useState(null);
+		const [overviewSummaryExpanded, setOverviewSummaryExpanded] = useState(false);
+		const [summaries, setSummaries] = useState([]);
+		const [summariesTotal, setSummariesTotal] = useState(0);
+		const [summariesLoading, setSummariesLoading] = useState(false);
+		const [summaryKindFilter, setSummaryKindFilter] = useState("all");
+		const [isRunningOverview, setIsRunningOverview] = useState(false);
+		const [isRunningAnalytics, setIsRunningAnalytics] = useState(false);
 		const [cronJobs, setCronJobs] = useState([]);
 		const [cronSchedulerEnabled, setCronSchedulerEnabled] = useState(true);
 		const [loadingCron, setLoadingCron] = useState(false);
@@ -5821,7 +6132,6 @@ var ZeroFactoryDashboard = (function(exports) {
 		}, []);
 		const handleResetSettings = useCallback(() => {
 			setSettingsForm(savedSettings);
-			setLangfuseTestResult(null);
 		}, [savedSettings]);
 		const handleSaveSettings = async (e) => {
 			if (e && e.preventDefault) e.preventDefault();
@@ -5834,12 +6144,10 @@ var ZeroFactoryDashboard = (function(exports) {
 					done_archive_days: Math.max(0, Number.isNaN(parseInt(settingsForm.done_archive_days, 10)) ? 7 : parseInt(settingsForm.done_archive_days, 10)),
 					task_timeout_seconds: Math.max(1, parseInt(settingsForm.task_timeout_seconds, 10) || 3600),
 					inactivity_timeout_seconds: Math.max(1, parseInt(settingsForm.inactivity_timeout_seconds, 10) || 900),
-					langfuse_enabled: Boolean(settingsForm.langfuse_enabled),
-					langfuse_base_url: String(settingsForm.langfuse_base_url || "").trim(),
-					langfuse_public_key: String(settingsForm.langfuse_public_key || "").trim(),
-					langfuse_secret_key: String(settingsForm.langfuse_secret_key || "").trim(),
-					langfuse_capture_mode: String(settingsForm.langfuse_capture_mode || "sanitized").trim(),
-					langfuse_env: String(settingsForm.langfuse_env || "zerofactory").trim(),
+					overview_summary_enabled: Boolean(settingsForm.overview_summary_enabled !== false),
+					overview_summary_interval_hours: Math.max(1, Math.min(168, parseInt(settingsForm.overview_summary_interval_hours, 10) || 24)),
+					session_analytics_enabled: Boolean(settingsForm.session_analytics_enabled),
+					session_analytics_interval_hours: Math.max(1, Math.min(168, parseInt(settingsForm.session_analytics_interval_hours, 10) || 24)),
 					auto_record_memory: Boolean(settingsForm.auto_record_memory !== false),
 					auto_create_github_issues: Boolean(settingsForm.auto_create_github_issues),
 					auto_start_dispatcher: Boolean(settingsForm.auto_start_dispatcher)
@@ -5854,41 +6162,13 @@ var ZeroFactoryDashboard = (function(exports) {
 					setSavedSettings(next);
 					setSettingsForm(next);
 				}
+				loadLatestOverviewSummary(selectedBoardRef.current);
+				loadCronJobs();
 				showToast("Global settings saved successfully!", "success");
 			} catch (err) {
 				showToast("Failed to save settings: " + (err.message || String(err)), "error");
 			} finally {
 				setIsSavingSettings(false);
-			}
-		};
-		const handleTestLangfuse = async () => {
-			setIsTestingLangfuse(true);
-			setLangfuseTestResult(null);
-			try {
-				const res = await fetchJSON(API_BASE + "/settings/langfuse/test", {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({
-						base_url: settingsForm.langfuse_base_url,
-						public_key: settingsForm.langfuse_public_key,
-						secret_key: settingsForm.langfuse_secret_key
-					})
-				});
-				if (res && res.ok) setLangfuseTestResult({
-					ok: true,
-					message: res.message || "Connected successfully!"
-				});
-				else setLangfuseTestResult({
-					ok: false,
-					message: res && res.error || "Connection failed"
-				});
-			} catch (err) {
-				setLangfuseTestResult({
-					ok: false,
-					message: err.message || String(err)
-				});
-			} finally {
-				setIsTestingLangfuse(false);
 			}
 		};
 		const handleSyncProfiles = async () => {
@@ -5945,6 +6225,113 @@ var ZeroFactoryDashboard = (function(exports) {
 				toastTimerRef.current = null;
 			}, 3500);
 		}, []);
+		const loadLatestOverviewSummary = useCallback(async (board = selectedBoardRef.current) => {
+			try {
+				const q = board && board !== "all" ? "?board=" + encodeURIComponent(board) : "";
+				const res = await fetchJSON(API_BASE + "/summaries/latest" + q);
+				if (res && res.ok) setLatestOverviewSummary(res.report || null);
+			} catch (e) {
+				console.error("Failed to load latest overview summary", e);
+			}
+		}, []);
+		const loadSummaries = useCallback(async (board = selectedBoardRef.current) => {
+			setSummariesLoading(true);
+			try {
+				const params = new URLSearchParams({
+					kind: "all",
+					limit: "30",
+					offset: "0"
+				});
+				if (board && board !== "all") params.set("board", board);
+				const res = await fetchJSON(API_BASE + "/summaries?" + params.toString());
+				if (res && res.ok) {
+					setSummaries(Array.isArray(res.reports) ? res.reports : []);
+					setSummariesTotal(typeof res.total === "number" ? res.total : 0);
+					if (res.latest_overview) setLatestOverviewSummary(res.latest_overview);
+				}
+			} catch (e) {
+				console.error("Failed to load summaries", e);
+			} finally {
+				setSummariesLoading(false);
+			}
+		}, []);
+		const handleRunOverviewSummary = useCallback(async () => {
+			setIsRunningOverview(true);
+			try {
+				const res = await fetchJSON(API_BASE + "/summaries/overview/run", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({})
+				});
+				if (res && res.ok) {
+					showToast(res.message || "Overview summary updated (0 tokens)", "success");
+					await loadLatestOverviewSummary(selectedBoardRef.current);
+					await loadSummaries(selectedBoardRef.current);
+				} else showToast("Failed to run overview summary", "error");
+			} catch (err) {
+				showToast("Overview summary failed: " + (err.message || String(err)), "error");
+			} finally {
+				setIsRunningOverview(false);
+			}
+		}, [
+			loadLatestOverviewSummary,
+			loadSummaries,
+			showToast
+		]);
+		const handleRunSessionAnalytics = useCallback(async (board = selectedBoardRef.current) => {
+			setIsRunningAnalytics(true);
+			try {
+				const res = await fetchJSON(API_BASE + "/summaries/analytics/run", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					timeoutMs: 12e4,
+					body: JSON.stringify({
+						board_slug: board && board !== "all" ? board : null,
+						force: true
+					})
+				});
+				if (res && res.ok) {
+					if (res.skipped) showToast(res.message || "Session analytics skipped", "warning");
+					else showToast(res.report && res.report.headline || "AI Session Analytics completed!", "success");
+					await loadSummaries(selectedBoardRef.current);
+				} else showToast("AI Session Analytics failed: " + (res && (res.detail || res.error) || "Unknown error"), "error");
+			} catch (err) {
+				showToast("AI Session Analytics failed: " + (err.message || String(err)), "error");
+			} finally {
+				setIsRunningAnalytics(false);
+			}
+		}, [loadSummaries, showToast]);
+		const handleCreateTaskFromFinding = useCallback((finding) => {
+			if (!finding) return;
+			const activeBoards = (boardsRef.current || []).filter((b) => b.enabled !== false);
+			let targetBoard = "";
+			if (finding.scope === "board" && finding.board_slug && activeBoards.some((b) => b.slug === finding.board_slug)) targetBoard = finding.board_slug;
+			else if (finding.scope === "platform" && activeBoards.some((b) => b.slug === "zerofactory")) targetBoard = "zerofactory";
+			else if (selectedBoardRef.current && selectedBoardRef.current !== "all") targetBoard = selectedBoardRef.current;
+			else if (activeBoards.length > 0) targetBoard = activeBoards[0].slug;
+			const descLines = [];
+			if (finding.problem) descLines.push("## Problem\n" + finding.problem);
+			if (finding.evidence) descLines.push("## Evidence\n" + finding.evidence);
+			if (finding.suggested_fix) descLines.push("## Suggested Fix\n" + finding.suggested_fix);
+			if (finding.task_ids && finding.task_ids.length) descLines.push("## Related Tasks\n" + finding.task_ids.map((id) => "- " + id).join("\n"));
+			if (finding.session_ids && finding.session_ids.length) descLines.push("## Related Sessions\n" + finding.session_ids.map((id) => "- `" + id + "`").join("\n"));
+			setNewTaskForm((prev) => ({
+				...prev,
+				title: finding.title || "",
+				description: descLines.join("\n\n"),
+				priority: "P3",
+				status: "triage",
+				board_slug: targetBoard
+			}));
+			setShowNewTaskModal(true);
+		}, []);
+		const handleToggleHeaderSummary = useCallback(() => {
+			if (activeViewRef.current === "board") setOverviewSummaryExpanded((prev) => !prev);
+			else {
+				setActiveView("board");
+				setOverviewSummaryExpanded(true);
+			}
+		}, [setActiveView]);
 		const [confirmDialogState, setConfirmDialogState] = useState(null);
 		const confirmResolverRef = useRef(null);
 		const openDialog = useCallback((opts) => {
@@ -6182,7 +6569,8 @@ var ZeroFactoryDashboard = (function(exports) {
 								scan_on_idle: isScanner ? j.scan_on_idle !== void 0 ? Boolean(j.scan_on_idle) : true : false,
 								idle_scan_cooldown_minutes: j.idle_scan_cooldown_minutes !== void 0 ? j.idle_scan_cooldown_minutes : 15,
 								idle_scan_max_todo: j.idle_scan_max_todo !== void 0 ? j.idle_scan_max_todo : 2,
-								po_ideation_interval_hours: j.po_ideation_interval_hours !== void 0 ? j.po_ideation_interval_hours : 24
+								po_ideation_interval_hours: j.po_ideation_interval_hours !== void 0 ? j.po_ideation_interval_hours : 24,
+								interval_hours: j.interval_hours !== void 0 ? j.interval_hours : 24
 							};
 						});
 						setCronEditForms(forms);
@@ -6236,6 +6624,10 @@ var ZeroFactoryDashboard = (function(exports) {
 				if (res && res.ok) {
 					showToast(nextEnabled ? "Cron job activated" : "Cron job paused", "success");
 					await loadCronJobs();
+					if (jobId === "zero-factory-overview-summary" || jobId === "zero-factory-session-analytics") {
+						await loadSettings(true);
+						await loadLatestOverviewSummary(selectedBoardRef.current);
+					}
 				} else {
 					setCronJobs((prev) => prev.map((job) => job.id === jobId ? {
 						...job,
@@ -6278,7 +6670,13 @@ var ZeroFactoryDashboard = (function(exports) {
 						const detail = res.pid ? `PID: ${res.pid}` : "running";
 						showToast(`Job completed successfully (${detail})`, "success");
 					}
-					setTimeout(() => loadCronJobs(), 1500);
+					setTimeout(() => {
+						loadCronJobs();
+						if (jobId === "zero-factory-overview-summary" || jobId === "zero-factory-session-analytics") {
+							loadLatestOverviewSummary(selectedBoardRef.current);
+							loadSummaries(selectedBoardRef.current);
+						}
+					}, 1500);
 				} else showToast("Failed to run cron job: " + (res.error || res && res.message || "Unknown error"), "error");
 			} catch (err) {
 				showToast("Error running cron job: " + err.message, "error");
@@ -6289,10 +6687,14 @@ var ZeroFactoryDashboard = (function(exports) {
 		const handleSaveCronJob = useCallback(async (jobId) => {
 			const form = cronEditForms[jobId];
 			if (!form) return;
+			const isSummaryJob = jobId === "zero-factory-overview-summary" || jobId === "zero-factory-session-analytics";
 			const isPoIdeation = form.category === "po_ideation" || jobId.startsWith("zero-factory-po-ideation-");
 			const isScanner = form.category === "scanner" || jobId.startsWith("zero-factory-improvement-scanner-");
 			try {
-				const payload = isPoIdeation ? {
+				const payload = isSummaryJob ? {
+					enabled: form.enabled !== false,
+					interval_hours: Math.max(1, Math.min(168, parseInt(form.interval_hours, 10) || 24))
+				} : isPoIdeation ? {
 					enabled: form.enabled !== false,
 					po_ideation_interval_hours: Math.max(6, Math.min(168, parseInt(form.po_ideation_interval_hours, 10) || 24))
 				} : {
@@ -6302,7 +6704,7 @@ var ZeroFactoryDashboard = (function(exports) {
 					workdir: form.workdir || null,
 					enabled: form.enabled !== false
 				};
-				if (!isPoIdeation) {
+				if (!isPoIdeation && !isSummaryJob) {
 					if (isScanner) {
 						payload.scan_on_idle = Boolean(form.scan_on_idle);
 						if (form.idle_scan_cooldown_minutes !== void 0) payload.idle_scan_cooldown_minutes = parseInt(form.idle_scan_cooldown_minutes, 10) || 15;
@@ -6330,6 +6732,10 @@ var ZeroFactoryDashboard = (function(exports) {
 					showToast("Cron schedule & configuration saved", "success");
 					setEditingCronId(null);
 					loadCronJobs();
+					if (isSummaryJob) {
+						loadSettings(true);
+						loadLatestOverviewSummary(selectedBoardRef.current);
+					}
 				} else showToast("Failed to save cron job: " + (res.error || "Unknown error"), "error");
 			} catch (err) {
 				showToast("Error saving cron job: " + err.message, "error");
@@ -6589,6 +6995,8 @@ var ZeroFactoryDashboard = (function(exports) {
 			loadSessions();
 			loadAgents();
 			loadMemories("all");
+			loadLatestOverviewSummary("all");
+			loadSummaries("all");
 			loadSetupStatus();
 		}, [
 			loadBoards,
@@ -6599,6 +7007,8 @@ var ZeroFactoryDashboard = (function(exports) {
 			loadSessions,
 			loadAgents,
 			loadMemories,
+			loadLatestOverviewSummary,
+			loadSummaries,
 			loadSetupStatus
 		]);
 		const prevSelectedBoard = useRef(selectedBoard);
@@ -6615,6 +7025,8 @@ var ZeroFactoryDashboard = (function(exports) {
 					board: selectedBoard,
 					page: 0
 				});
+				loadLatestOverviewSummary(selectedBoard);
+				loadSummaries(selectedBoard);
 			}
 		}, [
 			selectedBoard,
@@ -6622,7 +7034,9 @@ var ZeroFactoryDashboard = (function(exports) {
 			loadMemories,
 			loadSessions,
 			loadAgents,
-			loadActivities
+			loadActivities,
+			loadLatestOverviewSummary,
+			loadSummaries
 		]);
 		const isAgentsView = activeView === "agents" || activeView === "sessions" || activeView === "activities";
 		useEffect(() => {
@@ -6631,6 +7045,7 @@ var ZeroFactoryDashboard = (function(exports) {
 				loadAgents(selectedBoard);
 				if (agentsSubTab === "sessions") loadSessions(selectedBoard);
 				else if (agentsSubTab === "activity") loadActivities({ board: selectedBoard });
+				else if (agentsSubTab === "summaries") loadSummaries(selectedBoard);
 				else if (agentsSubTab === "memory") loadMemories(selectedBoard);
 			}
 		}, [
@@ -6641,6 +7056,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			loadAgents,
 			loadSessions,
 			loadActivities,
+			loadSummaries,
 			loadMemories,
 			loadCronJobs
 		]);
@@ -7471,7 +7887,11 @@ var ZeroFactoryDashboard = (function(exports) {
 			handleStartDispatcher,
 			handleStopDispatcher,
 			loadBoards,
-			loadTasksAndStats
+			loadTasksAndStats,
+			overviewSummaryEnabled: Boolean(savedSettings.overview_summary_enabled !== false),
+			latestOverviewSummary,
+			overviewSummaryExpanded,
+			onToggleHeaderSummary: handleToggleHeaderSummary
 		}), activeView === "cron" ? React.createElement(CronView, {
 			cronJobs,
 			cronSchedulerEnabled,
@@ -7502,11 +7922,6 @@ var ZeroFactoryDashboard = (function(exports) {
 			handleSaveSettings,
 			handleResetSettings,
 			isSavingSettings,
-			isTestingLangfuse,
-			handleTestLangfuse,
-			langfuseTestResult,
-			showLangfuseSecret,
-			setShowLangfuseSecret,
 			isSyncingProfiles,
 			handleSyncProfiles,
 			syncProfilesResult,
@@ -7573,6 +7988,19 @@ var ZeroFactoryDashboard = (function(exports) {
 			handlePurgeSupersededMemories,
 			loadMemories,
 			loadMoreMemories,
+			summaries,
+			summariesTotal,
+			summariesLoading,
+			summaryKindFilter,
+			setSummaryKindFilter,
+			isRunningOverview,
+			isRunningAnalytics,
+			overviewSummaryEnabled: Boolean(savedSettings.overview_summary_enabled !== false),
+			sessionAnalyticsEnabled: Boolean(savedSettings.session_analytics_enabled),
+			loadSummaries,
+			handleRunOverviewSummary,
+			handleRunSessionAnalytics,
+			handleCreateTaskFromFinding,
 			autoRefresh,
 			setAutoRefresh,
 			loadTaskDetails,
@@ -7581,7 +8009,20 @@ var ZeroFactoryDashboard = (function(exports) {
 		}) : boards.length === 0 ? React.createElement(EmptyBoardState, {
 			onNewBoard: () => setShowNewBoardModal(true),
 			onInstructions: () => setActiveView("instructions")
-		}) : React.createElement("div", { className: "space-y-6" }, React.createElement(StatsBar, {
+		}) : React.createElement("div", { className: "space-y-6" }, React.createElement(OverviewSummaryStrip, {
+			enabled: Boolean(savedSettings.overview_summary_enabled !== false),
+			report: latestOverviewSummary,
+			expanded: overviewSummaryExpanded,
+			setExpanded: setOverviewSummaryExpanded,
+			isRunning: isRunningOverview,
+			onRunNow: handleRunOverviewSummary,
+			onOpenSummariesTab: () => {
+				setActiveView("agents");
+				setAgentsSubTab("summaries");
+				loadSummaries(selectedBoard);
+			},
+			onOpenTask: loadTaskDetails
+		}), React.createElement(StatsBar, {
 			stats,
 			prFilter,
 			setPrFilter

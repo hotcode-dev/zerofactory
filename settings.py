@@ -90,13 +90,16 @@ DEFAULT_ALLOW_UNATTENDED_APPROVALS = False
 # Automatically start the background dispatcher during plugin register() (default: False).
 DEFAULT_AUTO_START_DISPATCHER = False
 
-# Langfuse observability settings
-DEFAULT_LANGFUSE_ENABLED = False
-DEFAULT_LANGFUSE_BASE_URL = "https://cloud.langfuse.com"
-DEFAULT_LANGFUSE_PUBLIC_KEY = ""
-DEFAULT_LANGFUSE_SECRET_KEY = ""
-DEFAULT_LANGFUSE_CAPTURE_MODE = "sanitized"
-DEFAULT_LANGFUSE_ENV = "zerofactory"
+# Deterministic Overview Summary cron (0 LLM tokens, enabled by default)
+DEFAULT_OVERVIEW_SUMMARY_ENABLED = True
+DEFAULT_OVERVIEW_SUMMARY_INTERVAL_HOURS = 24
+
+# Native AI Session Analytics cron (opt-in, disabled by default to protect LLM tokens)
+DEFAULT_SESSION_ANALYTICS_ENABLED = False
+DEFAULT_SESSION_ANALYTICS_INTERVAL_HOURS = 24
+
+# Retention window (days) for cron_runs and summary_reports tables
+DEFAULT_SUMMARY_RETENTION_DAYS = 30
 
 # Continuous Learning & Memory settings
 # When enabled, reviewer feedback and rejections with gotchas/conventions are automatically
@@ -123,12 +126,10 @@ SETTING_KEYS = (
     "task_timeout_seconds",
     "inactivity_timeout_seconds",
     "enable_cron_scheduler",
-    "langfuse_enabled",
-    "langfuse_base_url",
-    "langfuse_public_key",
-    "langfuse_secret_key",
-    "langfuse_capture_mode",
-    "langfuse_env",
+    "overview_summary_enabled",
+    "overview_summary_interval_hours",
+    "session_analytics_enabled",
+    "session_analytics_interval_hours",
     "auto_record_memory",
     "auto_create_github_issues",
     "allow_unattended_approvals",
@@ -153,12 +154,12 @@ DEFAULT_SETTING_VALUES: dict[str, str] = {
     if DEFAULT_ALLOW_UNATTENDED_APPROVALS
     else "false",
     "auto_start_dispatcher": "true" if DEFAULT_AUTO_START_DISPATCHER else "false",
-    "langfuse_enabled": "true" if DEFAULT_LANGFUSE_ENABLED else "false",
-    "langfuse_base_url": DEFAULT_LANGFUSE_BASE_URL,
-    "langfuse_public_key": DEFAULT_LANGFUSE_PUBLIC_KEY,
-    "langfuse_secret_key": DEFAULT_LANGFUSE_SECRET_KEY,
-    "langfuse_capture_mode": DEFAULT_LANGFUSE_CAPTURE_MODE,
-    "langfuse_env": DEFAULT_LANGFUSE_ENV,
+    "overview_summary_enabled": "true" if DEFAULT_OVERVIEW_SUMMARY_ENABLED else "false",
+    "overview_summary_interval_hours": str(DEFAULT_OVERVIEW_SUMMARY_INTERVAL_HOURS),
+    "session_analytics_enabled": "true"
+    if DEFAULT_SESSION_ANALYTICS_ENABLED
+    else "false",
+    "session_analytics_interval_hours": str(DEFAULT_SESSION_ANALYTICS_INTERVAL_HOURS),
     "auto_record_memory": "true" if DEFAULT_AUTO_RECORD_MEMORY else "false",
 }
 
@@ -199,12 +200,10 @@ def load_settings(conn_or_cursor: Any) -> dict[str, Any]:
         "task_timeout_seconds": DEFAULT_TASK_TIMEOUT_SECONDS,
         "inactivity_timeout_seconds": DEFAULT_INACTIVITY_TIMEOUT_SECONDS,
         "enable_cron_scheduler": DEFAULT_ENABLE_CRON_SCHEDULER,
-        "langfuse_enabled": DEFAULT_LANGFUSE_ENABLED,
-        "langfuse_base_url": DEFAULT_LANGFUSE_BASE_URL,
-        "langfuse_public_key": DEFAULT_LANGFUSE_PUBLIC_KEY,
-        "langfuse_secret_key": DEFAULT_LANGFUSE_SECRET_KEY,
-        "langfuse_capture_mode": DEFAULT_LANGFUSE_CAPTURE_MODE,
-        "langfuse_env": DEFAULT_LANGFUSE_ENV,
+        "overview_summary_enabled": DEFAULT_OVERVIEW_SUMMARY_ENABLED,
+        "overview_summary_interval_hours": DEFAULT_OVERVIEW_SUMMARY_INTERVAL_HOURS,
+        "session_analytics_enabled": DEFAULT_SESSION_ANALYTICS_ENABLED,
+        "session_analytics_interval_hours": DEFAULT_SESSION_ANALYTICS_INTERVAL_HOURS,
         "auto_record_memory": DEFAULT_AUTO_RECORD_MEMORY,
         "auto_create_github_issues": DEFAULT_AUTO_CREATE_GITHUB_ISSUES,
         "allow_unattended_approvals": DEFAULT_ALLOW_UNATTENDED_APPROVALS,
@@ -259,24 +258,18 @@ def load_settings(conn_or_cursor: Any) -> dict[str, Any]:
                 settings["inactivity_timeout_seconds"] = c
         elif k == "enable_cron_scheduler":
             settings["enable_cron_scheduler"] = _parse_bool(v)
-        elif k == "langfuse_enabled":
-            settings["langfuse_enabled"] = _parse_bool(v)
-        elif k == "langfuse_base_url":
-            if v is not None:
-                settings["langfuse_base_url"] = str(v).strip()
-        elif k == "langfuse_public_key":
-            if v is not None:
-                settings["langfuse_public_key"] = str(v).strip()
-        elif k == "langfuse_secret_key":
-            if v is not None:
-                settings["langfuse_secret_key"] = str(v).strip()
-        elif k == "langfuse_capture_mode":
-            mode = str(v).strip().lower() if v is not None else ""
-            if mode in ("sanitized", "metadata", "full"):
-                settings["langfuse_capture_mode"] = mode
-        elif k == "langfuse_env":
-            if v is not None and str(v).strip():
-                settings["langfuse_env"] = str(v).strip()
+        elif k == "overview_summary_enabled":
+            settings["overview_summary_enabled"] = _parse_bool(v)
+        elif k == "overview_summary_interval_hours":
+            c = _clamp_int(v, 1)
+            if c is not None:
+                settings["overview_summary_interval_hours"] = min(168, c)
+        elif k == "session_analytics_enabled":
+            settings["session_analytics_enabled"] = _parse_bool(v)
+        elif k == "session_analytics_interval_hours":
+            c = _clamp_int(v, 1)
+            if c is not None:
+                settings["session_analytics_interval_hours"] = min(168, c)
         elif k == "auto_record_memory":
             settings["auto_record_memory"] = _parse_bool(v)
         elif k == "auto_create_github_issues":

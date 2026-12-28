@@ -140,76 +140,50 @@ class TestConcurrencyAndResilienceE2E(unittest.TestCase):
             len(prune_calls), 1, "Worktree prune must be called on remove timeout"
         )
 
-    def test_20_langfuse_settings_and_test_connection(self):
-        """Verify Langfuse settings lifecycle and /settings/langfuse/test endpoint."""
-        # 1. Update settings
+    def test_20_summary_and_analytics_settings_replace_langfuse(self):
+        """Verify overview summary & session analytics settings replace removed Langfuse endpoints."""
+        # 1. Update summary & session analytics settings
         patch_res = self.client.patch(
             "/api/plugins/zerofactory/settings",
             json={
-                "langfuse_enabled": True,
-                "langfuse_base_url": "https://cloud.langfuse.com",
-                "langfuse_public_key": "pk-lf-test-e2e",
-                "langfuse_secret_key": "sk-lf-test-e2e",
-                "langfuse_capture_mode": "metadata",
-                "langfuse_env": "e2e-test",
+                "overview_summary_enabled": False,
+                "overview_summary_interval_hours": 12,
+                "session_analytics_enabled": True,
+                "session_analytics_interval_hours": 48,
             },
         )
         self.assertEqual(patch_res.status_code, 200)
         st = patch_res.json()["settings"]
-        self.assertTrue(st["langfuse_enabled"])
-        self.assertEqual(st["langfuse_public_key"], "pk-lf-test-e2e")
-        self.assertEqual(st["langfuse_capture_mode"], "metadata")
+        self.assertFalse(st["overview_summary_enabled"])
+        self.assertEqual(st["overview_summary_interval_hours"], 12)
+        self.assertTrue(st["session_analytics_enabled"])
+        self.assertEqual(st["session_analytics_interval_hours"], 48)
+        self.assertNotIn("langfuse_enabled", st)
 
-        # 2. Test endpoint validation
-        test_res = self.client.post(
+        # 2. Legacy Langfuse test endpoint is removed (404 or 405 from catch-all OPTIONS)
+        legacy_res = self.client.post(
             "/api/plugins/zerofactory/settings/langfuse/test",
-            json={
-                "base_url": "https://cloud.langfuse.com",
-                "public_key": "invalid_key_prefix",
-                "secret_key": "sk-lf-123",
-            },
+            json={"base_url": "https://cloud.langfuse.com"},
         )
-        self.assertEqual(test_res.status_code, 200)
-        self.assertFalse(test_res.json()["ok"])
-        self.assertIn("Invalid key format", test_res.json()["error"])
+        self.assertIn(legacy_res.status_code, (404, 405))
 
-        # 3. Regression (hermetic, temp home): disabling must scrub every
-        #    HERMES_LANGFUSE_* key from .env files — no stale secrets left.
-        with tempfile.TemporaryDirectory() as tmp_hermes:
-            hermes_fake = Path(tmp_hermes)
-            profiles_dir = hermes_fake / "profiles" / "zf-builder"
-            profiles_dir.mkdir(parents=True)
-            enable_settings = {
-                "langfuse_enabled": True,
-                "langfuse_base_url": "https://cloud.langfuse.com",
-                "langfuse_public_key": "«redacted:pk-lf-…»",
-                "langfuse_secret_key": "«redacted:sk-…»",
-                "langfuse_capture_mode": "metadata",
-                "langfuse_env": "e2e-test",
-            }
-            with patch.object(
-                profile_manager, "get_hermes_home", return_value=hermes_fake
-            ):
-                profile_manager.sync_langfuse_profiles(enable_settings)
-                self.assertFalse((hermes_fake / ".env").exists())
-                self.assertIn(
-                    "HERMES_LANGFUSE_SECRET_KEY=«redacted:sk-…»",
-                    (profiles_dir / ".env").read_text(encoding="utf-8"),
-                )
-                profile_manager.sync_langfuse_profiles(
-                    dict(enable_settings, langfuse_enabled=False)
-                )
-                env_text = (profiles_dir / ".env").read_text(encoding="utf-8")
-                for k in (
-                    "HERMES_LANGFUSE_SECRET_KEY",
-                    "HERMES_LANGFUSE_PUBLIC_KEY",
-                    "HERMES_LANGFUSE_BASE_URL",
-                    "HERMES_LANGFUSE_CAPTURE",
-                    "HERMES_LANGFUSE_ENV",
-                ):
-                    self.assertNotIn(
-                        k, env_text, f"stale {k} left in {profiles_dir / '.env'}"
-                    )
+        # 3. Overview summary latest endpoint reflects disabled state
+        latest_res = self.client.get("/api/plugins/zerofactory/summaries/latest")
+        self.assertEqual(latest_res.status_code, 200)
+        self.assertFalse(latest_res.json()["enabled"])
+
+        # Re-enable overview summary and verify run endpoint works with 0 tokens
+        self.client.patch(
+            "/api/plugins/zerofactory/settings",
+            json={"overview_summary_enabled": True},
+        )
+        run_res = self.client.post(
+            "/api/plugins/zerofactory/summaries/overview/run",
+            json={},
+        )
+        self.assertEqual(run_res.status_code, 200)
+        self.assertTrue(run_res.json()["ok"])
+        self.assertEqual(run_res.json()["report"]["kind"], "overview_summary")
 
 
 if __name__ == "__main__":

@@ -47,6 +47,17 @@ try:
         CronJobUpdate,
         CronToggleRequest,
     )
+    from ..summary_service import (
+        OVERVIEW_SUMMARY_JOB_ID,
+        SESSION_ANALYTICS_JOB_ID,
+        evaluate_overview_summary_wake_gate,
+        evaluate_session_analytics_wake_gate,
+        generate_overview_summary,
+        get_overview_summary_config,
+        get_session_analytics_config,
+        is_session_analytics_running,
+        run_session_analytics,
+    )
 except (ImportError, ValueError):
     from db import get_db_conn, init_db, row_to_dict  # type: ignore
     from memory_service import (  # type: ignore
@@ -65,6 +76,17 @@ except (ImportError, ValueError):
     from models import (  # type: ignore
         CronJobUpdate,
         CronToggleRequest,
+    )
+    from summary_service import (  # type: ignore
+        OVERVIEW_SUMMARY_JOB_ID,
+        SESSION_ANALYTICS_JOB_ID,
+        evaluate_overview_summary_wake_gate,
+        evaluate_session_analytics_wake_gate,
+        generate_overview_summary,
+        get_overview_summary_config,
+        get_session_analytics_config,
+        is_session_analytics_running,
+        run_session_analytics,
     )
 
 try:
@@ -224,6 +246,83 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
             "last_error": wq_last_error,
             "suppression_reason": None if queue_enabled else "disabled",
             "last_run_at": wq_last_iso,
+        }
+    )
+
+    # 1b. Deterministic Overview Summary job (0 LLM tokens, global)
+    ov_cfg = get_overview_summary_config(cursor)
+    ov_enabled = bool(ov_cfg.get("enabled", True))
+    ov_hours = int(ov_cfg.get("interval_hours") or 24)
+    ov_last_ts = int(ov_cfg.get("last_run_at") or 0)
+    ov_last_iso = (
+        datetime.fromtimestamp(ov_last_ts, tz=timezone.utc).isoformat()
+        if ov_last_ts > 0
+        else None
+    )
+    ov_gate_ok, ov_skip = evaluate_overview_summary_wake_gate(cursor, now_ts)
+    jobs.append(
+        {
+            "id": OVERVIEW_SUMMARY_JOB_ID,
+            "name": "Daily Overview Summary",
+            "category": "core",
+            "description": (
+                "Deterministically summarizes task progress with clickable task links plus "
+                "scan, cron run, and token stats (0 LLM tokens)"
+            ),
+            "schedule": {"kind": "interval", "minutes": ov_hours * 60},
+            "schedule_display": f"Every {ov_hours}h (0 tokens)",
+            "interval_hours": ov_hours,
+            "enabled": ov_enabled,
+            "state": "active" if ov_enabled else "paused",
+            "last_status": ov_cfg.get("last_status")
+            or ("ok" if ov_last_iso else "idle"),
+            "last_error": ov_cfg.get("last_error"),
+            "suppression_reason": None if ov_gate_ok else ov_skip,
+            "last_run_at": ov_last_iso,
+        }
+    )
+
+    # 1c. Native AI Session Analytics job (opt-in, wake-gated)
+    sa_cfg = get_session_analytics_config(cursor)
+    sa_enabled = bool(sa_cfg.get("enabled", False))
+    sa_hours = int(sa_cfg.get("interval_hours") or 24)
+    sa_last_ts = int(sa_cfg.get("last_run_at") or 0)
+    sa_last_iso = (
+        datetime.fromtimestamp(sa_last_ts, tz=timezone.utc).isoformat()
+        if sa_last_ts > 0
+        else None
+    )
+    sa_running = is_session_analytics_running()
+    sa_gate_ok, sa_skip = (
+        (False, "already_running")
+        if sa_running
+        else evaluate_session_analytics_wake_gate(
+            cursor, now_ts, skip_session_probe=True
+        )
+    )
+    jobs.append(
+        {
+            "id": SESSION_ANALYTICS_JOB_ID,
+            "name": "AI Session Analytics & Workflow Advisor",
+            "category": "core",
+            "description": (
+                "Analyzes local Hermes AI sessions (tokens, turns, tool errors, retries) to surface "
+                "Zero Factory platform and per-board/repo workflow improvements"
+            ),
+            "schedule": {"kind": "interval", "minutes": sa_hours * 60},
+            "schedule_display": f"Every {sa_hours}h (wake-gated)",
+            "interval_hours": sa_hours,
+            "enabled": sa_enabled,
+            "state": "running"
+            if sa_running
+            else ("active" if sa_enabled else "paused"),
+            "status": "running" if sa_running else "idle",
+            "last_status": "running"
+            if sa_running
+            else (sa_cfg.get("last_status") or ("ok" if sa_last_iso else "idle")),
+            "last_error": sa_cfg.get("last_error"),
+            "suppression_reason": None if sa_gate_ok else sa_skip,
+            "last_run_at": sa_last_iso,
         }
     )
 
@@ -641,6 +740,42 @@ def trigger_builtin_job(job_id: str) -> Dict[str, Any]:
             pass
         return None
 
+    if job_id == OVERVIEW_SUMMARY_JOB_ID:
+        try:
+            report = generate_overview_summary(persist=True, record_run=True)
+            return {
+                "ok": True,
+                "report": report,
+                "message": report.get("headline") or "Overview summary generated",
+            }
+        except Exception as e:
+            return {"ok": False, "error": f"Overview summary error: {e}"}
+
+    if job_id == SESSION_ANALYTICS_JOB_ID:
+        try:
+            res = run_session_analytics(force=True, persist=True)
+            if not res.get("ok"):
+                return {
+                    "ok": False,
+                    "status_code": 502,
+                    "error": res.get("error", "AI Session Analytics failed"),
+                }
+            if res.get("skipped"):
+                return {
+                    "ok": True,
+                    "skipped": True,
+                    "suppression_reason": res.get("reason"),
+                    "message": res.get("message") or "AI Session Analytics skipped",
+                }
+            rep = res.get("report") or {}
+            return {
+                "ok": True,
+                "report": rep,
+                "message": rep.get("headline") or "AI Session Analytics completed",
+            }
+        except Exception as e:
+            return {"ok": False, "error": f"AI Session Analytics error: {e}"}
+
     if job_id.startswith("zero-factory-improvement-scanner-"):
         slug = job_id.replace("zero-factory-improvement-scanner-", "")
         disabled_err = _check_board_enabled_for_job(slug)
@@ -802,7 +937,17 @@ def toggle_builtin_job(job_id: str, enabled: bool) -> Dict[str, Any]:
             "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
             (f"cron_enabled_{job_id}", val_str, now),
         )
-        if job_id.startswith("zero-factory-improvement-scanner-"):
+        if job_id == OVERVIEW_SUMMARY_JOB_ID:
+            conn.execute(
+                "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('overview_summary_enabled', ?, ?)",
+                (val_str, now),
+            )
+        elif job_id == SESSION_ANALYTICS_JOB_ID:
+            conn.execute(
+                "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('session_analytics_enabled', ?, ?)",
+                (val_str, now),
+            )
+        elif job_id.startswith("zero-factory-improvement-scanner-"):
             slug = job_id.replace("zero-factory-improvement-scanner-", "")
             conn.execute(
                 "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
@@ -834,7 +979,37 @@ def update_builtin_job(job_id: str, update_data: Dict[str, Any]) -> Dict[str, An
                 "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
                 (f"cron_enabled_{job_id}", val_str, now),
             )
-        if job_id.startswith("zero-factory-improvement-scanner-"):
+            if job_id == OVERVIEW_SUMMARY_JOB_ID:
+                conn.execute(
+                    "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('overview_summary_enabled', ?, ?)",
+                    (val_str, now),
+                )
+            elif job_id == SESSION_ANALYTICS_JOB_ID:
+                conn.execute(
+                    "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('session_analytics_enabled', ?, ?)",
+                    (val_str, now),
+                )
+        if job_id == OVERVIEW_SUMMARY_JOB_ID:
+            hours_val = update_data.get("interval_hours")
+            if hours_val is None and update_data.get("minutes") is not None:
+                hours_val = max(1, round(int(update_data["minutes"]) / 60))
+            if hours_val is not None:
+                hours = max(1, min(168, int(hours_val)))
+                conn.execute(
+                    "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('overview_summary_interval_hours', ?, ?)",
+                    (str(hours), now),
+                )
+        elif job_id == SESSION_ANALYTICS_JOB_ID:
+            hours_val = update_data.get("interval_hours")
+            if hours_val is None and update_data.get("minutes") is not None:
+                hours_val = max(1, round(int(update_data["minutes"]) / 60))
+            if hours_val is not None:
+                hours = max(1, min(168, int(hours_val)))
+                conn.execute(
+                    "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('session_analytics_interval_hours', ?, ?)",
+                    (str(hours), now),
+                )
+        elif job_id.startswith("zero-factory-improvement-scanner-"):
             slug = job_id.replace("zero-factory-improvement-scanner-", "")
             if (
                 "scan_on_idle" in update_data
@@ -929,6 +1104,28 @@ def reset_builtin_job(job_id: str) -> Dict[str, Any]:
                     ("task_queue_check_last_run_at",),
                     ("task_queue_check_last_status",),
                     ("task_queue_check_last_error",),
+                ],
+            )
+        elif job_id == OVERVIEW_SUMMARY_JOB_ID:
+            conn.executemany(
+                "DELETE FROM settings WHERE key = ?",
+                [
+                    ("overview_summary_enabled",),
+                    ("overview_summary_interval_hours",),
+                    ("overview_summary_last_run_at",),
+                    ("overview_summary_last_status",),
+                    ("overview_summary_last_error",),
+                ],
+            )
+        elif job_id == SESSION_ANALYTICS_JOB_ID:
+            conn.executemany(
+                "DELETE FROM settings WHERE key = ?",
+                [
+                    ("session_analytics_enabled",),
+                    ("session_analytics_interval_hours",),
+                    ("session_analytics_last_run_at",),
+                    ("session_analytics_last_status",),
+                    ("session_analytics_last_error",),
                 ],
             )
         elif job_id.startswith("zero-factory-improvement-scanner-"):
@@ -1044,6 +1241,7 @@ def summarize_builtin_cron_jobs():
     try:
         from ..memory_service import (
             _SameOriginRedirectHandler,
+            _ensure_profile_secret_scope,
             _is_openai_official_url,
             _lookup_scoped_secret,
             get_hermes_model_defaults,
@@ -1051,16 +1249,23 @@ def summarize_builtin_cron_jobs():
     except (ImportError, ValueError):
         from memory_service import (  # type: ignore
             _SameOriginRedirectHandler,
+            _ensure_profile_secret_scope,
             _is_openai_official_url,
             _lookup_scoped_secret,
             get_hermes_model_defaults,
         )
 
-    model, base_url, api_key = get_hermes_model_defaults()
-    if not model:
-        raise HTTPException(
-            status_code=400,
-            detail="No Hermes model configured (check ~/.hermes/config.yaml)",
+    with _ensure_profile_secret_scope():
+        model, base_url, api_key = get_hermes_model_defaults()
+        if not model:
+            raise HTTPException(
+                status_code=400,
+                detail="No Hermes model configured (check ~/.hermes/config.yaml)",
+            )
+        scoped_openai_key = (
+            ""
+            if (not api_key or _is_openai_official_url(base_url))
+            else _lookup_scoped_secret("OPENAI_API_KEY")
         )
 
     status_payload = get_builtin_cron_jobs()
@@ -1114,7 +1319,6 @@ def summarize_builtin_cron_jobs():
         if _is_openai_official_url(endpoint):
             headers["Authorization"] = f"Bearer {api_key}"
         else:
-            scoped_openai_key = _lookup_scoped_secret("OPENAI_API_KEY")
             if not scoped_openai_key or api_key != scoped_openai_key:
                 headers["Authorization"] = f"Bearer {api_key}"
 

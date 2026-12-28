@@ -22,6 +22,7 @@ try:
     from .memories import router as memories_router
     from .settings import router as settings_router
     from .stats import router as stats_router
+    from .summaries import router as summaries_router
     from .tasks import router as tasks_router
 except (ImportError, ValueError):
     from routes.agents import router as agents_router  # type: ignore
@@ -31,6 +32,7 @@ except (ImportError, ValueError):
     from routes.memories import router as memories_router  # type: ignore
     from routes.settings import router as settings_router  # type: ignore
     from routes.stats import router as stats_router  # type: ignore
+    from routes.summaries import router as summaries_router  # type: ignore
     from routes.tasks import router as tasks_router  # type: ignore
 
 router = APIRouter()
@@ -42,6 +44,7 @@ router.include_router(dispatch_router)
 router.include_router(memories_router)
 router.include_router(agents_router)
 router.include_router(cron_router)
+router.include_router(summaries_router)
 
 
 @router.options("/")
@@ -67,5 +70,6 @@ __all__ = [
     "router",
     "settings_router",
     "stats_router",
+    "summaries_router",
     "tasks_router",
 ]

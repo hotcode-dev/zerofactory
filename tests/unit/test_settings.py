@@ -134,30 +134,28 @@ class TestSettingsUnit(unittest.TestCase):
         self.assertFalse(res["auto_record_memory"])
         conn.close()
 
-    def test_load_settings_langfuse_fields(self):
-        """Langfuse configuration keys are loaded and validated."""
+    def test_load_settings_summary_and_analytics_fields(self):
+        """Overview summary & AI session analytics keys are loaded, clamped, and Langfuse keys are absent."""
         conn = sqlite3.connect(":memory:")
         conn.execute("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)")
         conn.executemany(
             "INSERT INTO settings VALUES (?, ?)",
             [
+                ("overview_summary_enabled", "false"),
+                ("overview_summary_interval_hours", "12"),
+                ("session_analytics_enabled", "true"),
+                ("session_analytics_interval_hours", "200"),
                 ("langfuse_enabled", "true"),
-                ("langfuse_base_url", "https://custom.langfuse.com"),
-                ("langfuse_public_key", "pk-lf-test"),
-                ("langfuse_secret_key", "sk-lf-test"),
-                ("langfuse_capture_mode", "metadata"),
-                ("langfuse_env", "staging"),
             ],
         )
         conn.commit()
 
         res = S.load_settings(conn)
-        self.assertTrue(res["langfuse_enabled"])
-        self.assertEqual(res["langfuse_base_url"], "https://custom.langfuse.com")
-        self.assertEqual(res["langfuse_public_key"], "pk-lf-test")
-        self.assertEqual(res["langfuse_secret_key"], "sk-lf-test")
-        self.assertEqual(res["langfuse_capture_mode"], "metadata")
-        self.assertEqual(res["langfuse_env"], "staging")
+        self.assertFalse(res["overview_summary_enabled"])
+        self.assertEqual(res["overview_summary_interval_hours"], 12)
+        self.assertTrue(res["session_analytics_enabled"])
+        self.assertEqual(res["session_analytics_interval_hours"], 168)
+        self.assertNotIn("langfuse_enabled", res)
         conn.close()
 
 

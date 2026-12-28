@@ -1143,6 +1143,55 @@ def run_dispatch_cycle(
                                 )
                             break
 
+                    # 4e. Wake-gated Deterministic Overview Summary (0 LLM tokens, global)
+                    try:
+                        from dashboard.summary_service import (
+                            evaluate_overview_summary_wake_gate,
+                            evaluate_session_analytics_wake_gate,
+                            generate_overview_summary,
+                            spawn_session_analytics_background,
+                        )
+                    except Exception:
+                        evaluate_overview_summary_wake_gate = None  # type: ignore
+                        evaluate_session_analytics_wake_gate = None  # type: ignore
+                        generate_overview_summary = None  # type: ignore
+                        spawn_session_analytics_background = None  # type: ignore
+
+                    if (
+                        evaluate_overview_summary_wake_gate
+                        and generate_overview_summary
+                    ):
+                        try:
+                            ov_ok, _ov_reason = evaluate_overview_summary_wake_gate(
+                                cursor, now
+                            )
+                            if ov_ok:
+                                generate_overview_summary(
+                                    conn, now=now, persist=True, record_run=True
+                                )
+                                _log.info(
+                                    "Generated scheduled deterministic overview summary"
+                                )
+                        except Exception as ov_err:
+                            _log.warning("Overview summary cron failed: %s", ov_err)
+
+                    # 4f. Wake-gated AI Session Analytics (opt-in, 0 tokens when no new sessions, background thread)
+                    if (
+                        evaluate_session_analytics_wake_gate
+                        and spawn_session_analytics_background
+                    ):
+                        try:
+                            sa_ok, _sa_reason = evaluate_session_analytics_wake_gate(
+                                cursor, now
+                            )
+                            if sa_ok:
+                                if spawn_session_analytics_background(db_path=db_path):
+                                    _log.info(
+                                        "Triggered background AI Session Analytics run"
+                                    )
+                        except Exception as sa_err:
+                            _log.warning("Session analytics cron failed: %s", sa_err)
+
                 _record_watchdog_status(db_path, now, status="ok", cursor=cursor)
                 conn.commit()
 

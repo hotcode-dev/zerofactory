@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from "react"
 import { fetchJSON } from "./sdk.js";
 import { API_BASE, COLUMNS, NEXT_STATUS_MAP, STAGE_META } from "./constants.js";
 import { Header, MobileBottomNav } from "./components/Header.jsx";
+import { OverviewSummaryStrip } from "./components/OverviewSummaryStrip.jsx";
 import { StatsBar } from "./components/StatsBar.jsx";
 import { FilterBar } from "./components/FilterBar.jsx";
 import { SetupBanners } from "./components/SetupBanners.jsx";
@@ -26,12 +27,10 @@ const DEFAULT_SETTINGS_FORM = {
   done_archive_days: 7,
   task_timeout_seconds: 3600,
   inactivity_timeout_seconds: 900,
-  langfuse_enabled: false,
-  langfuse_base_url: "https://cloud.langfuse.com",
-  langfuse_public_key: "",
-  langfuse_secret_key: "",
-  langfuse_capture_mode: "sanitized",
-  langfuse_env: "zerofactory",
+  overview_summary_enabled: true,
+  overview_summary_interval_hours: 24,
+  session_analytics_enabled: false,
+  session_analytics_interval_hours: 24,
   auto_record_memory: true,
   auto_create_github_issues: false,
   auto_start_dispatcher: false
@@ -45,12 +44,10 @@ function extractSettingsForm(src = {}) {
     done_archive_days: src.done_archive_days ?? 7,
     task_timeout_seconds: src.task_timeout_seconds ?? 3600,
     inactivity_timeout_seconds: src.inactivity_timeout_seconds ?? 900,
-    langfuse_enabled: Boolean(src.langfuse_enabled),
-    langfuse_base_url: src.langfuse_base_url ?? "https://cloud.langfuse.com",
-    langfuse_public_key: src.langfuse_public_key ?? "",
-    langfuse_secret_key: src.langfuse_secret_key ?? "",
-    langfuse_capture_mode: src.langfuse_capture_mode ?? "sanitized",
-    langfuse_env: src.langfuse_env ?? "zerofactory",
+    overview_summary_enabled: src.overview_summary_enabled ?? true,
+    overview_summary_interval_hours: src.overview_summary_interval_hours ?? 24,
+    session_analytics_enabled: Boolean(src.session_analytics_enabled),
+    session_analytics_interval_hours: src.session_analytics_interval_hours ?? 24,
     auto_record_memory: src.auto_record_memory ?? true,
     auto_create_github_issues: Boolean(src.auto_create_github_issues),
     auto_start_dispatcher: Boolean(src.auto_start_dispatcher)
@@ -64,29 +61,22 @@ function areSettingsEqual(a, b) {
     "max_turns",
     "done_archive_days",
     "task_timeout_seconds",
-    "inactivity_timeout_seconds"
+    "inactivity_timeout_seconds",
+    "overview_summary_interval_hours",
+    "session_analytics_interval_hours"
   ];
   const boolKeys = [
-    "langfuse_enabled",
+    "overview_summary_enabled",
+    "session_analytics_enabled",
     "auto_record_memory",
     "auto_create_github_issues",
     "auto_start_dispatcher"
-  ];
-  const strKeys = [
-    "langfuse_base_url",
-    "langfuse_public_key",
-    "langfuse_secret_key",
-    "langfuse_capture_mode",
-    "langfuse_env"
   ];
   for (const k of numKeys) {
     if (String(a[k] ?? "") !== String(b[k] ?? "")) return false;
   }
   for (const k of boolKeys) {
     if (Boolean(a[k]) !== Boolean(b[k])) return false;
-  }
-  for (const k of strKeys) {
-    if (String(a[k] ?? "") !== String(b[k] ?? "")) return false;
   }
   return true;
 }
@@ -127,9 +117,15 @@ export function ZeroFactoryKanbanApp() {
     const [isSyncingProfiles, setIsSyncingProfiles] = useState(false);
     const [syncProfilesResult, setSyncProfilesResult] = useState(null);
     const [syncForce, setSyncForce] = useState(false);
-    const [isTestingLangfuse, setIsTestingLangfuse] = useState(false);
-    const [langfuseTestResult, setLangfuseTestResult] = useState(null);
-    const [showLangfuseSecret, setShowLangfuseSecret] = useState(false);
+    // Overview Summary & AI Session Analytics State
+    const [latestOverviewSummary, setLatestOverviewSummary] = useState(null);
+    const [overviewSummaryExpanded, setOverviewSummaryExpanded] = useState(false);
+    const [summaries, setSummaries] = useState([]);
+    const [summariesTotal, setSummariesTotal] = useState(0);
+    const [summariesLoading, setSummariesLoading] = useState(false);
+    const [summaryKindFilter, setSummaryKindFilter] = useState("all");
+    const [isRunningOverview, setIsRunningOverview] = useState(false);
+    const [isRunningAnalytics, setIsRunningAnalytics] = useState(false);
     const [cronJobs, setCronJobs] = useState([]);
     const [cronSchedulerEnabled, setCronSchedulerEnabled] = useState(true);
     const [loadingCron, setLoadingCron] = useState(false);
@@ -364,7 +360,6 @@ export function ZeroFactoryKanbanApp() {
 
     const handleResetSettings = useCallback(() => {
       setSettingsForm(savedSettings);
-      setLangfuseTestResult(null);
     }, [savedSettings]);
 
     const handleSaveSettings = async (e) => {
@@ -378,12 +373,10 @@ export function ZeroFactoryKanbanApp() {
           done_archive_days: Math.max(0, Number.isNaN(parseInt(settingsForm.done_archive_days, 10)) ? 7 : parseInt(settingsForm.done_archive_days, 10)),
           task_timeout_seconds: Math.max(1, parseInt(settingsForm.task_timeout_seconds, 10) || 3600),
           inactivity_timeout_seconds: Math.max(1, parseInt(settingsForm.inactivity_timeout_seconds, 10) || 900),
-          langfuse_enabled: Boolean(settingsForm.langfuse_enabled),
-          langfuse_base_url: String(settingsForm.langfuse_base_url || "").trim(),
-          langfuse_public_key: String(settingsForm.langfuse_public_key || "").trim(),
-          langfuse_secret_key: String(settingsForm.langfuse_secret_key || "").trim(),
-          langfuse_capture_mode: String(settingsForm.langfuse_capture_mode || "sanitized").trim(),
-          langfuse_env: String(settingsForm.langfuse_env || "zerofactory").trim(),
+          overview_summary_enabled: Boolean(settingsForm.overview_summary_enabled !== false),
+          overview_summary_interval_hours: Math.max(1, Math.min(168, parseInt(settingsForm.overview_summary_interval_hours, 10) || 24)),
+          session_analytics_enabled: Boolean(settingsForm.session_analytics_enabled),
+          session_analytics_interval_hours: Math.max(1, Math.min(168, parseInt(settingsForm.session_analytics_interval_hours, 10) || 24)),
           auto_record_memory: Boolean(settingsForm.auto_record_memory !== false),
           auto_create_github_issues: Boolean(settingsForm.auto_create_github_issues),
           auto_start_dispatcher: Boolean(settingsForm.auto_start_dispatcher)
@@ -398,36 +391,13 @@ export function ZeroFactoryKanbanApp() {
           setSavedSettings(next);
           setSettingsForm(next);
         }
+        loadLatestOverviewSummary(selectedBoardRef.current);
+        loadCronJobs();
         showToast("Global settings saved successfully!", "success");
       } catch (err) {
         showToast("Failed to save settings: " + (err.message || String(err)), "error");
       } finally {
         setIsSavingSettings(false);
-      }
-    };
-
-    const handleTestLangfuse = async () => {
-      setIsTestingLangfuse(true);
-      setLangfuseTestResult(null);
-      try {
-        const res = await fetchJSON(API_BASE + "/settings/langfuse/test", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            base_url: settingsForm.langfuse_base_url,
-            public_key: settingsForm.langfuse_public_key,
-            secret_key: settingsForm.langfuse_secret_key
-          })
-        });
-        if (res && res.ok) {
-          setLangfuseTestResult({ ok: true, message: res.message || "Connected successfully!" });
-        } else {
-          setLangfuseTestResult({ ok: false, message: (res && res.error) || "Connection failed" });
-        }
-      } catch (err) {
-        setLangfuseTestResult({ ok: false, message: err.message || String(err) });
-      } finally {
-        setIsTestingLangfuse(false);
       }
     };
 
@@ -476,6 +446,132 @@ export function ZeroFactoryKanbanApp() {
         toastTimerRef.current = null;
       }, 3500);
     }, []);
+
+    const loadLatestOverviewSummary = useCallback(async (board = selectedBoardRef.current) => {
+      try {
+        const q = board && board !== "all" ? "?board=" + encodeURIComponent(board) : "";
+        const res = await fetchJSON(API_BASE + "/summaries/latest" + q);
+        if (res && res.ok) {
+          setLatestOverviewSummary(res.report || null);
+        }
+      } catch (e) {
+        console.error("Failed to load latest overview summary", e);
+      }
+    }, []);
+
+    const loadSummaries = useCallback(async (board = selectedBoardRef.current) => {
+      setSummariesLoading(true);
+      try {
+        const params = new URLSearchParams({ kind: "all", limit: "30", offset: "0" });
+        if (board && board !== "all") params.set("board", board);
+        const res = await fetchJSON(API_BASE + "/summaries?" + params.toString());
+        if (res && res.ok) {
+          setSummaries(Array.isArray(res.reports) ? res.reports : []);
+          setSummariesTotal(typeof res.total === "number" ? res.total : 0);
+          if (res.latest_overview) {
+            setLatestOverviewSummary(res.latest_overview);
+          }
+        }
+      } catch (e) {
+        console.error("Failed to load summaries", e);
+      } finally {
+        setSummariesLoading(false);
+      }
+    }, []);
+
+    const handleRunOverviewSummary = useCallback(async () => {
+      setIsRunningOverview(true);
+      try {
+        const res = await fetchJSON(API_BASE + "/summaries/overview/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({})
+        });
+        if (res && res.ok) {
+          showToast(res.message || "Overview summary updated (0 tokens)", "success");
+          await loadLatestOverviewSummary(selectedBoardRef.current);
+          await loadSummaries(selectedBoardRef.current);
+        } else {
+          showToast("Failed to run overview summary", "error");
+        }
+      } catch (err) {
+        showToast("Overview summary failed: " + (err.message || String(err)), "error");
+      } finally {
+        setIsRunningOverview(false);
+      }
+    }, [loadLatestOverviewSummary, loadSummaries, showToast]);
+
+    const handleRunSessionAnalytics = useCallback(async (board = selectedBoardRef.current) => {
+      setIsRunningAnalytics(true);
+      try {
+        const res = await fetchJSON(API_BASE + "/summaries/analytics/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          timeoutMs: 120000,
+          body: JSON.stringify({
+            board_slug: board && board !== "all" ? board : null,
+            force: true
+          })
+        });
+        if (res && res.ok) {
+          if (res.skipped) {
+            showToast(res.message || "Session analytics skipped", "warning");
+          } else {
+            showToast((res.report && res.report.headline) || "AI Session Analytics completed!", "success");
+          }
+          await loadSummaries(selectedBoardRef.current);
+        } else {
+          showToast("AI Session Analytics failed: " + ((res && (res.detail || res.error)) || "Unknown error"), "error");
+        }
+      } catch (err) {
+        showToast("AI Session Analytics failed: " + (err.message || String(err)), "error");
+      } finally {
+        setIsRunningAnalytics(false);
+      }
+    }, [loadSummaries, showToast]);
+
+    const handleCreateTaskFromFinding = useCallback((finding) => {
+      if (!finding) return;
+      const activeBoards = (boardsRef.current || []).filter((b) => b.enabled !== false);
+      let targetBoard = "";
+      if (finding.scope === "board" && finding.board_slug && activeBoards.some((b) => b.slug === finding.board_slug)) {
+        targetBoard = finding.board_slug;
+      } else if (finding.scope === "platform" && activeBoards.some((b) => b.slug === "zerofactory")) {
+        targetBoard = "zerofactory";
+      } else if (selectedBoardRef.current && selectedBoardRef.current !== "all") {
+        targetBoard = selectedBoardRef.current;
+      } else if (activeBoards.length > 0) {
+        targetBoard = activeBoards[0].slug;
+      }
+      const descLines = [];
+      if (finding.problem) descLines.push("## Problem\n" + finding.problem);
+      if (finding.evidence) descLines.push("## Evidence\n" + finding.evidence);
+      if (finding.suggested_fix) descLines.push("## Suggested Fix\n" + finding.suggested_fix);
+      if (finding.task_ids && finding.task_ids.length) {
+        descLines.push("## Related Tasks\n" + finding.task_ids.map((id) => "- " + id).join("\n"));
+      }
+      if (finding.session_ids && finding.session_ids.length) {
+        descLines.push("## Related Sessions\n" + finding.session_ids.map((id) => "- `" + id + "`").join("\n"));
+      }
+      setNewTaskForm((prev) => ({
+        ...prev,
+        title: finding.title || "",
+        description: descLines.join("\n\n"),
+        priority: "P3",
+        status: "triage",
+        board_slug: targetBoard
+      }));
+      setShowNewTaskModal(true);
+    }, []);
+
+    const handleToggleHeaderSummary = useCallback(() => {
+      if (activeViewRef.current === "board") {
+        setOverviewSummaryExpanded((prev) => !prev);
+      } else {
+        setActiveView("board");
+        setOverviewSummaryExpanded(true);
+      }
+    }, [setActiveView]);
 
     // In-app Confirm / Prompt dialog replacing native window.confirm() and prompt()
     const [confirmDialogState, setConfirmDialogState] = useState(null);
@@ -772,7 +868,8 @@ export function ZeroFactoryKanbanApp() {
                 scan_on_idle: isScanner ? (j.scan_on_idle !== undefined ? Boolean(j.scan_on_idle) : true) : false,
                 idle_scan_cooldown_minutes: j.idle_scan_cooldown_minutes !== undefined ? j.idle_scan_cooldown_minutes : 15,
                 idle_scan_max_todo: j.idle_scan_max_todo !== undefined ? j.idle_scan_max_todo : 2,
-                po_ideation_interval_hours: j.po_ideation_interval_hours !== undefined ? j.po_ideation_interval_hours : 24
+                po_ideation_interval_hours: j.po_ideation_interval_hours !== undefined ? j.po_ideation_interval_hours : 24,
+                interval_hours: j.interval_hours !== undefined ? j.interval_hours : 24
               };
             });
             setCronEditForms(forms);
@@ -831,6 +928,10 @@ export function ZeroFactoryKanbanApp() {
         if (res && res.ok) {
           showToast(nextEnabled ? "Cron job activated" : "Cron job paused", "success");
           await loadCronJobs();
+          if (jobId === "zero-factory-overview-summary" || jobId === "zero-factory-session-analytics") {
+            await loadSettings(true);
+            await loadLatestOverviewSummary(selectedBoardRef.current);
+          }
         } else {
           // Revert optimistic update
           setCronJobs((prev) =>
@@ -886,7 +987,13 @@ export function ZeroFactoryKanbanApp() {
             const detail = res.pid ? `PID: ${res.pid}` : "running";
             showToast(`Job completed successfully (${detail})`, "success");
           }
-          setTimeout(() => loadCronJobs(), 1500);
+          setTimeout(() => {
+            loadCronJobs();
+            if (jobId === "zero-factory-overview-summary" || jobId === "zero-factory-session-analytics") {
+              loadLatestOverviewSummary(selectedBoardRef.current);
+              loadSummaries(selectedBoardRef.current);
+            }
+          }, 1500);
         } else {
           showToast("Failed to run cron job: " + (res.error || (res && res.message) || "Unknown error"), "error");
         }
@@ -900,10 +1007,16 @@ export function ZeroFactoryKanbanApp() {
     const handleSaveCronJob = useCallback(async (jobId) => {
       const form = cronEditForms[jobId];
       if (!form) return;
+      const isSummaryJob = jobId === "zero-factory-overview-summary" || jobId === "zero-factory-session-analytics";
       const isPoIdeation = form.category === "po_ideation" || jobId.startsWith("zero-factory-po-ideation-");
       const isScanner = form.category === "scanner" || jobId.startsWith("zero-factory-improvement-scanner-");
       try {
-        const payload = isPoIdeation
+        const payload = isSummaryJob
+          ? {
+              enabled: form.enabled !== false,
+              interval_hours: Math.max(1, Math.min(168, parseInt(form.interval_hours, 10) || 24))
+            }
+          : isPoIdeation
           ? {
               enabled: form.enabled !== false,
               po_ideation_interval_hours: Math.max(6, Math.min(168, parseInt(form.po_ideation_interval_hours, 10) || 24))
@@ -915,7 +1028,7 @@ export function ZeroFactoryKanbanApp() {
               workdir: form.workdir || null,
               enabled: form.enabled !== false
             };
-        if (!isPoIdeation) {
+        if (!isPoIdeation && !isSummaryJob) {
           if (isScanner) {
             payload.scan_on_idle = Boolean(form.scan_on_idle);
             if (form.idle_scan_cooldown_minutes !== undefined) {
@@ -949,6 +1062,10 @@ export function ZeroFactoryKanbanApp() {
           showToast("Cron schedule & configuration saved", "success");
           setEditingCronId(null);
           loadCronJobs();
+          if (isSummaryJob) {
+            loadSettings(true);
+            loadLatestOverviewSummary(selectedBoardRef.current);
+          }
         } else {
           showToast("Failed to save cron job: " + (res.error || "Unknown error"), "error");
         }
@@ -1218,8 +1335,10 @@ export function ZeroFactoryKanbanApp() {
       loadSessions();
       loadAgents();
       loadMemories("all");
+      loadLatestOverviewSummary("all");
+      loadSummaries("all");
       loadSetupStatus();
-    }, [loadBoards, loadTasksAndStats, loadCronJobs, loadSettings, loadActivities, loadSessions, loadAgents, loadMemories, loadSetupStatus]);
+    }, [loadBoards, loadTasksAndStats, loadCronJobs, loadSettings, loadActivities, loadSessions, loadAgents, loadMemories, loadLatestOverviewSummary, loadSummaries, loadSetupStatus]);
 
     // On selectedBoard change: reload board-specific data and reset activity pagination
     const prevSelectedBoard = useRef(selectedBoard);
@@ -1233,8 +1352,10 @@ export function ZeroFactoryKanbanApp() {
         loadSessions(selectedBoard);
         loadAgents(selectedBoard);
         loadActivities({ board: selectedBoard, page: 0 });
+        loadLatestOverviewSummary(selectedBoard);
+        loadSummaries(selectedBoard);
       }
-    }, [selectedBoard, loadTasksAndStats, loadMemories, loadSessions, loadAgents, loadActivities]);
+    }, [selectedBoard, loadTasksAndStats, loadMemories, loadSessions, loadAgents, loadActivities, loadLatestOverviewSummary, loadSummaries]);
 
     // Fetch view data on view / sub-tab switch
     const isAgentsView = activeView === "agents" || activeView === "sessions" || activeView === "activities";
@@ -1247,11 +1368,13 @@ export function ZeroFactoryKanbanApp() {
           loadSessions(selectedBoard);
         } else if (agentsSubTab === "activity") {
           loadActivities({ board: selectedBoard });
+        } else if (agentsSubTab === "summaries") {
+          loadSummaries(selectedBoard);
         } else if (agentsSubTab === "memory") {
           loadMemories(selectedBoard);
         }
       }
-    }, [activeView, isAgentsView, agentsSubTab, selectedBoard, loadAgents, loadSessions, loadActivities, loadMemories, loadCronJobs]);
+    }, [activeView, isAgentsView, agentsSubTab, selectedBoard, loadAgents, loadSessions, loadActivities, loadSummaries, loadMemories, loadCronJobs]);
 
     // Reload activities when actor, action, page, or search changes (debounced for search)
     const prevActivityFilters = useRef({
@@ -2160,7 +2283,11 @@ export function ZeroFactoryKanbanApp() {
         handleStartDispatcher,
         handleStopDispatcher,
         loadBoards,
-        loadTasksAndStats
+        loadTasksAndStats,
+        overviewSummaryEnabled: Boolean(savedSettings.overview_summary_enabled !== false),
+        latestOverviewSummary,
+        overviewSummaryExpanded,
+        onToggleHeaderSummary: handleToggleHeaderSummary
       }),
       activeView === "cron"
           ? React.createElement(CronView, {
@@ -2195,11 +2322,6 @@ export function ZeroFactoryKanbanApp() {
               handleSaveSettings,
               handleResetSettings,
               isSavingSettings,
-              isTestingLangfuse,
-              handleTestLangfuse,
-              langfuseTestResult,
-              showLangfuseSecret,
-              setShowLangfuseSecret,
               isSyncingProfiles,
               handleSyncProfiles,
               syncProfilesResult,
@@ -2270,6 +2392,19 @@ export function ZeroFactoryKanbanApp() {
                 handlePurgeSupersededMemories,
                 loadMemories,
                 loadMoreMemories,
+                summaries,
+                summariesTotal,
+                summariesLoading,
+                summaryKindFilter,
+                setSummaryKindFilter,
+                isRunningOverview,
+                isRunningAnalytics,
+                overviewSummaryEnabled: Boolean(savedSettings.overview_summary_enabled !== false),
+                sessionAnalyticsEnabled: Boolean(savedSettings.session_analytics_enabled),
+                loadSummaries,
+                handleRunOverviewSummary,
+                handleRunSessionAnalytics,
+                handleCreateTaskFromFinding,
                 autoRefresh,
                 setAutoRefresh,
                 loadTaskDetails,
@@ -2284,6 +2419,20 @@ export function ZeroFactoryKanbanApp() {
               : React.createElement(
                   "div",
                   { className: "space-y-6" },
+                  React.createElement(OverviewSummaryStrip, {
+                    enabled: Boolean(savedSettings.overview_summary_enabled !== false),
+                    report: latestOverviewSummary,
+                    expanded: overviewSummaryExpanded,
+                    setExpanded: setOverviewSummaryExpanded,
+                    isRunning: isRunningOverview,
+                    onRunNow: handleRunOverviewSummary,
+                    onOpenSummariesTab: () => {
+                      setActiveView("agents");
+                      setAgentsSubTab("summaries");
+                      loadSummaries(selectedBoard);
+                    },
+                    onOpenTask: loadTaskDetails
+                  }),
                   React.createElement(StatsBar, { stats, prFilter, setPrFilter }),
                   React.createElement(FilterBar, {
                     searchQuery,

@@ -1,5 +1,6 @@
 import React from "react";
 import { BoardSelector } from "./BoardSelector.jsx";
+import { formatCompactTokens } from "./OverviewSummaryStrip.jsx";
 
 export function Header(props) {
   const {
@@ -34,7 +35,11 @@ export function Header(props) {
     handleStartDispatcher,
     handleStopDispatcher,
     loadBoards,
-    loadTasksAndStats
+    loadTasksAndStats,
+    overviewSummaryEnabled = true,
+    latestOverviewSummary = null,
+    overviewSummaryExpanded = false,
+    onToggleHeaderSummary = null
   } = props;
 
   const isAgentsActive = activeView === "agents" || activeView === "sessions" || activeView === "activities";
@@ -186,6 +191,46 @@ export function Header(props) {
           className:
             "flex items-center gap-2 overflow-x-auto zfk-no-scrollbar md:flex-wrap md:justify-end lg:ml-auto"
         },
+        overviewSummaryEnabled &&
+          React.createElement(
+            "button",
+            {
+              type: "button",
+              className:
+                "inline-flex items-center gap-1.5 px-2.5 h-9 rounded-lg text-xs font-semibold border shadow-sm transition-all duration-150 cursor-pointer shrink-0 " +
+                (activeView === "board" && overviewSummaryExpanded
+                  ? "bg-indigo-600/25 text-indigo-200 border-indigo-500/60"
+                  : "bg-slate-900/80 hover:bg-slate-800 text-slate-200 border-slate-700/80 hover:border-slate-600"),
+              onClick: () => {
+                if (onToggleHeaderSummary) onToggleHeaderSummary();
+              },
+              title:
+                (latestOverviewSummary && latestOverviewSummary.headline) ||
+                "Toggle daily overview summary & token stats"
+            },
+            "📝",
+            React.createElement(
+              "span",
+              { className: "font-mono text-[11px] text-emerald-300" },
+              formatCompactTokens(
+                (latestOverviewSummary &&
+                  latestOverviewSummary.stats &&
+                  latestOverviewSummary.stats.tokens &&
+                  latestOverviewSummary.stats.tokens.total_tokens) ||
+                  0
+              )
+            ),
+            React.createElement(
+              "span",
+              { className: "text-[10px] text-slate-400 hidden sm:inline" },
+              "· " +
+                ((latestOverviewSummary &&
+                  latestOverviewSummary.stats &&
+                  latestOverviewSummary.stats.scans_count) ||
+                  0) +
+                " scans"
+            )
+          ),
         selectedBoard &&
           selectedBoard !== "all" &&
           React.createElement(

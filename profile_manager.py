@@ -34,16 +34,6 @@ _log = logging.getLogger("zerofactory.profiles")
 
 ZF_PROFILES = ("zf-orchestrator", "zf-builder", "zf-reviewer", "zf-goldfish")
 
-# All HERMES_LANGFUSE_* keys written to .env files by sync_langfuse_profiles().
-# Used to scrub stale credentials from every profile .env when Langfuse is disabled.
-LANGFUSE_ENV_KEYS: set[str] = {
-    "HERMES_LANGFUSE_PUBLIC_KEY",
-    "HERMES_LANGFUSE_SECRET_KEY",
-    "HERMES_LANGFUSE_BASE_URL",
-    "HERMES_LANGFUSE_CAPTURE",
-    "HERMES_LANGFUSE_ENV",
-}
-
 
 def get_hermes_root() -> Path:
     """Return the active Hermes home directory without stripping ``profiles/``."""
@@ -563,13 +553,6 @@ def ensure_zf_profiles(
     sym_res = ensure_plugin_symlinks()
     res["plugin_symlinks"] = sym_res.get("linked", [])
 
-    # Automatically synchronize Langfuse observability across profiles
-    try:
-        lf_res = sync_langfuse_profiles()
-        res["langfuse_synced"] = lf_res.get("synced", [])
-    except Exception as e:
-        _log.warning("Could not sync Langfuse settings across profiles: %s", e)
-
     return res
 
 
@@ -718,90 +701,6 @@ def update_config_yaml_plugins(
             config_path.write_text(yaml.dump(cfg, sort_keys=False), encoding="utf-8")
     except Exception as e:
         _log.warning("Could not update plugins in %s: %s", config_path, e)
-
-
-def sync_langfuse_profiles(settings: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Synchronize Langfuse credentials and plugin enablement across all Hermes profiles.
-
-    Targets root (~/.hermes/) and all agent profile directories (~/.hermes/profiles/*).
-
-    When disabled, every HERMES_LANGFUSE_* key is removed from each target .env file
-    (stale secrets are scrubbed) and ``langfuse`` is removed from each config.yaml
-    ``plugins.enabled`` list. Note: explicitly clearing an individual key while the
-    feature stays enabled (e.g. ``langfuse_secret_key: ""``) writes an empty value —
-    keys are only removed on full disable.
-    """
-    if settings is None:
-        try:
-            import sqlite3
-
-            from settings import load_settings
-
-            try:
-                from .paths import get_zerofactory_db_path
-            except (ImportError, ValueError):
-                from paths import get_zerofactory_db_path  # type: ignore
-            db_p = get_zerofactory_db_path()
-            if db_p.exists():
-                with sqlite3.connect(str(db_p), timeout=2.0) as conn:
-                    conn.row_factory = sqlite3.Row
-                    settings = load_settings(conn)
-            else:
-                from settings import DEFAULT_SETTING_VALUES
-
-                settings = {
-                    k: DEFAULT_SETTING_VALUES.get(k) for k in DEFAULT_SETTING_VALUES
-                }
-        except Exception as e:
-            _log.debug("Could not load settings for Langfuse sync: %s", e)
-            settings = {}
-
-    hermes_home = get_hermes_home()
-    profiles_dir = hermes_home / "profiles"
-
-    # Scope strictly to canonical ZF profiles (never touch root or other user profiles)
-    target_dirs: list[Path] = []
-    for role in ZF_PROFILES:
-        r_dir = profiles_dir / role
-        if r_dir.exists():
-            target_dirs.append(r_dir)
-
-    is_enabled = bool(settings.get("langfuse_enabled"))
-    synced_targets: list[str] = []
-
-    if is_enabled:
-        env_updates = {
-            "HERMES_LANGFUSE_PUBLIC_KEY": str(
-                settings.get("langfuse_public_key") or ""
-            ).strip(),
-            "HERMES_LANGFUSE_SECRET_KEY": str(
-                settings.get("langfuse_secret_key") or ""
-            ).strip(),
-            "HERMES_LANGFUSE_BASE_URL": str(
-                settings.get("langfuse_base_url") or "https://cloud.langfuse.com"
-            ).strip(),
-            "HERMES_LANGFUSE_CAPTURE": str(
-                settings.get("langfuse_capture_mode") or "sanitized"
-            ).strip(),
-            "HERMES_LANGFUSE_ENV": str(
-                settings.get("langfuse_env") or "zerofactory"
-            ).strip(),
-        }
-        for target in target_dirs:
-            update_env_file(target / ".env", env_updates)
-            update_config_yaml_plugins(target / "config.yaml", enable_plugin="langfuse")
-            synced_targets.append(str(target))
-    else:
-        for target in target_dirs:
-            # Scrub stale Langfuse credentials (incl. secret key) from every .env
-            # so disabling the feature leaves no plaintext secrets behind.
-            update_env_file(target / ".env", {}, remove_keys=LANGFUSE_ENV_KEYS)
-            update_config_yaml_plugins(
-                target / "config.yaml", disable_plugin="langfuse"
-            )
-            synced_targets.append(str(target))
-
-    return {"enabled": is_enabled, "synced": synced_targets}
 
 
 _GH_AUTH_CACHE: dict[str, Any] = {"ts": 0.0, "ok": False}

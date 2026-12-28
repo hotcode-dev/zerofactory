@@ -561,6 +561,25 @@ def _write_openwiki_kv(
                     "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
                     (k, v, last_run_at),
                 )
+            try:
+                from .summary_service import record_cron_run
+            except (ImportError, ValueError):
+                try:
+                    from summary_service import record_cron_run  # type: ignore
+                except ImportError:
+                    record_cron_run = None  # type: ignore
+            if callable(record_cron_run):
+                record_cron_run(
+                    conn,
+                    f"zero-factory-openwiki-update-{board_slug}",
+                    "openwiki",
+                    board_slug=board_slug,
+                    status=status,
+                    details=error[:200] if error else status,
+                    started_at=last_run_at,
+                    finished_at=last_run_at,
+                    now=last_run_at,
+                )
             conn.commit()
     except Exception:
         pass
