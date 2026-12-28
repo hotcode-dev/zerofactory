@@ -312,7 +312,7 @@ def create_setup_task(
         dedup_key=effective_dedup,
         actor=actor or "user",
         tags=tags,
-        metadata={"source": "setup"},
+        metadata={"source": "setup", "skip_untested_check": True},
     )
 
     try:

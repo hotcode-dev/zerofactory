@@ -350,7 +350,8 @@ flowchart LR
   (`breakpoint()`, `pdb.set_trace()`, `debugger;`), placeholder `TODO`/`FIXME`/`XXX`/`HACK`
   comments in production code, skipped/disabled tests (`@pytest.mark.skip`, `.skip(`), assertion-free
   newly added test functions (`assertion_free_test`), untested production code additions exceeding
-  `+20` net lines with `0` test lines added (`untested_production_diff`, skippable via
+  `+20` net lines with `0` test lines added (`untested_production_diff`, exempting
+  `.zerofactory/` tooling scripts and `source: "setup"` repo setup tasks, and skippable via
   `skip_untested_check` metadata or `ZEROFACTORY_SKIP_UNTESTED_CHECK=1`), spec `Do Not Touch` file
   boundary violations (`do_not_touch_violation`, checked across all changed paths including
   excluded globs). Large diffs (`> 1,000` net lines or `> 12` files) emit a non-blocking

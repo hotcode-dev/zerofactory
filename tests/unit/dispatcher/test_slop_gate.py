@@ -260,6 +260,46 @@ def test_slop_gate_untested_production_diff(tmp_path: Path, monkeypatch):
     assert passed_tested is True
 
 
+def test_slop_gate_exempts_zerofactory_tooling_from_untested_diff(tmp_path: Path):
+    """Adding .zerofactory/precommit.sh (>20 lines) does not trigger untested_production_diff,
+    while still scanning for TODO/debugger violations."""
+    repo = _init_repo(tmp_path)
+    zf_dir = repo / ".zerofactory"
+    zf_dir.mkdir(parents=True, exist_ok=True)
+    script = zf_dir / "precommit.sh"
+    script.write_text(
+        "#!/usr/bin/env bash\nset -e\n"
+        + "\n".join(f'echo "step {i}"' for i in range(55))
+        + "\n"
+    )
+
+    # Untracked .zerofactory/precommit.sh passes without test lines
+    passed_untracked, msg_untracked, _ = run_deterministic_slop_gate(
+        repo, target_branch="main"
+    )
+    assert passed_untracked is True, msg_untracked
+
+    # Committed .zerofactory/precommit.sh also has 0 prod_code_net_lines
+    subprocess.run(["git", "add", "."], cwd=str(repo), check=True)
+    subprocess.run(
+        ["git", "commit", "-m", "chore(repo): setup precommit"],
+        cwd=str(repo),
+        check=True,
+        capture_output=True,
+    )
+    report = analyze_workspace_diff(
+        repo, target_branch="main", include_working_tree=True
+    )
+    assert report.prod_code_net_lines == 0
+    assert not any(e.rule == "untested_production_diff" for e in report.errors)
+
+    # Placeholders inside .zerofactory/precommit.sh are still flagged
+    script.write_text(script.read_text() + "# TODO: finish wiring\n")
+    passed_todo, msg_todo, _ = run_deterministic_slop_gate(repo, target_branch="main")
+    assert passed_todo is False
+    assert "[placeholder_todo]" in msg_todo
+
+
 def test_scorecard_surfaces_warnings_and_truncation(tmp_path: Path):
     repo = _init_repo(tmp_path)
     (repo / "app.py").write_text(

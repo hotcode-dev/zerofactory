@@ -229,6 +229,14 @@ def _is_code_file(rel_path: str) -> bool:
     return Path(rel_path).suffix.lower() in CODE_EXTENSIONS
 
 
+def _is_non_production_tooling(rel_path: str) -> bool:
+    """Return True for Zero Factory repo-tooling scripts (e.g. .zerofactory/precommit.sh)."""
+    norm = rel_path.replace("\\", "/")
+    while norm.startswith("./"):
+        norm = norm[2:]
+    return norm.startswith(".zerofactory/")
+
+
 def _is_excluded_untracked(rel_path: str) -> bool:
     norm = rel_path.replace("\\", "/")
     name = Path(norm).name
@@ -535,7 +543,9 @@ def analyze_workspace_diff(
             all_unexcluded_files.add(current_file)
             if is_test_file(current_file):
                 test_files_seen.add(current_file)
-            elif _is_code_file(current_file):
+            elif _is_code_file(current_file) and not _is_non_production_tooling(
+                current_file
+            ):
                 prod_code_files_seen.add(current_file)
             if is_dependency_file(current_file):
                 dep_files_seen.add(current_file)
@@ -600,7 +610,11 @@ def analyze_workspace_diff(
                         continue
                     files_seen.add(rel)
                     is_tf = is_test_file(rel)
-                    is_prod = _is_code_file(rel) and not is_tf
+                    is_prod = (
+                        _is_code_file(rel)
+                        and not is_tf
+                        and not _is_non_production_tooling(rel)
+                    )
                     if is_tf:
                         test_files_seen.add(rel)
                     elif is_prod:
