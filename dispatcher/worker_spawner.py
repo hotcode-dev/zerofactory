@@ -94,6 +94,7 @@ def run_worktree_prestart(
     """Run opt-in deterministic ``.zerofactory/prestart.sh`` inside ``workdir`` before ``zf-builder`` starts.
 
     Returns a dict with ``ran`` (bool), ``ok`` (bool), ``exit_code`` (int | None),
+    ``failure_class`` (``None`` | ``"nonzero_exit"`` | ``"hard_block"`` | ``"timeout"`` | ``"launch_error"``),
     ``hard_blocked`` (bool), ``output`` (str), and ``prompt_block`` (str).
     Zero-cost no-op when ``.zerofactory/prestart.sh`` does not exist or when
     ``ZEROFACTORY_SKIP_PRESTART`` / ``ZEROFACTORY_SKIP_GIT`` is set.
@@ -102,6 +103,7 @@ def run_worktree_prestart(
         "ran": False,
         "ok": True,
         "exit_code": None,
+        "failure_class": None,
         "hard_blocked": False,
         "output": "",
         "prompt_block": "",
@@ -173,6 +175,9 @@ def run_worktree_prestart(
         else:
             result["ok"] = False
             result["hard_blocked"] = proc.returncode == PRESTART_HARD_BLOCK_EXIT_CODE
+            result["failure_class"] = (
+                "hard_block" if result["hard_blocked"] else "nonzero_exit"
+            )
             snippet = raw_out or "(no output)"
             result["prompt_block"] = (
                 f"## ⚠️ Worktree Pre-Start Warning (.zerofactory/prestart.sh exited with code {proc.returncode})\n"
@@ -189,17 +194,29 @@ def run_worktree_prestart(
             ).strip()[-PRESTART_OUTPUT_MAX_CHARS:]
         result["ok"] = False
         result["exit_code"] = 124
+        result["failure_class"] = "timeout"
         result["output"] = raw_out or f"Timed out after {eff_timeout}s"
         result["prompt_block"] = (
             f"## ⚠️ Worktree Pre-Start Warning (.zerofactory/prestart.sh timed out after {eff_timeout}s)\n"
             f"```\n{result['output']}\n```\n\n"
         )
-    except Exception as e:
+    except Exception:
+        _log.exception(
+            "Internal error launching .zerofactory/prestart.sh for task %s (board=%s)",
+            task_id,
+            board_slug or "",
+        )
         result["ok"] = False
-        result["exit_code"] = -1
-        result["output"] = str(e)
+        result["exit_code"] = None
+        result["failure_class"] = "launch_error"
+        result["output"] = (
+            "Internal dispatcher error launching .zerofactory/prestart.sh "
+            "(see dispatcher logs for traceback)"
+        )
         result["prompt_block"] = (
-            f"## ⚠️ Worktree Pre-Start Warning (.zerofactory/prestart.sh failed to launch: {e})\n\n"
+            "## ⚠️ Worktree Pre-Start Warning (.zerofactory/prestart.sh could not be launched)\n"
+            "The dispatcher hit an internal error while starting `.zerofactory/prestart.sh` "
+            "(details recorded in dispatcher logs; this is not a repository script exit error).\n\n"
         )
 
     return result
@@ -1025,19 +1042,40 @@ def spawn_agent_worker(
                     try:
                         _db = Path(os.environ.get("ZEROFACTORY_DB") or get_db_path())
                         if _db.exists():
+                            ps_failure_class = ps_res.get("failure_class")
+                            if ps_res["ok"]:
+                                ps_action = "prestart_ok"
+                                ps_details = (
+                                    f".zerofactory/prestart.sh exited {ps_res['exit_code']}: "
+                                    + (ps_res["output"][:300] or "ok")
+                                )
+                            elif ps_failure_class == "launch_error":
+                                ps_action = "prestart_internal_error"
+                                ps_details = (
+                                    ".zerofactory/prestart.sh launch_error: "
+                                    + ps_res["output"][:300]
+                                )
+                            elif ps_failure_class == "timeout":
+                                ps_action = "prestart_failed"
+                                ps_details = (
+                                    ".zerofactory/prestart.sh timeout (exit 124): "
+                                    + ps_res["output"][:300]
+                                )
+                            else:
+                                ps_action = "prestart_failed"
+                                ps_details = (
+                                    f".zerofactory/prestart.sh exited {ps_res['exit_code']}: "
+                                    + (ps_res["output"][:300] or "failed")
+                                )
                             with sqlite3.connect(str(_db), timeout=5.0) as _psc:
+                                _psc.execute("PRAGMA foreign_keys=ON;")
                                 _psc.execute(
                                     "INSERT INTO task_activity (task_id, actor, action, details, created_at) VALUES (?, ?, ?, ?, ?)",
                                     (
                                         task_id,
                                         "dispatcher",
-                                        "prestart_ok"
-                                        if ps_res["ok"]
-                                        else "prestart_failed",
-                                        (
-                                            f".zerofactory/prestart.sh exited {ps_res['exit_code']}: "
-                                            + (ps_res["output"][:300] or "ok")
-                                        ),
+                                        ps_action,
+                                        ps_details,
                                         int(time.time()),
                                     ),
                                 )

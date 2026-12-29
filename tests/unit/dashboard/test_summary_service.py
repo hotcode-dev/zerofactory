@@ -772,3 +772,92 @@ def test_per_board_analytics_task_lifecycle_record_and_feature_request(tmp_path:
         ).json()
         assert sum_after["active_analytics_tasks"] == []
         assert any(r["id"] == rep["id"] for r in sum_after["reports"])
+
+
+def test_session_analytics_digest_excludes_orphan_and_other_board_activity(
+    tmp_path: Path,
+):
+    """Orphan task_activity rows and foreign-board friction must never leak into board digests."""
+    db_file = _init_temp_db(tmp_path)
+    now = int(time.time())
+    with patch.dict("os.environ", {"ZEROFACTORY_DB": str(db_file)}):
+        with sqlite3.connect(str(db_file)) as conn:
+            conn.execute(
+                "INSERT INTO boards (slug, description, created_at, updated_at) VALUES (?, ?, ?, ?)",
+                ("board-a", "Board A", now, now),
+            )
+            conn.execute(
+                "INSERT INTO boards (slug, description, created_at, updated_at) VALUES (?, ?, ?, ?)",
+                ("board-b", "Board B", now, now),
+            )
+            conn.execute(
+                "INSERT INTO tasks (id, title, status, assignee, priority, board_slug, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    "zf-a-1",
+                    "Task A",
+                    "running",
+                    "zf-builder",
+                    "P2",
+                    "board-a",
+                    now - 60,
+                    now,
+                ),
+            )
+            conn.execute(
+                "INSERT INTO tasks (id, title, status, assignee, priority, board_slug, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    "zf-b-1",
+                    "Task B",
+                    "running",
+                    "zf-builder",
+                    "P2",
+                    "board-b",
+                    now - 60,
+                    now,
+                ),
+            )
+            # Valid board-a internal prestart error + board-b script failure
+            conn.execute(
+                "INSERT INTO task_activity (task_id, actor, action, details, created_at) VALUES (?, ?, ?, ?, ?)",
+                (
+                    "zf-a-1",
+                    "dispatcher",
+                    "prestart_internal_error",
+                    "launch_error",
+                    now - 30,
+                ),
+            )
+            conn.execute(
+                "INSERT INTO task_activity (task_id, actor, action, details, created_at) VALUES (?, ?, ?, ?, ?)",
+                ("zf-b-1", "dispatcher", "prestart_failed", "exited 2", now - 20),
+            )
+            # Simulate legacy orphan row inserted with foreign_keys=OFF
+            conn.execute("PRAGMA foreign_keys=OFF;")
+            conn.execute(
+                "INSERT INTO task_activity (task_id, actor, action, details, created_at) VALUES (?, ?, ?, ?, ?)",
+                ("zf-bld-1", "dispatcher", "prestart_failed", "orphan leak", now - 10),
+            )
+            conn.commit()
+
+        with (
+            patch.object(SS, "_resolve_profile_state_db_dyn", return_value=None),
+            sqlite3.connect(str(db_file)) as conn,
+        ):
+            conn.row_factory = sqlite3.Row
+            digest_a = SS.build_session_analytics_digest(
+                conn, now - 3600, now + 60, board_slug="board-a"
+            )
+            digest_all = SS.build_session_analytics_digest(
+                conn, now - 3600, now + 60, board_slug="all"
+            )
+
+    assert digest_a["friction_by_action"] == {"prestart_internal_error": 1}
+    assert all(s["task_id"] != "zf-bld-1" for s in digest_a["friction_samples"])
+    assert all(s["board_slug"] == "board-a" for s in digest_a["friction_samples"])
+    assert digest_all["friction_by_action"] == {
+        "prestart_internal_error": 1,
+        "prestart_failed": 1,
+    }
+    assert all(s["task_id"] != "zf-bld-1" for s in digest_all["friction_samples"])

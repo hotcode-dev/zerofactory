@@ -1482,13 +1482,14 @@ def build_session_analytics_digest(
         "pr_conflict_failed",
         "changes_requested",
         "prestart_failed",
+        "prestart_internal_error",
     )
     placeholders = ", ".join("?" for _ in friction_actions)
     act_rows = cursor.execute(
         f"""
         SELECT a.task_id, a.actor, a.action, a.details, a.created_at, t.board_slug, t.title
         FROM task_activity a
-        LEFT JOIN tasks t ON a.task_id = t.id
+        INNER JOIN tasks t ON a.task_id = t.id
         WHERE a.created_at >= ? AND a.created_at <= ?
           AND a.action IN ({placeholders})
         ORDER BY a.created_at DESC
@@ -1502,7 +1503,7 @@ def build_session_analytics_digest(
     friction_samples: list[dict[str, Any]] = []
     for r in act_rows:
         bs = str(r["board_slug"] or "")
-        if board_slug and board_slug != "all" and bs and bs != board_slug:
+        if board_slug and board_slug != "all" and bs != board_slug:
             continue
         act = str(r["action"] or "")
         friction_by_action[act] = friction_by_action.get(act, 0) + 1

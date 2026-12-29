@@ -200,3 +200,122 @@ def test_prestart_runs_for_builder_only_not_reviewer(tmp_path: Path):
         joined = " ".join(str(x) for x in spawn_cmds[-1])
         assert "Worktree Pre-Start Context" in joined
         assert "bootstrapped" in joined
+
+
+def test_prestart_launch_exception_classified_and_redacted(tmp_path: Path, caplog):
+    _write_prestart(tmp_path, 'echo "ok"')
+    db_file = tmp_path / "zf_launch_err.db"
+    with sqlite3.connect(str(db_file)) as conn:
+        conn.execute(
+            "CREATE TABLE task_activity (id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT, actor TEXT, action TEXT, details TEXT, created_at INTEGER)"
+        )
+        conn.commit()
+
+    def boom(*args, **kwargs):
+        raise ValueError("not enough values to unpack (expected 2, got 0)")
+
+    mock_proc = MagicMock()
+    mock_proc.pid = 7777
+    mock_proc.poll.return_value = 0
+
+    with (
+        caplog.at_level("ERROR", logger="dispatcher.worker_spawner"),
+        patch.dict(os.environ, {"ZEROFACTORY_DB": str(db_file)}, clear=False),
+        patch("subprocess.run", side_effect=boom),
+        patch("subprocess.Popen", return_value=mock_proc),
+        patch(
+            "dispatcher.check_unresolved_conflicts_safe", return_value=(True, [], "")
+        ),
+        patch("dispatcher.worker_spawner.resolve_profile_state_db", return_value=None),
+        patch(
+            "dispatcher.worker_spawner.is_unattended_approvals_enabled",
+            return_value=False,
+        ),
+    ):
+        os.environ.pop("ZEROFACTORY_SKIP_WORKER_SPAWN", None)
+        os.environ.pop("ZEROFACTORY_SKIP_PRESTART", None)
+        os.environ.pop("ZEROFACTORY_SKIP_GIT", None)
+
+        res = run_worktree_prestart(tmp_path, task_id="zf-err-1", board_slug="demo")
+        assert res["ran"] is True
+        assert res["ok"] is False
+        assert res["exit_code"] is None
+        assert res["failure_class"] == "launch_error"
+        assert "not enough values to unpack" not in res["output"]
+        assert "not enough values to unpack" not in res["prompt_block"]
+        assert "not enough values to unpack" in caplog.text
+
+        spawn_agent_worker(
+            task_id="zf-err-1",
+            title="Implement",
+            description="Desc",
+            priority="P2",
+            assignee="zf-builder",
+            workspace_path=str(tmp_path),
+            branch_name="task/zf-err-1",
+            board_slug="demo",
+        )
+
+    with sqlite3.connect(str(db_file)) as conn:
+        row = conn.execute(
+            "SELECT action, details FROM task_activity WHERE task_id = 'zf-err-1'"
+        ).fetchone()
+        assert row is not None
+        assert row[0] == "prestart_internal_error"
+        assert "launch_error" in row[1]
+        assert "not enough values to unpack" not in row[1]
+
+
+def test_prestart_activity_respects_foreign_keys_no_orphans(tmp_path: Path):
+    _write_prestart(tmp_path, 'echo "bootstrapped"')
+    db_file = tmp_path / "zf_fk.db"
+    with sqlite3.connect(str(db_file)) as conn:
+        conn.execute("PRAGMA foreign_keys=ON;")
+        conn.execute("CREATE TABLE tasks (id TEXT PRIMARY KEY)")
+        conn.execute(
+            "CREATE TABLE task_activity ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, "
+            "actor TEXT, action TEXT, details TEXT, created_at INTEGER)"
+        )
+        conn.commit()
+
+    real_popen = subprocess.Popen
+    mock_proc = MagicMock()
+    mock_proc.pid = 8888
+    mock_proc.poll.return_value = 0
+
+    def selective_popen(cmd, *args, **kwargs):
+        if isinstance(cmd, list) and "zf-runner" in cmd:
+            return mock_proc
+        return real_popen(cmd, *args, **kwargs)
+
+    with (
+        patch.dict(os.environ, {"ZEROFACTORY_DB": str(db_file)}, clear=False),
+        patch("subprocess.Popen", side_effect=selective_popen),
+        patch(
+            "dispatcher.check_unresolved_conflicts_safe", return_value=(True, [], "")
+        ),
+        patch("dispatcher.worker_spawner.resolve_profile_state_db", return_value=None),
+        patch(
+            "dispatcher.worker_spawner.is_unattended_approvals_enabled",
+            return_value=False,
+        ),
+    ):
+        os.environ.pop("ZEROFACTORY_SKIP_WORKER_SPAWN", None)
+        os.environ.pop("ZEROFACTORY_SKIP_PRESTART", None)
+        os.environ.pop("ZEROFACTORY_SKIP_GIT", None)
+
+        spawn_agent_worker(
+            task_id="zf-orphan-task",
+            title="Orphan",
+            description="Desc",
+            priority="P2",
+            assignee="zf-builder",
+            workspace_path=str(tmp_path),
+            branch_name="task/zf-orphan-task",
+        )
+
+    with sqlite3.connect(str(db_file)) as conn:
+        cnt = conn.execute("SELECT COUNT(*) FROM task_activity").fetchone()[0]
+        assert cnt == 0
