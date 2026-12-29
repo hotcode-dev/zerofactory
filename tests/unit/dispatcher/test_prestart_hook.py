@@ -46,16 +46,18 @@ def test_prestart_skipped_when_env_flag_set(tmp_path: Path):
 def test_prestart_exit_zero_injects_context_block(tmp_path: Path):
     _write_prestart(
         tmp_path,
-        'echo "ENV_READY task=$ZEROFACTORY_TASK_ID board=$ZEROFACTORY_BOARD_SLUG"',
+        'echo "ENV_READY task=$ZEROFACTORY_TASK_ID board=$ZEROFACTORY_BOARD_SLUG role=$ZEROFACTORY_ASSIGNEE"',
     )
     with patch.dict(os.environ, {}, clear=False):
         os.environ.pop("ZEROFACTORY_SKIP_PRESTART", None)
         os.environ.pop("ZEROFACTORY_SKIP_GIT", None)
-        res = run_worktree_prestart(tmp_path, task_id="zf-test-3", board_slug="my-app")
+        res = run_worktree_prestart(
+            tmp_path, task_id="zf-test-3", board_slug="my-app", assignee="zf-reviewer"
+        )
     assert res["ran"] is True
     assert res["ok"] is True
     assert res["exit_code"] == 0
-    assert "ENV_READY task=zf-test-3 board=my-app" in res["output"]
+    assert "ENV_READY task=zf-test-3 board=my-app role=zf-reviewer" in res["output"]
     assert (
         "## Worktree Pre-Start Context (.zerofactory/prestart.sh)"
         in res["prompt_block"]
@@ -137,9 +139,69 @@ def test_prestart_exit_78_hard_blocks_builder_spawn(tmp_path: Path):
         assert "78" in row[1]
 
 
-def test_prestart_runs_for_builder_only_not_reviewer(tmp_path: Path):
-    marker = tmp_path / "ran.marker"
-    _write_prestart(tmp_path, f'touch "{marker}"; echo "bootstrapped"')
+def test_prestart_exit_78_hard_blocks_reviewer_spawn(tmp_path: Path):
+    _write_prestart(
+        tmp_path,
+        f'echo "missing required SDK for $ZEROFACTORY_ASSIGNEE" >&2; exit {PRESTART_HARD_BLOCK_EXIT_CODE}',
+    )
+    db_file = tmp_path / "zf_rev_hb.db"
+    with sqlite3.connect(str(db_file)) as conn:
+        conn.execute(
+            "CREATE TABLE task_activity (id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT, actor TEXT, action TEXT, details TEXT, created_at INTEGER)"
+        )
+        conn.commit()
+
+    real_popen = subprocess.Popen
+    spawn_calls = []
+
+    def selective_popen(cmd, *args, **kwargs):
+        if isinstance(cmd, list) and "zf-runner" in cmd:
+            spawn_calls.append((cmd, kwargs))
+            m = MagicMock()
+            m.pid = 9998
+            m.poll.return_value = 0
+            return m
+        return real_popen(cmd, *args, **kwargs)
+
+    with (
+        patch.dict(os.environ, {"ZEROFACTORY_DB": str(db_file)}, clear=False),
+        patch("subprocess.Popen", side_effect=selective_popen),
+    ):
+        os.environ.pop("ZEROFACTORY_SKIP_WORKER_SPAWN", None)
+        os.environ.pop("ZEROFACTORY_SKIP_PRESTART", None)
+        os.environ.pop("ZEROFACTORY_SKIP_GIT", None)
+        pid, sess = spawn_agent_worker(
+            task_id="zf-rev-hb",
+            title="Review feature",
+            description="Review",
+            priority="P1",
+            assignee="zf-reviewer",
+            workspace_path=str(tmp_path),
+            branch_name="task/zf-rev-hb",
+            board_slug="my-app",
+        )
+
+    assert pid is None
+    assert sess is None
+    assert spawn_calls == []
+    with sqlite3.connect(str(db_file)) as conn:
+        row = conn.execute(
+            "SELECT action, details FROM task_activity WHERE task_id = 'zf-rev-hb'"
+        ).fetchone()
+        assert row is not None
+        assert row[0] == "prestart_failed"
+        assert "78" in row[1]
+        assert "zf-reviewer" in row[1]
+
+
+def test_prestart_runs_for_builder_and_reviewer_not_orchestrator_or_goldfish(
+    tmp_path: Path,
+):
+    log_file = tmp_path / "ran.log"
+    _write_prestart(
+        tmp_path,
+        f'echo "$ZEROFACTORY_ASSIGNEE" >> "{log_file}"; echo "bootstrapped:$ZEROFACTORY_ASSIGNEE"',
+    )
 
     mock_proc = MagicMock()
     mock_proc.pid = 4242
@@ -173,7 +235,28 @@ def test_prestart_runs_for_builder_only_not_reviewer(tmp_path: Path):
         os.environ.pop("ZEROFACTORY_SKIP_PRESTART", None)
         os.environ.pop("ZEROFACTORY_SKIP_GIT", None)
 
-        # Reviewer must NOT run prestart.sh
+        # Non-worktree workers must NOT run prestart.sh
+        spawn_agent_worker(
+            task_id="zf-orch-1",
+            title="Triage task",
+            description="Triage",
+            priority="P2",
+            assignee="zf-orchestrator",
+            workspace_path=str(tmp_path),
+            branch_name=None,
+        )
+        spawn_agent_worker(
+            task_id="zf-gf-1",
+            title="Audit spec",
+            description="Audit",
+            priority="P2",
+            assignee="zf-goldfish",
+            workspace_path=str(tmp_path),
+            branch_name=None,
+        )
+        assert not log_file.exists()
+
+        # Reviewer MUST run prestart.sh and receive stdout in prompt
         spawn_agent_worker(
             task_id="zf-rev-1",
             title="Review PR",
@@ -183,7 +266,10 @@ def test_prestart_runs_for_builder_only_not_reviewer(tmp_path: Path):
             workspace_path=str(tmp_path),
             branch_name="task/zf-rev-1",
         )
-        assert not marker.exists()
+        assert log_file.read_text(encoding="utf-8").splitlines() == ["zf-reviewer"]
+        rev_joined = " ".join(str(x) for x in spawn_cmds[-1])
+        assert "Worktree Pre-Start Context" in rev_joined
+        assert "bootstrapped:zf-reviewer" in rev_joined
 
         # Builder MUST run prestart.sh and receive stdout in prompt
         spawn_agent_worker(
@@ -195,11 +281,14 @@ def test_prestart_runs_for_builder_only_not_reviewer(tmp_path: Path):
             workspace_path=str(tmp_path),
             branch_name="task/zf-bld-1",
         )
-        assert marker.exists()
-        assert len(spawn_cmds) == 2
-        joined = " ".join(str(x) for x in spawn_cmds[-1])
-        assert "Worktree Pre-Start Context" in joined
-        assert "bootstrapped" in joined
+        assert log_file.read_text(encoding="utf-8").splitlines() == [
+            "zf-reviewer",
+            "zf-builder",
+        ]
+        assert len(spawn_cmds) == 4
+        bld_joined = " ".join(str(x) for x in spawn_cmds[-1])
+        assert "Worktree Pre-Start Context" in bld_joined
+        assert "bootstrapped:zf-builder" in bld_joined
 
 
 def test_prestart_launch_exception_classified_and_redacted(tmp_path: Path, caplog):

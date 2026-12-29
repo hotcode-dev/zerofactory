@@ -781,11 +781,13 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
             { className: "text-xs text-slate-100 leading-relaxed m-0 font-normal" },
             "Before launching ",
             React.createElement("span", { className: "font-mono text-emerald-200 bg-slate-950 px-1.5 py-0.5 rounded border border-emerald-700/60 font-semibold" }, "zf-builder"),
+            " or ",
+            React.createElement("span", { className: "font-mono text-emerald-200 bg-slate-950 px-1.5 py-0.5 rounded border border-emerald-700/60 font-semibold" }, "zf-reviewer"),
             " inside a task worktree, the dispatcher checks for ",
             React.createElement("span", { className: "font-mono text-emerald-300 bg-slate-950 px-1.5 py-0.5 rounded border border-slate-700 font-semibold" }, ".zerofactory/prestart.sh"),
             " and runs it deterministically (300s default timeout; bypass via ",
             React.createElement("span", { className: "font-mono text-slate-200" }, "ZEROFACTORY_SKIP_PRESTART=1"),
-            ") so builders never waste initial turns hydrating dependencies or probing the environment:"
+            ") so workers never waste initial turns hydrating dependencies or probing the environment:"
           ),
           React.createElement(
             "div",
@@ -794,17 +796,17 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
               {
                 phase: "Exit 0 → Context Injected",
                 icon: "✅",
-                desc: "Hydrates worktree-local dependencies (e.g. node_modules, pinned Python test stack), runs a fast baseline compile check, and injects concise stdout (<= 4,000 chars) into zf-builder's prompt."
+                desc: "Hydrates worktree-local dependencies (e.g. node_modules, .env, pinned Python test stack), runs a fast baseline compile check, and injects concise stdout (<= 4,000 chars) into the worker's prompt."
               },
               {
                 phase: "Exit != 0 → Upfront Warning",
                 icon: "⚠️",
-                desc: "Injects a prominent Worktree Pre-Start Warning with the exact failure tail into the builder prompt so zf-builder sees baseline/env issues immediately without discovery turns."
+                desc: "Injects a prominent Worktree Pre-Start Warning with the exact failure tail into the worker prompt so builders and reviewers see baseline/env issues immediately without discovery turns."
               },
               {
                 phase: "Exit 78 → Hard Block",
                 icon: "🛑",
-                desc: "Reserved for EX_CONFIG hard environment blocks (e.g. missing primary runtime). Aborts builder spawn cleanly without spending a single LLM token."
+                desc: "Reserved for EX_CONFIG hard environment blocks (e.g. missing primary runtime). Aborts worker spawn cleanly without spending a single LLM token."
               }
             ].map((p, idx) =>
               React.createElement(

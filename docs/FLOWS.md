@@ -542,7 +542,7 @@ Every repository linked to a board can be bootstrapped with dedicated P0 tasks (
 | Flow | Command / button | Task delivers | Dedup key |
 |---|---|---|---|
 | Precommit gate | `hermes zerofactory setup-repo --board <slug> [--repo <alias>]` | `.zerofactory/precommit.sh` (detects tooling; self-bootstrapping pinned tools; format→build→test; `install-hook`) | `setup:precommit[:<alias>]` |
-| Pre-Start hook | `hermes zerofactory setup-prestart --board <slug>` | `.zerofactory/prestart.sh` (worktree dep hydration, fast baseline sanity check, concise context output for `zf-builder`, exit `78` hard block) | `setup:prestart[:<alias>]` |
+| Pre-Start hook | `hermes zerofactory setup-prestart --board <slug>` | `.zerofactory/prestart.sh` (worktree dep hydration, fast baseline sanity check, concise context output for `zf-builder` & `zf-reviewer`, exit `78` hard block) | `setup:prestart[:<alias>]` |
 | OpenWiki docs | `hermes zerofactory setup-openwiki --board <slug> [--repo <alias>]` | `openwiki/` via OpenWiki MCP lifecycle, linked from `AGENTS.md` | `setup:openwiki[:<alias>]` |
 | GitHub issue templates | `setup-gh-issues` endpoint / modal | issue templates + labels via worktree → builder → precommit → PR | `setup:gh-issues[:<alias>]` |
 

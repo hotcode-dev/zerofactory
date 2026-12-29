@@ -89,10 +89,12 @@ def run_worktree_prestart(
     board_slug: str | None = None,
     repo_alias: str | None = None,
     branch_name: str | None = None,
+    assignee: str | None = None,
     timeout_seconds: int | None = None,
 ) -> dict[str, Any]:
-    """Run opt-in deterministic ``.zerofactory/prestart.sh`` inside ``workdir`` before ``zf-builder`` starts.
+    """Run opt-in deterministic ``.zerofactory/prestart.sh`` inside ``workdir`` before worktree workers start.
 
+    Executed for worktree-backed workers (``zf-builder`` and ``zf-reviewer``).
     Returns a dict with ``ran`` (bool), ``ok`` (bool), ``exit_code`` (int | None),
     ``failure_class`` (``None`` | ``"nonzero_exit"`` | ``"hard_block"`` | ``"timeout"`` | ``"launch_error"``),
     ``hard_blocked`` (bool), ``output`` (str), and ``prompt_block`` (str).
@@ -144,6 +146,7 @@ def run_worktree_prestart(
             "ZEROFACTORY_REPO_ALIAS": str(repo_alias or ""),
             "ZEROFACTORY_BRANCH": str(branch_name or ""),
             "ZEROFACTORY_WORKSPACE": str(workdir),
+            "ZEROFACTORY_ASSIGNEE": str(assignee or ""),
         }
     )
 
@@ -181,7 +184,7 @@ def run_worktree_prestart(
             snippet = raw_out or "(no output)"
             result["prompt_block"] = (
                 f"## ⚠️ Worktree Pre-Start Warning (.zerofactory/prestart.sh exited with code {proc.returncode})\n"
-                f"The repository's deterministic pre-start script reported an environment or baseline issue before implementation began:\n"
+                f"The repository's deterministic pre-start script reported an environment or baseline issue before the worker started:\n"
                 f"```\n{snippet}\n```\n\n"
             )
     except subprocess.TimeoutExpired as e:
@@ -375,6 +378,75 @@ def spawn_agent_worker(
     is_docs_only = bool(task_meta.get("docs_only"))
     has_precommit_script = (Path(workdir) / ".zerofactory" / "precommit.sh").is_file()
 
+    prestart_block = ""
+    if assignee in ("zf-builder", "zf-reviewer"):
+        ps_res = run_worktree_prestart(
+            workdir,
+            task_id=task_id,
+            board_slug=board_slug,
+            repo_alias=repo_alias,
+            branch_name=branch_name,
+            assignee=assignee,
+        )
+        if ps_res["ran"]:
+            prestart_block = ps_res["prompt_block"]
+            try:
+                _db = Path(os.environ.get("ZEROFACTORY_DB") or get_db_path())
+                if _db.exists():
+                    ps_failure_class = ps_res.get("failure_class")
+                    if ps_res["ok"]:
+                        ps_action = "prestart_ok"
+                        ps_details = (
+                            f".zerofactory/prestart.sh exited {ps_res['exit_code']}: "
+                            + (ps_res["output"][:300] or "ok")
+                        )
+                    elif ps_failure_class == "launch_error":
+                        ps_action = "prestart_internal_error"
+                        ps_details = (
+                            ".zerofactory/prestart.sh launch_error: "
+                            + ps_res["output"][:300]
+                        )
+                    elif ps_failure_class == "timeout":
+                        ps_action = "prestart_failed"
+                        ps_details = (
+                            ".zerofactory/prestart.sh timeout (exit 124): "
+                            + ps_res["output"][:300]
+                        )
+                    else:
+                        ps_action = "prestart_failed"
+                        ps_details = (
+                            f".zerofactory/prestart.sh exited {ps_res['exit_code']}: "
+                            + (ps_res["output"][:300] or "failed")
+                        )
+                    with sqlite3.connect(str(_db), timeout=5.0) as _psc:
+                        _psc.execute("PRAGMA foreign_keys=ON;")
+                        _psc.execute(
+                            "INSERT INTO task_activity (task_id, actor, action, details, created_at) VALUES (?, ?, ?, ?, ?)",
+                            (
+                                task_id,
+                                "dispatcher",
+                                ps_action,
+                                ps_details,
+                                int(time.time()),
+                            ),
+                        )
+                        _psc.commit()
+            except Exception:
+                pass
+            if ps_res["hard_blocked"]:
+                steps.end(
+                    "fail",
+                    f"prestart hard-blocked (exit {PRESTART_HARD_BLOCK_EXIT_CODE})",
+                )
+                _log.warning(
+                    "Task %s (%s) hard-blocked by .zerofactory/prestart.sh (exit %d): %s",
+                    task_id,
+                    assignee,
+                    PRESTART_HARD_BLOCK_EXIT_CODE,
+                    ps_res["output"][:240],
+                )
+                return None, None
+
     if assignee == "zf-reviewer":
         target_branch = ""
         if board_slug:
@@ -459,6 +531,7 @@ def spawn_agent_worker(
             f"{deps_block}"
             f"{pre_digested_block}"
             f"{automerge_reviewer_block}"
+            f"{prestart_block}"
             f"Your goal as Reviewer:\n"
             f"1. Examine the Pull Request branch changes ({branch_name or 'main'}) for correctness, edge cases, test coverage, and security (review the pre-digested diff above).\n"
             f"2. Apply Ponytail Anti-Overengineering Review (7-Rung Ladder of Laziness) & Diff Hygiene Scorecard:\n"
@@ -922,6 +995,7 @@ def spawn_agent_worker(
                 f"{arch_block}"
                 f"{deps_block}"
                 f"{automerge_builder_block}"
+                f"{prestart_block}"
                 f"🚨 CRITICAL: MERGE CONFLICT DETECTED WITH MAIN BRANCH\n"
                 f"The latest changes from the main branch conflict with this task branch.\n"
                 f"Conflicted files:\n{file_list_str}\n\n"
@@ -1038,73 +1112,6 @@ def spawn_agent_worker(
                     f"   - AI ATTRIBUTION: Any GitHub PR comment you post (e.g. `gh pr comment`) MUST begin with `[AI:zf-builder]` so humans can distinguish agent output.\n\n"
                     f"NOTE: Do NOT run git commands (git add/commit/push/checkout). Your worktree is already synced with latest main. The factory dispatcher automatically stages, commits, and opens PRs upon task completion.\n"
                 )
-
-            prestart_block = ""
-            if assignee == "zf-builder":
-                ps_res = run_worktree_prestart(
-                    workdir,
-                    task_id=task_id,
-                    board_slug=board_slug,
-                    repo_alias=repo_alias,
-                    branch_name=branch_name,
-                )
-                if ps_res["ran"]:
-                    prestart_block = ps_res["prompt_block"]
-                    try:
-                        _db = Path(os.environ.get("ZEROFACTORY_DB") or get_db_path())
-                        if _db.exists():
-                            ps_failure_class = ps_res.get("failure_class")
-                            if ps_res["ok"]:
-                                ps_action = "prestart_ok"
-                                ps_details = (
-                                    f".zerofactory/prestart.sh exited {ps_res['exit_code']}: "
-                                    + (ps_res["output"][:300] or "ok")
-                                )
-                            elif ps_failure_class == "launch_error":
-                                ps_action = "prestart_internal_error"
-                                ps_details = (
-                                    ".zerofactory/prestart.sh launch_error: "
-                                    + ps_res["output"][:300]
-                                )
-                            elif ps_failure_class == "timeout":
-                                ps_action = "prestart_failed"
-                                ps_details = (
-                                    ".zerofactory/prestart.sh timeout (exit 124): "
-                                    + ps_res["output"][:300]
-                                )
-                            else:
-                                ps_action = "prestart_failed"
-                                ps_details = (
-                                    f".zerofactory/prestart.sh exited {ps_res['exit_code']}: "
-                                    + (ps_res["output"][:300] or "failed")
-                                )
-                            with sqlite3.connect(str(_db), timeout=5.0) as _psc:
-                                _psc.execute("PRAGMA foreign_keys=ON;")
-                                _psc.execute(
-                                    "INSERT INTO task_activity (task_id, actor, action, details, created_at) VALUES (?, ?, ?, ?, ?)",
-                                    (
-                                        task_id,
-                                        "dispatcher",
-                                        ps_action,
-                                        ps_details,
-                                        int(time.time()),
-                                    ),
-                                )
-                                _psc.commit()
-                    except Exception:
-                        pass
-                    if ps_res["hard_blocked"]:
-                        steps.end(
-                            "fail",
-                            f"prestart hard-blocked (exit {PRESTART_HARD_BLOCK_EXIT_CODE})",
-                        )
-                        _log.warning(
-                            "Task %s hard-blocked by .zerofactory/prestart.sh (exit %d): %s",
-                            task_id,
-                            PRESTART_HARD_BLOCK_EXIT_CODE,
-                            ps_res["output"][:240],
-                        )
-                        return None, None
 
             prompt = (
                 f"Task ID: {task_id}\n"

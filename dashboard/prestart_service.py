@@ -44,15 +44,15 @@ def build_prestart_setup_task_prompt(
 File: `{PRESTART_RELATIVE_PATH}`
 
 ## Goal
-Create a fast, idempotent, deterministic bootstrap script (0 LLM tokens) that the Zero Factory dispatcher runs inside each isolated Git worktree immediately before `zf-builder` starts implementing — eliminating repetitive dependency hydration, codegen, and environment-discovery turns.
+Create a fast, idempotent, deterministic bootstrap script (0 LLM tokens) that the Zero Factory dispatcher runs inside each isolated Git worktree immediately before `zf-builder` or `zf-reviewer` starts — eliminating repetitive dependency hydration, codegen, and environment-discovery turns.
 
 ## Dispatcher Contract (`dispatcher/worker_spawner.py:run_worktree_prestart`)
-- Executed **only for `zf-builder`** right before prompt assembly with `cwd=<worktree>` and clean child environment plus:
-  `ZEROFACTORY_TASK_ID`, `ZEROFACTORY_BOARD_SLUG`, `ZEROFACTORY_REPO_ALIAS`, `ZEROFACTORY_BRANCH`, `ZEROFACTORY_WORKSPACE`.
+- Executed **for worktree-backed workers (`zf-builder` and `zf-reviewer`)** right before prompt assembly with `cwd=<worktree>` and clean child environment plus:
+  `ZEROFACTORY_TASK_ID`, `ZEROFACTORY_BOARD_SLUG`, `ZEROFACTORY_REPO_ALIAS`, `ZEROFACTORY_BRANCH`, `ZEROFACTORY_WORKSPACE`, `ZEROFACTORY_ASSIGNEE`.
 - Default timeout: `300s` (target `<5–10s` on the warm path; do **not** run the full slow test suite here — that belongs in `.zerofactory/precommit.sh`).
-- **Exit code `0`**: Non-empty stdout (capped at `4,000` chars) is injected directly into `zf-builder`'s prompt under `## Worktree Pre-Start Context (.zerofactory/prestart.sh)`.
-- **Non-zero exit code (not `78`)**: Combined stdout/stderr is injected as `## ⚠️ Worktree Pre-Start Warning` so the builder immediately sees baseline/environment issues without burning turns discovering them.
-- **Exit code `78` (`EX_CONFIG`)**: Hard environment block — aborts builder launch without spending any LLM tokens. Reserve exit `78` strictly for unrecoverable hard prerequisites (e.g., primary runtime compiler/interpreter missing from `PATH`).
+- **Exit code `0`**: Non-empty stdout (capped at `4,000` chars) is injected directly into the worker's prompt under `## Worktree Pre-Start Context (.zerofactory/prestart.sh)`.
+- **Non-zero exit code (not `78`)**: Combined stdout/stderr is injected as `## ⚠️ Worktree Pre-Start Warning` so the worker immediately sees baseline/environment issues without burning turns discovering them.
+- **Exit code `78` (`EX_CONFIG`)**: Hard environment block — aborts worker launch without spending any LLM tokens. Reserve exit `78` strictly for unrecoverable hard prerequisites (e.g., primary runtime compiler/interpreter missing from `PATH`).
 
 ## Instructions
 1. **Inspect Repository Tooling & Worktree Friction**:

@@ -130,7 +130,7 @@ Rules of thumb:
 |---|---|---|
 | Task bounces between columns (e.g. `done` → `todo`) | engine (state machine) | Compare `task_activity` actions against FLOWS.md §3/§9 — the illegal transition is always one of the step-3 routes; `done` must never be left except via `awaiting_pr` packaging |
 | Repeated "precommit failed" with weird, **unfixable** output (import errors, missing modules) | environment | Re-run `bash .zerofactory/precommit.sh` with the gate's interpreter (see §5) |
-| Builder launch aborted before spending tokens (`prestart_failed` / exit 78) | environment (`.zerofactory/prestart.sh`) | Run `bash .zerofactory/prestart.sh` in the worktree to inspect the hard prerequisite failure (or bypass temporarily with `ZEROFACTORY_SKIP_PRESTART=1`) |
+| Worker launch aborted before spending tokens (`prestart_failed` / exit 78) | environment (`.zerofactory/prestart.sh`) | Run `bash .zerofactory/prestart.sh` in the worktree to inspect the hard prerequisite failure (or bypass temporarily with `ZEROFACTORY_SKIP_PRESTART=1`) |
 | `ImportError`/collection errors in the full suite that pass when a test runs alone | environment | Check `tests/conftest.py`'s `import tests` pin against `~/.hermes/hermes-agent` `tests/` shadowing (§5) |
 | Builder times out in a loop (2× 3600s) | agentic flailing | The worker is trying to fix something not fixable from the worktree — read `last_precommit_error`, fix the cause, then `move` the task to reset retry counters |
 | Task stuck `blocked` with conflicts | git | In the worktree: `git status`, `grep -rn '<<<<<<<' --include='*.py'`, `ls .git/MERGE_HEAD` |

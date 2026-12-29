@@ -457,7 +457,7 @@ export function NewBoardModal(props) {
             "div",
             null,
             React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "🚀 Auto-Setup Pre-Start"),
-            React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Generate .zerofactory/prestart.sh to hydrate worktrees and verify tooling before zf-builder starts.")
+            React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Generate .zerofactory/prestart.sh to hydrate worktrees and verify tooling before zf-builder and zf-reviewer start.")
           ),
           React.createElement("input", {
             type: "checkbox",

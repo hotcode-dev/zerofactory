@@ -62,6 +62,8 @@ def test_build_prestart_setup_task_prompt_contains_contract():
     assert "demo-api" in prompt
     assert "78" in prompt
     assert "ZEROFACTORY_TASK_ID" in prompt
+    assert "ZEROFACTORY_ASSIGNEE" in prompt
+    assert "zf-reviewer" in prompt
     assert "hermes zerofactory move <task_id> done" in prompt
 
 

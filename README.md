@@ -51,7 +51,7 @@ Zero Factory provisions four isolated Hermes profiles in `~/.hermes/profiles/` s
 | **`zf-reviewer`** | PR Gatekeeper | Reviews opened GitHub PRs in up to 2 thematic rounds (Correctness & Tests ➔ Verification & Polish) before human merge. |
 
 Every PR passes through deterministic zero-token hooks and gates:
-1. **`.zerofactory/prestart.sh` (opt-in)** — runs in the worktree right before `zf-builder` begins (dependency hydration, codegen, baseline checks, and optional context injection).
+1. **`.zerofactory/prestart.sh` (opt-in)** — runs in the worktree right before `zf-builder` and `zf-reviewer` begin (dependency hydration, codegen, baseline checks, and optional context injection).
 2. **`.zerofactory/precommit.sh`** — format ➔ build ➔ tests, with up to 3 automatic builder fix retries on failure.
 3. **Anti-Slop Gate (`dispatcher/slop_gate.py`)** — blocks leftover debuggers, skipped/assertion-free tests, untested diffs >20 lines, and `Do Not Touch` violations (with non-blocking scorecard warnings for >1,000-line diffs).
 

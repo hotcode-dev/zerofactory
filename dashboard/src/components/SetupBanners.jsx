@@ -364,7 +364,7 @@ export function SetupBanners(props) {
                             { className: "text-slate-400 text-[11px]" },
                             prestartStatus.pending_task_id
                               ? ("Task " + prestartStatus.pending_task_id + " (" + prestartStatus.pending_task_status + ") is generating .zerofactory/prestart.sh")
-                              : "Add .zerofactory/prestart.sh to hydrate dependencies, verify tooling, and inject worktree context before zf-builder starts (0 LLM tokens)."
+                              : "Add .zerofactory/prestart.sh to hydrate dependencies, verify tooling, and inject worktree context before zf-builder and zf-reviewer start (0 LLM tokens)."
                           )
                         )
                       ),
