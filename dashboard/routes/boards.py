@@ -933,6 +933,10 @@ def delete_board(slug: str):
     with get_db_conn() as conn:
         cursor = conn.cursor()
         cursor.execute("DELETE FROM board_memories WHERE board_slug = ?", (slug,))
+        try:
+            cursor.execute("DELETE FROM custom_crons WHERE board_slug = ?", (slug,))
+        except Exception:
+            pass
         cursor.execute("DELETE FROM tasks WHERE board_slug = ?", (slug,))
         cursor.execute("DELETE FROM boards WHERE slug = ?", (slug,))
         if cursor.rowcount == 0:

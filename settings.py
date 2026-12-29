@@ -62,7 +62,7 @@ DEFAULT_IDLE_SCAN_ACTIVE_THRESHOLD = 2
 
 # Minimum cooldown between idle improvement scans for the same board, in MINUTES
 # (the DB storage unit). See DEFAULT_IDLE_SCAN_COOLDOWN_SECONDS for the seconds view.
-DEFAULT_IDLE_SCAN_COOLDOWN_MINUTES = 15
+DEFAULT_IDLE_SCAN_COOLDOWN_MINUTES = 60
 
 # Max 'todo' backlog tasks allowed on a board before idle scans are suppressed.
 DEFAULT_IDLE_SCAN_MAX_TODO = 2

@@ -46,6 +46,18 @@ try:
     from ..models import (
         CronJobUpdate,
         CronToggleRequest,
+        CustomCronCreate,
+    )
+    from ..custom_cron_service import (
+        create_custom_cron,
+        delete_custom_cron,
+        get_cron_run_logs,
+        get_custom_cron,
+        is_custom_cron_id,
+        list_custom_crons,
+        toggle_custom_cron,
+        trigger_custom_cron,
+        update_custom_cron,
     )
     from ..summary_service import (
         OVERVIEW_SUMMARY_JOB_ID,
@@ -78,6 +90,18 @@ except (ImportError, ValueError):
     from dashboard.models import (  # type: ignore
         CronJobUpdate,
         CronToggleRequest,
+        CustomCronCreate,
+    )
+    from dashboard.custom_cron_service import (  # type: ignore
+        create_custom_cron,
+        delete_custom_cron,
+        get_cron_run_logs,
+        get_custom_cron,
+        is_custom_cron_id,
+        list_custom_crons,
+        toggle_custom_cron,
+        trigger_custom_cron,
+        update_custom_cron,
     )
     from dashboard.summary_service import (  # type: ignore
         OVERVIEW_SUMMARY_JOB_ID,
@@ -157,7 +181,7 @@ except Exception:
     except Exception:
         DISPATCH_INTERVAL_SECONDS = 30
         DEFAULT_MAX_CONCURRENT_LLM_WORKERS = 3
-        DEFAULT_IDLE_SCAN_COOLDOWN_MINUTES = 15
+        DEFAULT_IDLE_SCAN_COOLDOWN_MINUTES = 60
         DEFAULT_IDLE_SCAN_MAX_TODO = 2
         PO_IDEATION_DEFAULT_INTERVAL_HOURS = 24
         PO_IDEATION_MIN_INTERVAL_HOURS = 6
@@ -720,12 +744,20 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
             }
         )
 
+    # 3. Custom Crons (global and per-board, stored in SQLite custom_crons)
+    try:
+        jobs.extend(list_custom_crons(conn=conn))
+    except Exception as cc_list_err:
+        _log.debug("Failed listing custom crons: %s", cc_list_err)
+
     return jobs
 
 
-def trigger_builtin_job(job_id: str) -> Dict[str, Any]:
-    """Trigger an immediate run of a periodic automation job."""
+def trigger_builtin_job(job_id: str, *, wait: bool = False) -> Dict[str, Any]:
+    """Trigger an immediate run of a periodic automation job (built-in or custom)."""
     init_db()
+    if is_custom_cron_id(job_id):
+        return trigger_custom_cron(job_id, manual=True, wait=wait)
     if job_id == "zero-factory-task-queue-check":
         if run_dispatch_cycle:
             try:
@@ -1010,7 +1042,9 @@ def trigger_builtin_job(job_id: str) -> Dict[str, Any]:
 
 
 def toggle_builtin_job(job_id: str, enabled: bool) -> Dict[str, Any]:
-    """Toggle a job active or paused."""
+    """Toggle a job active or paused (built-in or custom)."""
+    if is_custom_cron_id(job_id):
+        return toggle_custom_cron(job_id, enabled)
     now = int(time.time())
     val_str = "true" if enabled else "false"
     with get_db_conn() as conn:
@@ -1051,7 +1085,10 @@ def toggle_builtin_job(job_id: str, enabled: bool) -> Dict[str, Any]:
 
 
 def update_builtin_job(job_id: str, update_data: Dict[str, Any]) -> Dict[str, Any]:
-    """Update settings for a job (e.g. cooldown, max_todo, scan_on_idle)."""
+    """Update settings for a job (built-in or custom)."""
+    if is_custom_cron_id(job_id):
+        job = update_custom_cron(job_id, update_data)
+        return {"ok": True, "id": job_id, "updated": True, "job": job}
     now = int(time.time())
     with get_db_conn() as conn:
         if "enabled" in update_data and update_data["enabled"] is not None:
@@ -1376,8 +1413,10 @@ def summarize_builtin_cron_jobs():
         {
             "name": j.get("name"),
             "category": j.get("category"),
-            "board": j.get("workdir") or None,
+            "kind": j.get("kind"),
+            "board": j.get("board_slug") or j.get("workdir") or None,
             "enabled": j.get("enabled"),
+            "created_by": j.get("created_by"),
             "schedule": j.get("schedule_display"),
             "last_status": j.get("last_status"),
             "last_run_at": j.get("last_run_at"),
@@ -1460,9 +1499,62 @@ def summarize_builtin_cron_jobs():
     }
 
 
+@router.post("/cron/custom")
+def create_custom_cron_endpoint(req: CustomCronCreate):
+    """Create a new SQLite-backed custom cron job (global or per-board; script, llm, or both)."""
+    init_db()
+    payload = (
+        req.model_dump(exclude_unset=True)
+        if hasattr(req, "model_dump")
+        else req.dict(exclude_unset=True)
+    )
+    if (
+        payload.get("interval_hours") is not None
+        and payload.get("interval_minutes") is None
+    ):
+        payload["interval_minutes"] = int(payload["interval_hours"]) * 60
+    try:
+        job = create_custom_cron(payload)
+        return {"ok": True, "job": job}
+    except ValueError as e:
+        msg = str(e)
+        status = 409 if "already exists" in msg.lower() else 400
+        raise HTTPException(status_code=status, detail=msg)
+
+
+@router.get("/cron/custom/{job_id}")
+def get_custom_cron_endpoint(job_id: str):
+    """Fetch full details of a custom cron job."""
+    init_db()
+    job = get_custom_cron(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail=f"Custom cron '{job_id}' not found")
+    return {"ok": True, "job": job}
+
+
+@router.delete("/cron/custom/{job_id}")
+@router.delete("/cron/{job_id}")
+def delete_custom_cron_endpoint(job_id: str):
+    """Delete a custom cron job (built-in cron jobs cannot be deleted)."""
+    init_db()
+    try:
+        return delete_custom_cron(job_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@router.get("/cron/{job_id}/runs")
+def get_cron_job_runs_endpoint(job_id: str, limit: int = 20, tail_lines: int = 80):
+    """Fetch recent cron_runs history and log output tail for a cron job."""
+    init_db()
+    return get_cron_run_logs(job_id, limit=limit, tail_lines=tail_lines)
+
+
 @router.post("/cron/{job_id}/run")
 def run_builtin_cron_job(job_id: str):
-    """Trigger an immediate run of a built-in Zero Factory cron job."""
+    """Trigger an immediate run of a built-in or custom Zero Factory cron job."""
     res = trigger_builtin_job(job_id)
     if not res.get("ok"):
         raise HTTPException(
@@ -1475,13 +1567,18 @@ def run_builtin_cron_job(job_id: str):
 @router.put("/cron/{job_id}")
 @router.post("/cron/{job_id}")
 def update_builtin_cron_job(job_id: str, req: CronJobUpdate):
-    """Update schedule, enabled state, prompt, model, or workdir of a builtin cron job."""
+    """Update schedule, enabled state, script, prompt, profile, or workdir of a cron job."""
     update_data = (
         req.model_dump(exclude_unset=True)
         if hasattr(req, "model_dump")
         else req.dict(exclude_unset=True)
     )
-    return update_builtin_job(job_id, update_data)
+    try:
+        return update_builtin_job(job_id, update_data)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
 
 
 @router.post("/cron/{job_id}/toggle")
@@ -1489,13 +1586,16 @@ def update_builtin_cron_job(job_id: str, req: CronJobUpdate):
 def toggle_builtin_cron_job(
     job_id: str, req: CronToggleRequest | None = None, enabled: bool | None = None
 ):
-    """Toggle a builtin cron job between enabled and paused."""
+    """Toggle a built-in or custom cron job between enabled and paused."""
     target_enabled = (
         req.enabled
         if (req and req.enabled is not None)
         else (enabled if enabled is not None else True)
     )
-    return toggle_builtin_job(job_id, target_enabled)
+    try:
+        return toggle_builtin_job(job_id, target_enabled)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
 
 
 @router.post("/cron/{job_id}/reset")

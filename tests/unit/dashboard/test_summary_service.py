@@ -986,3 +986,163 @@ def test_latest_summary_surfaces_analytics_only_when_improvements_available(
         assert imp_all is not None
         assert [f["title"] for f in imp_all["findings"]] == ["Add prestart hydration"]
         assert imp_all["boards_with_improvements"] == ["board-b"]
+
+
+def test_analytics_digest_structured_tool_errors_and_db_dedup(tmp_path: Path):
+    """Structured JSON tool error parsing ignores Error:/FAILED text inside read_file
+    source code, counts real JSON errors with samples, and deduplicates shared DB paths."""
+    db_file = _init_temp_db(tmp_path)
+    now = int(time.time())
+
+    shared_state = _create_mock_state_db(
+        tmp_path / "shared_state.db",
+        [
+            {
+                "id": "sess-err-1",
+                "cwd": "/home/u/.zerofactory/workspaces/alpha/worktrees/zf-alp-111111",
+                "title": "Task ID: zf-alp-111111",
+                "started_at": now - 1200,
+                "input_tokens": 5000,
+                "output_tokens": 1000,
+                "cache_read_tokens": 10000,
+                "message_count": 10,
+                "tool_call_count": 6,
+                "messages": [
+                    {
+                        "role": "tool",
+                        "tool_name": "read_file",
+                        "content": json.dumps(
+                            {
+                                "content": "throw new Error: FAILED with exit code 1",
+                                "error": None,
+                            }
+                        ),
+                    },
+                    {
+                        "role": "tool",
+                        "tool_name": "read_file",
+                        "content": json.dumps(
+                            {
+                                "content": "",
+                                "error": "File not found: /missing/path.ts",
+                            }
+                        ),
+                    },
+                    {
+                        "role": "tool",
+                        "tool_name": "terminal",
+                        "content": json.dumps(
+                            {
+                                "output": "ok\n",
+                                "exit_code": 0,
+                                "error": None,
+                            }
+                        ),
+                    },
+                    {
+                        "role": "tool",
+                        "tool_name": "terminal",
+                        "content": json.dumps(
+                            {
+                                "output": "running tests...\nAssertionError: boom",
+                                "exit_code": 1,
+                                "error": None,
+                            }
+                        ),
+                    },
+                    {
+                        "role": "tool",
+                        "tool_name": "write_file",
+                        "content": json.dumps(
+                            {
+                                "bytes_written": 100,
+                                "lint": {
+                                    "status": "error",
+                                    "output": "npx timed out after 30s",
+                                },
+                            }
+                        ),
+                    },
+                ],
+            }
+        ],
+    )
+
+    with patch.dict("os.environ", {"ZEROFACTORY_DB": str(db_file)}):
+        with zf_db.get_db_conn() as conn:
+            conn.execute(
+                "INSERT INTO boards (slug, description, created_at, updated_at) VALUES ('alpha', '', ?, ?)",
+                (now - 5000, now - 5000),
+            )
+            conn.commit()
+            # Even if all 4 profiles point to the same fallback DB, it must only be counted once.
+            with patch.object(
+                SS, "_resolve_profile_state_db_dyn", return_value=shared_state
+            ):
+                digest = SS.build_session_analytics_digest(
+                    conn, now - 3600, now, board_slug="alpha"
+                )
+                overview = SS.generate_overview_summary(
+                    conn, window_hours=24, now=now, persist=False
+                )
+
+    assert digest["overview"]["total_sessions"] == 1
+    assert digest["overview"]["total_tokens"] == 6000
+    assert overview["stats"]["tokens"]["total_tokens"] == 6000
+    assert digest["tool_error_counts"] == {
+        "read_file": 1,
+        "terminal": 1,
+        "write_file": 1,
+    }
+    samples = digest["tool_error_samples"]
+    assert any(
+        s["tool"] == "read_file" and "File not found" in s["sample"] for s in samples
+    )
+    assert any(s["tool"] == "terminal" and "exit=1" in s["sample"] for s in samples)
+    assert any(
+        s["tool"] == "write_file" and "lint_error" in s["sample"] for s in samples
+    )
+    assert str(shared_state.resolve()) in digest["profile_state_dbs"].values()
+
+
+def test_complete_cron_run_finalizes_running_row(tmp_path: Path):
+    """Running cron_runs rows store NULL finished_at and complete_cron_run_standalone
+    finalizes only the latest running row for that job."""
+    db_file = _init_temp_db(tmp_path)
+    now = int(time.time())
+
+    assert SS.record_cron_run_standalone(
+        "zero-factory-improvement-scanner-alpha",
+        "scanner",
+        board_slug="alpha",
+        status="running",
+        details="PID 1234",
+        started_at=now - 120,
+        finished_at=None,
+        db_path=db_file,
+    )
+    with sqlite3.connect(str(db_file)) as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            "SELECT * FROM cron_runs ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        assert row["status"] == "running"
+        assert row["finished_at"] is None
+
+    assert SS.complete_cron_run_standalone(
+        "zero-factory-improvement-scanner-alpha",
+        "scanner",
+        board_slug="alpha",
+        status="ok",
+        details="filed",
+        finished_at=now,
+        db_path=db_file,
+    )
+    with sqlite3.connect(str(db_file)) as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            "SELECT * FROM cron_runs ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        assert row["status"] == "ok"
+        assert row["details"] == "filed"
+        assert row["finished_at"] == now

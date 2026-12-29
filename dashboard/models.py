@@ -545,13 +545,78 @@ class CronJobUpdate(BaseModel):
         description="Interval in hours for global summary/analytics cron jobs (1-168)",
     )
     minutes: int | None = Field(default=None, ge=1, description="Interval in minutes")
+    interval_minutes: int | None = Field(
+        default=None, ge=1, le=43200, description="Custom cron interval in minutes"
+    )
     cron_expr: str | None = Field(
         default=None, description="Standard cron expression (min hr dom mon dow)"
     )
     schedule_kind: str | None = Field(
         default=None, description="Schedule type: interval, cron, or idle"
     )
+    kind: str | None = Field(
+        default=None, description="Custom cron kind: script, llm, or both"
+    )
+    description: str | None = Field(
+        default=None, description="Description of the cron job"
+    )
+    board_slug: str | None = Field(
+        default=None, description="Optional board slug (omit/null for global)"
+    )
+    clear_board: bool | None = Field(
+        default=None, description="When true, converts a board custom cron to global"
+    )
+    script: str | None = Field(
+        default=None, description="Shell command or script path (bash -lc)"
+    )
     prompt: str | None = Field(default=None, description="Task execution prompt")
+    profile: str | None = Field(
+        default=None, description="Hermes zf-* profile for LLM execution"
+    )
     model: str | None = Field(default=None, description="LLM model override")
     workdir: str | None = Field(default=None, description="Working directory path")
+    script_timeout_seconds: int | None = Field(
+        default=None, ge=5, le=1800, description="Script timeout in seconds"
+    )
+    llm_timeout_seconds: int | None = Field(
+        default=None, ge=30, le=3600, description="LLM timeout in seconds"
+    )
+    max_turns: int | None = Field(
+        default=None, ge=1, le=500, description="Max LLM turns override"
+    )
+    clear_max_turns: bool | None = Field(
+        default=None, description="When true, reverts max_turns to global default"
+    )
+    created_by: str | None = Field(
+        default=None, description="Actor creating/updating the custom cron"
+    )
     name: str | None = Field(default=None, description="Display name of the job")
+
+
+class CustomCronCreate(BaseModel):
+    id: str | None = Field(
+        default=None, description="Optional custom ID (normalized to custom-<slug>)"
+    )
+    name: str = Field(..., min_length=1, max_length=120)
+    description: str = Field(default="", max_length=1000)
+    board_slug: str | None = Field(
+        default=None, description="Optional board slug (null/empty = global)"
+    )
+    kind: str = Field(
+        default="script", description="Execution mode: script, llm, or both"
+    )
+    schedule_kind: str | None = Field(
+        default=None, description="interval or cron (auto-detected if omitted)"
+    )
+    interval_minutes: int | None = Field(default=None, ge=1, le=43200)
+    interval_hours: int | None = Field(default=None, ge=1, le=720)
+    cron_expr: str | None = Field(default=None)
+    script: str = Field(default="")
+    prompt: str = Field(default="")
+    profile: str = Field(default="zf-orchestrator")
+    workdir: str = Field(default="")
+    script_timeout_seconds: int = Field(default=120, ge=5, le=1800)
+    llm_timeout_seconds: int = Field(default=600, ge=30, le=3600)
+    max_turns: int | None = Field(default=None, ge=1, le=500)
+    enabled: bool = Field(default=True)
+    created_by: str = Field(default="user")

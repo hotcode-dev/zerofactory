@@ -104,6 +104,7 @@ MEANINGFUL_CRON_CATEGORIES = (
     "memory",
     "overview_summary",
     "session_analytics",
+    "custom",
 )
 
 _TASK_ID_RE = re.compile(r"\bzf-(?:[a-z0-9]{1,6}-)?[a-f0-9]{6,12}\b", re.IGNORECASE)
@@ -180,7 +181,13 @@ def record_cron_run(
     """
     ts = int(now if now is not None else time.time())
     s_at = int(started_at if started_at is not None else ts)
-    f_at = int(finished_at) if finished_at is not None else ts
+    norm_status = str(status or "ok")
+    if finished_at is not None:
+        f_at: int | None = int(finished_at)
+    elif norm_status == "running":
+        f_at = None
+    else:
+        f_at = ts
     try:
         conn_or_cursor.execute(
             """
@@ -193,7 +200,7 @@ def record_cron_run(
                 str(job_id or ""),
                 str(category or ""),
                 str(board_slug or ""),
-                str(status or "ok"),
+                norm_status,
                 str(details or "")[:500],
                 s_at,
                 f_at,
@@ -203,6 +210,95 @@ def record_cron_run(
         return True
     except Exception as e:
         _log.debug("record_cron_run skipped: %s", e)
+        return False
+
+
+def complete_cron_run(
+    conn_or_cursor: Any,
+    job_id: str,
+    category: str,
+    *,
+    board_slug: str = "",
+    status: str = "ok",
+    details: str = "",
+    finished_at: int | None = None,
+) -> bool:
+    """Update the most recent ``running`` row in ``cron_runs`` for a job upon completion.
+
+    Never raises — callers invoke this inside best-effort reaper hooks.
+    """
+    f_at = int(finished_at if finished_at is not None else time.time())
+    norm_status = str(status or "ok")
+    norm_details = str(details or "")[:500]
+    try:
+        cur = conn_or_cursor.execute(
+            """
+            UPDATE cron_runs
+            SET status = ?,
+                details = CASE WHEN ? != '' THEN ? ELSE details END,
+                finished_at = ?
+            WHERE id = (
+                SELECT id FROM cron_runs
+                WHERE job_id = ? AND category = ? AND board_slug = ? AND status = 'running'
+                ORDER BY id DESC
+                LIMIT 1
+            )
+            """,
+            (
+                norm_status,
+                norm_details,
+                norm_details,
+                f_at,
+                str(job_id or ""),
+                str(category or ""),
+                str(board_slug or ""),
+            ),
+        )
+        return bool(cur.rowcount)
+    except Exception as e:
+        _log.debug("complete_cron_run skipped: %s", e)
+        return False
+
+
+def complete_cron_run_standalone(
+    job_id: str,
+    category: str,
+    *,
+    board_slug: str = "",
+    status: str = "ok",
+    details: str = "",
+    finished_at: int | None = None,
+    db_path: str | Path | None = None,
+) -> bool:
+    """Open a short-lived DB connection and finalize the latest running cron_runs row."""
+    try:
+        if db_path is not None:
+            with sqlite3.connect(str(db_path), timeout=5.0) as conn:
+                ok = complete_cron_run(
+                    conn,
+                    job_id,
+                    category,
+                    board_slug=board_slug,
+                    status=status,
+                    details=details,
+                    finished_at=finished_at,
+                )
+                conn.commit()
+                return ok
+        with get_db_conn() as conn:
+            ok = complete_cron_run(
+                conn,
+                job_id,
+                category,
+                board_slug=board_slug,
+                status=status,
+                details=details,
+                finished_at=finished_at,
+            )
+            conn.commit()
+            return ok
+    except Exception as e:
+        _log.debug("complete_cron_run_standalone skipped: %s", e)
         return False
 
 
@@ -792,6 +888,7 @@ def collect_token_stats(
     by_profile: dict[str, dict[str, Any]] = {}
     by_board: dict[str, dict[str, Any]] = {}
     unattributed = _empty_bucket()
+    seen_db_paths: set[Path] = set()
 
     for prof in AGENT_ROLES:
         prof_bucket = _empty_bucket()
@@ -803,6 +900,9 @@ def collect_token_stats(
 
         try:
             resolved = db_path.resolve()
+            if resolved in seen_db_paths:
+                continue
+            seen_db_paths.add(resolved)
             uri = resolved.as_uri() + "?mode=ro"
             try:
                 s_conn = sqlite3.connect(uri, uri=True, timeout=2.0)
@@ -1426,6 +1526,73 @@ def _inspect_board_workflow_tooling(
     return tooling
 
 
+_NONZERO_EXIT_RE = re.compile(
+    r"\bexit(?:ed with)?\s+code\s*[=:]?\s*(?!0\b)\d+", re.IGNORECASE
+)
+_READ_ONLY_TOOLS = frozenset({"read_file", "search_files", "glob", "list_dir"})
+
+
+def _classify_tool_error(tool_name: str, content: str) -> str | None:
+    """Return a concise error reason when a Hermes tool message represents an actual failure.
+
+    Prefers structured JSON tool payloads (``error``, ``success: false``,
+    ``status: "error"``, non-zero ``exit_code``, or ``lint.status == "error"``)
+    so source code returned by ``read_file`` or ``search_files`` containing
+    words like ``Error:`` or ``FAILED`` is never miscounted as a tool error.
+    """
+    raw = (content or "").strip()
+    if not raw:
+        return None
+
+    if raw.startswith("{"):
+        try:
+            obj = json.loads(raw)
+        except Exception:
+            obj = None
+        if isinstance(obj, dict):
+            err_val = obj.get("error")
+            if err_val not in (None, "", False):
+                return " ".join(str(err_val).split())[:120]
+            if obj.get("success") is False:
+                msg = obj.get("error") or obj.get("message") or "success=false"
+                return " ".join(str(msg).split())[:120]
+            if obj.get("status") == "error":
+                msg = obj.get("output") or obj.get("error") or "status=error"
+                return " ".join(str(msg).split())[:120]
+            if "exit_code" in obj and obj["exit_code"] not in (0, None):
+                out_lines = [
+                    ln.strip()
+                    for ln in str(
+                        obj.get("output") or obj.get("stderr") or ""
+                    ).splitlines()
+                    if ln.strip()
+                ]
+                tail = out_lines[-1] if out_lines else ""
+                reason = (
+                    f"exit={obj['exit_code']}: {tail}"
+                    if tail
+                    else f"exit={obj['exit_code']}"
+                )
+                return " ".join(reason.split())[:120]
+            lint_obj = obj.get("lint")
+            if isinstance(lint_obj, dict) and lint_obj.get("status") == "error":
+                lout = " ".join(str(lint_obj.get("output") or "").split())
+                return f"lint_error: {lout}"[:120]
+            return None
+
+    # Plain-text fallback for non-JSON tool messages (e.g. legacy or test fixtures)
+    first_line = raw.splitlines()[0].strip()
+    if first_line.startswith(("Error:", "ERROR:", "File not found:")):
+        return " ".join(first_line.split())[:120]
+    if "Traceback (most recent call last)" in raw:
+        lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
+        return " ".join((lines[-1] if lines else first_line).split())[:120]
+    if (tool_name or "").strip().lower() not in _READ_ONLY_TOOLS:
+        if "command not found" in raw.lower() or _NONZERO_EXIT_RE.search(raw):
+            return " ".join(first_line.split())[:120]
+    return None
+
+
 def build_session_analytics_digest(
     conn: sqlite3.Connection,
     window_start: int,
@@ -1525,7 +1692,10 @@ def build_session_analytics_digest(
     session_records: list[dict[str, Any]] = []
     profile_totals: dict[str, dict[str, Any]] = {}
     tool_error_counts: dict[str, int] = {}
+    tool_error_sample_counts: dict[tuple[str, str, str], int] = {}
     board_session_stats: dict[str, dict[str, Any]] = {}
+    profile_state_dbs: dict[str, str] = {}
+    seen_db_paths: set[Path] = set()
 
     for prof in AGENT_ROLES:
         p_stats = {
@@ -1544,6 +1714,10 @@ def build_session_analytics_digest(
 
         try:
             resolved = db_path.resolve()
+            if resolved in seen_db_paths:
+                continue
+            seen_db_paths.add(resolved)
+            profile_state_dbs[prof] = str(resolved)
             uri = resolved.as_uri() + "?mode=ro"
             try:
                 s_conn = sqlite3.connect(uri, uri=True, timeout=2.0)
@@ -1672,7 +1846,7 @@ def build_session_analytics_digest(
                         }
                     )
 
-                # Sample tool error patterns from messages table if present
+                # Sample structured tool error patterns from messages table if present
                 if matched_session_ids:
                     m_tables = {
                         r[0]
@@ -1684,30 +1858,28 @@ def build_session_analytics_digest(
                         sample_sids = matched_session_ids[:30]
                         sid_ph = ", ".join("?" for _ in sample_sids)
                         try:
-                            err_rows = sconn.execute(
+                            tool_rows = sconn.execute(
                                 f"""
-                                SELECT COALESCE(tool_name, 'unknown') AS tname, COUNT(*) AS cnt
+                                SELECT COALESCE(tool_name, 'unknown') AS tname, content
                                 FROM messages
                                 WHERE session_id IN ({sid_ph})
                                   AND role = 'tool'
-                                  AND (
-                                      content LIKE '%exit code%'
-                                      OR content LIKE '%Error:%'
-                                      OR content LIKE '%Traceback%'
-                                      OR content LIKE '%FAILED%'
-                                      OR content LIKE '%command not found%'
-                                  )
-                                GROUP BY tname
-                                ORDER BY cnt DESC
-                                LIMIT 10
+                                LIMIT 4000
                                 """,
                                 sample_sids,
                             ).fetchall()
-                            for er in err_rows:
-                                tn = str(er["tname"] or "unknown")
-                                tool_error_counts[tn] = tool_error_counts.get(
-                                    tn, 0
-                                ) + int(er["cnt"] or 0)
+                            for tr in tool_rows:
+                                tn = str(tr["tname"] or "unknown")
+                                reason = _classify_tool_error(
+                                    tn, str(tr["content"] or "")
+                                )
+                                if not reason:
+                                    continue
+                                tool_error_counts[tn] = tool_error_counts.get(tn, 0) + 1
+                                skey = (prof, tn, reason[:100])
+                                tool_error_sample_counts[skey] = (
+                                    tool_error_sample_counts.get(skey, 0) + 1
+                                )
                         except Exception:
                             pass
         except Exception as e:
@@ -1725,6 +1897,60 @@ def build_session_analytics_digest(
     )
 
     board_tooling = _inspect_board_workflow_tooling(cursor, target_boards)
+
+    # Collect current custom crons and recent cron_runs stats per board (0 extra turns for analytics)
+    crons_by_board: dict[str, list[dict[str, Any]]] = {s: [] for s in target_boards}
+    cron_run_stats: dict[str, dict[str, int]] = {}
+    try:
+        for cr_row in cursor.execute(
+            """
+            SELECT job_id, status, COUNT(*) AS cnt
+            FROM cron_runs
+            WHERE created_at >= ? AND created_at <= ?
+            GROUP BY job_id, status
+            """,
+            (window_start, window_end),
+        ).fetchall():
+            jid = str(cr_row[0] or "")
+            st = str(cr_row[1] or "ok")
+            cnt = int(cr_row[2] or 0)
+            bucket = cron_run_stats.setdefault(jid, {"total": 0})
+            bucket["total"] += cnt
+            bucket[st] = bucket.get(st, 0) + cnt
+    except Exception:
+        pass
+
+    try:
+        from .custom_cron_service import list_custom_crons
+    except (ImportError, ValueError):
+        try:
+            from dashboard.custom_cron_service import list_custom_crons  # type: ignore
+        except Exception:
+            list_custom_crons = None  # type: ignore
+
+    if callable(list_custom_crons):
+        try:
+            for cc in list_custom_crons(conn=cursor.connection):
+                bs = cc.get("board_slug")
+                if bs in crons_by_board:
+                    jid = str(cc["id"])
+                    crons_by_board[bs].append(
+                        {
+                            "id": jid,
+                            "name": cc.get("name"),
+                            "kind": cc.get("kind"),
+                            "schedule": cc.get("schedule_display"),
+                            "enabled": cc.get("enabled"),
+                            "created_by": cc.get("created_by"),
+                            "last_status": cc.get("last_status"),
+                            "last_error": cc.get("last_error"),
+                            "suppression_reason": cc.get("suppression_reason"),
+                            "window_runs": cron_run_stats.get(jid, {}),
+                        }
+                    )
+        except Exception:
+            pass
+
     board_summaries = []
     for slug in target_boards:
         bs_stat = board_session_stats.get(slug, {})
@@ -1732,6 +1958,7 @@ def build_session_analytics_digest(
             {
                 "board_slug": slug,
                 "tooling": board_tooling.get(slug, {}),
+                "custom_crons": crons_by_board.get(slug, []),
                 "sessions": bs_stat.get("sessions", 0),
                 "total_tokens": bs_stat.get("input_tokens", 0)
                 + bs_stat.get("output_tokens", 0),
@@ -1739,6 +1966,19 @@ def build_session_analytics_digest(
                 "friction": friction_by_board.get(slug, {}),
             }
         )
+
+    tool_error_samples = [
+        {
+            "profile": prof,
+            "tool": tn,
+            "count": cnt,
+            "sample": sample,
+        }
+        for (prof, tn, sample), cnt in sorted(
+            tool_error_sample_counts.items(),
+            key=lambda kv: (-kv[1], kv[0][0], kv[0][1]),
+        )[:10]
+    ]
 
     digest = {
         "window_start": window_start,
@@ -1755,11 +1995,13 @@ def build_session_analytics_digest(
             "cache_hit_pct": cache_hit_pct,
         },
         "by_profile": profile_totals,
+        "profile_state_dbs": profile_state_dbs,
         "boards": board_summaries,
         "top_token_sessions": session_records[:15],
         "friction_by_action": friction_by_action,
         "friction_samples": friction_samples[:15],
         "tool_error_counts": tool_error_counts,
+        "tool_error_samples": tool_error_samples,
     }
     return digest
 
@@ -2080,6 +2322,7 @@ def create_session_analytics_task(
                 "- Inspect repository workflow scripts (`.zerofactory/prestart.sh`, `.zerofactory/precommit.sh`, `AGENTS.md`, `openwiki/`).\n"
                 "- Persist a structured report in **Agents → Summaries** via `hermes zerofactory record-analytics`.\n"
                 "- Auto-create up to 3 high-ROI `P3` follow-up tasks in `Human: triage` for concrete board workflow improvements.\n"
+                "- Optionally create, tune, or disable board-scoped custom crons via `hermes zerofactory cron` when telemetry reveals a recurring maintenance/monitoring gap.\n"
                 "- When platform friction is observed and global `auto_create_github_issues` is enabled, file a sanitized feature request on `hotcode-dev/zerofactory` via `hermes zerofactory request-feature`.\n"
                 "- Close this analytics task (`hermes zerofactory move <task_id> done`) without creating a PR."
             )

@@ -50,6 +50,23 @@ from .worker_spawner import build_minimal_child_env, is_unattended_approvals_ena
 # Registry tracking active PO ideation worker subprocesses per board slug.
 _active_po_ideations: dict[str, subprocess.Popen] = {}
 
+# Cap append-only scanner log files before rotating to `<name>.log.1`.
+SCANNER_LOG_MAX_BYTES = 5 * 1024 * 1024
+
+
+def _rotate_log_if_large(
+    log_path: Path, max_bytes: int = SCANNER_LOG_MAX_BYTES
+) -> bool:
+    """Rotate an append-only background worker log when it exceeds ``max_bytes``."""
+    try:
+        if log_path.exists() and log_path.stat().st_size >= max_bytes:
+            backup = log_path.with_name(f"{log_path.name}.1")
+            os.replace(log_path, backup)
+            return True
+    except Exception as e:
+        _log.debug("Failed to rotate log %s: %s", log_path, e)
+    return False
+
 
 def _get_active_pids_by_prefix(
     prefix: str, active_map: dict[str, subprocess.Popen]
@@ -132,9 +149,15 @@ def kill_board_po_ideation(board_slug: str) -> bool:
 
 
 def kill_board_background_jobs(board_slug: str) -> bool:
-    """Terminate all active background jobs (scanner + PO ideation) for board_slug."""
+    """Terminate all active background jobs (scanner + PO ideation + custom crons) for board_slug."""
     kill_board_scanner(board_slug)
     kill_board_po_ideation(board_slug)
+    try:
+        from dashboard.custom_cron_service import kill_board_custom_crons
+
+        kill_board_custom_crons(board_slug)
+    except Exception:
+        pass
     return True
 
 
@@ -291,6 +314,26 @@ def _record_po_ideation_outcome(
         now=now,
         db_path=eff_db,
     )
+    try:
+        from dashboard.summary_service import complete_cron_run_standalone
+
+        cron_status = (
+            "ok"
+            if status in ("filed", "no_proposal")
+            else ("timeout" if status == "timed_out" else "failed")
+        )
+        cron_details = error_msg or status
+        complete_cron_run_standalone(
+            f"zero-factory-po-ideation-{board_slug}",
+            "po_ideation",
+            board_slug=board_slug,
+            status=cron_status,
+            details=cron_details,
+            finished_at=now,
+            db_path=eff_db,
+        )
+    except Exception:
+        pass
     return status
 
 
@@ -367,6 +410,26 @@ def _record_idle_scan_outcome(
         now=now,
         db_path=eff_db,
     )
+    try:
+        from dashboard.summary_service import complete_cron_run_standalone
+
+        cron_status = (
+            "ok"
+            if status in ("filed", "no_finding")
+            else ("timeout" if status == "timed_out" else "failed")
+        )
+        cron_details = error_msg or status
+        complete_cron_run_standalone(
+            f"zero-factory-improvement-scanner-{board_slug}",
+            "scanner",
+            board_slug=board_slug,
+            status=cron_status,
+            details=cron_details,
+            finished_at=now,
+            db_path=eff_db,
+        )
+    except Exception:
+        pass
     return status
 
 
@@ -533,10 +596,18 @@ def reap_active_scanners(now: int | None = None, db_path: Path | None = None) ->
 
 def _global_llm_occupancy(running_tasks: int) -> int:
     """LLM workers currently tracked across all Zero Factory processes."""
+    custom_llm_count = 0
+    try:
+        from dashboard.custom_cron_service import get_active_custom_cron_llm_pids
+
+        custom_llm_count = len(get_active_custom_cron_llm_pids())
+    except Exception:
+        custom_llm_count = 0
     return (
         running_tasks
         + len(get_active_scanner_pids())
         + len(get_active_po_ideation_pids())
+        + custom_llm_count
     )
 
 
@@ -1065,7 +1136,11 @@ def spawn_board_scanner(
         "top-level function regexes, or prior 'identical-tree' baselines. "
         "(6) Zero Factory's wake-gate already tracks Git SHAs and backoff deterministically; "
         "do NOT create or update rescan logs, ordinal counters, append scripts, or skill files during a scan. "
-        "(7) If no verified high-signal tech-debt issue meets the Ponytail bar, exit immediately with 0 tasks filed — "
+        "(7) Batch closely related small deduplications (e.g., Ponytail Rung 2 helper/guard dedupes in the same package/module) "
+        "into a single cohesive task rather than filing one micro-task per trivial 2-occurrence guard. "
+        "(8) Prefer `rg` / `execute_code` or unique temp filenames over writing fixed-name scratch scripts into `cache/scratch/` "
+        "(avoid overwrite collisions across scans). "
+        "(9) If no verified high-signal tech-debt issue meets the Ponytail bar, exit immediately with 0 tasks filed — "
         "do not invent low-signal work."
         f"{dedup_ctx}"
     )
@@ -1106,6 +1181,7 @@ def spawn_board_scanner(
             )
 
     try:
+        _rotate_log_if_large(log_file_path)
         log_f = open(log_file_path, "ab")
         proc = subprocess.Popen(
             wrapped_cmd,
@@ -1145,7 +1221,7 @@ def spawn_board_scanner(
                 status="running",
                 details=f"PID {proc.pid}",
                 started_at=now_ts,
-                finished_at=now_ts,
+                finished_at=None,
                 db_path=db_path,
             )
         except Exception:
@@ -1279,7 +1355,7 @@ def spawn_board_po_ideation(
             status="running",
             details="PO ideation spawned",
             started_at=now,
-            finished_at=now,
+            finished_at=None,
             db_path=eff_db,
         )
     except Exception:
@@ -1374,5 +1450,19 @@ def spawn_board_po_ideation(
             now=int(time.time()),
             db_path=eff_db,
         )
+        try:
+            from dashboard.summary_service import complete_cron_run_standalone
+
+            complete_cron_run_standalone(
+                f"zero-factory-po-ideation-{board_slug}",
+                "po_ideation",
+                board_slug=board_slug,
+                status="failed",
+                details=f"Spawn failed: {e}"[:500],
+                finished_at=int(time.time()),
+                db_path=eff_db,
+            )
+        except Exception:
+            pass
         pid_file.unlink(missing_ok=True)
         return None

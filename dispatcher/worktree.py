@@ -1107,9 +1107,20 @@ def run_deterministic_precommit(workspace_path: Path) -> tuple[bool, str, int]:
             res.returncode,
         )
     except subprocess.TimeoutExpired as te:
-        out = te.stdout or ""
-        if te.stderr:
-            out += "\n" + te.stderr if out else te.stderr
+        out_raw = te.stdout or ""
+        err_raw = te.stderr or ""
+        out = (
+            out_raw.decode("utf-8", errors="replace")
+            if isinstance(out_raw, bytes)
+            else str(out_raw)
+        )
+        err = (
+            err_raw.decode("utf-8", errors="replace")
+            if isinstance(err_raw, bytes)
+            else str(err_raw)
+        )
+        if err:
+            out = f"{out}\n{err}" if out else err
         return False, f"Precommit script timed out after {timeout}s.\n{out}".strip(), -1
     except Exception as e:
         return False, f"Precommit script execution failed: {e}", -1

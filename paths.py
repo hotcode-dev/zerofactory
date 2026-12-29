@@ -408,9 +408,23 @@ def get_active_profile() -> str | None:
     return None
 
 
+def _hermes_base_home() -> Path:
+    """Return the base Hermes home directory, unwrapping ``profiles/<name>``.
+
+    When a worker subprocess runs with ``HERMES_HOME=<base>/profiles/<name>``,
+    unwrapping ``profiles/<name>`` ensures sibling profiles resolve to
+    ``<base>/profiles/<other>`` instead of
+    ``<base>/profiles/<name>/profiles/<other>``.
+    """
+    hermes_home = get_hermes_home()
+    if hermes_home.parent.name == "profiles" and hermes_home.name:
+        return hermes_home.parent.parent
+    return hermes_home
+
+
 def _hermes_profiles_root() -> Path:
     """Root directory holding per-profile state directories."""
-    return get_hermes_home() / "profiles"
+    return _hermes_base_home() / "profiles"
 
 
 def _plugin_profiles_root() -> Path | None:
@@ -461,7 +475,7 @@ def resolve_profile_state_db(assignee: str) -> Path | None:
             pass
 
     # 3. Global/default Hermes state database (last resort).
-    p4 = get_hermes_home() / "state.db"
+    p4 = _hermes_base_home() / "state.db"
     if p4.exists():
         return p4
 

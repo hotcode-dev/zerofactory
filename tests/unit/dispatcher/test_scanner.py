@@ -698,11 +698,12 @@ def test_evaluate_idle_scan_wake_gate_backoff_sha_reset_and_probe_throttle(tmp_p
         )
         assert (ok, reason) == (False, "disabled")
 
-        # Enable + set streak=2 (effective cooldown = 15m * 4 = 60m = 3600s)
+        # Enable + set explicit 15m base cooldown and streak=2 (effective cooldown = 15m * 4 = 60m = 3600s)
         conn.executemany(
             "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
             [
                 ("cron_enabled_zero-factory-improvement-scanner-board-a", "true", now),
+                ("idle_scan_cooldown_minutes", "15", now),
                 ("idle_scan_last_run_at_board-a", str(now - 1000), now),
                 ("idle_scan_last_sha_board-a", "sha-old", now),
                 ("idle_scan_noop_streak_board-a", "2", now),
@@ -970,3 +971,82 @@ def test_reap_active_scanners_idle_scanner_timeout_and_positive_attribution(tmp_
             assert kv["idle_scan_noop_streak_board-a"] == "0"
     finally:
         _active_scanners.clear()
+
+
+def test_rotate_log_if_large_rotates_and_preserves_small(tmp_path):
+    """Scanner log rotation moves oversized logs to .log.1 and leaves small ones alone."""
+    log_file = tmp_path / "scanner_alpha.log"
+    log_file.write_bytes(b"a" * 100)
+    assert scanner._rotate_log_if_large(log_file, max_bytes=200) is False
+    assert log_file.exists()
+
+    log_file.write_bytes(b"b" * 250)
+    assert scanner._rotate_log_if_large(log_file, max_bytes=200) is True
+    assert not log_file.exists()
+    backup = tmp_path / "scanner_alpha.log.1"
+    assert backup.exists()
+    assert backup.read_bytes() == b"b" * 250
+
+
+def test_record_outcomes_finalize_running_cron_runs(tmp_path):
+    """Idle scanner and PO ideation outcome recording finalize their running cron_runs rows."""
+    import time
+    from dashboard.db import init_db
+    from dashboard.summary_service import record_cron_run_standalone
+
+    db_path = tmp_path / "zf.db"
+    with patch.dict("os.environ", {"ZEROFACTORY_DB": str(db_path)}):
+        init_db()
+    now = int(time.time())
+
+    record_cron_run_standalone(
+        "zero-factory-improvement-scanner-alpha",
+        "scanner",
+        board_slug="alpha",
+        status="running",
+        details="PID 42",
+        started_at=now - 60,
+        finished_at=None,
+        db_path=db_path,
+    )
+    record_cron_run_standalone(
+        "zero-factory-po-ideation-alpha",
+        "po_ideation",
+        board_slug="alpha",
+        status="running",
+        details="PO ideation spawned",
+        started_at=now - 30,
+        finished_at=None,
+        db_path=db_path,
+    )
+
+    scanner._record_idle_scan_outcome(
+        "alpha",
+        exit_code=0,
+        timed_out=False,
+        run_started_at=now - 60,
+        now=now,
+        db_path=db_path,
+    )
+    scanner._record_po_ideation_outcome(
+        "alpha",
+        exit_code=-9,
+        timed_out=True,
+        run_started_at=now - 30,
+        now=now,
+        db_path=db_path,
+    )
+
+    with sqlite3.connect(str(db_path)) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = {
+            r["category"]: dict(r)
+            for r in conn.execute(
+                "SELECT category, status, details, finished_at FROM cron_runs"
+            ).fetchall()
+        }
+    assert rows["scanner"]["status"] == "ok"
+    assert rows["scanner"]["details"] == "no_finding"
+    assert rows["scanner"]["finished_at"] == now
+    assert rows["po_ideation"]["status"] == "timeout"
+    assert rows["po_ideation"]["finished_at"] == now

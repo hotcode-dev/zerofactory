@@ -136,9 +136,14 @@ hermes zerofactory dismiss <task_id> [--reason "..."]  # Dismiss pre-approval ta
 hermes zerofactory recover <task_id> [--guidance "..."]
 hermes zerofactory block <task_id> --reason "..."
 
-# Scheduled Automation (Cron tab UI or CLI)
-hermes zerofactory cron list
+# Scheduled Automation (Cron tab UI or CLI — built-in & custom crons)
+hermes zerofactory cron list [--board <slug>] [--custom-only] [--json]
+hermes zerofactory cron create --name "Dep Drift" --board <slug> --kind both \
+  --cron "0 9 * * 1-5" --script ".zerofactory/check-deps.sh" --prompt "Review drift and file triage tasks"
+hermes zerofactory cron update custom-dep-drift --interval-hours 12
+hermes zerofactory cron enable|disable|delete custom-dep-drift
 hermes zerofactory cron run zero-factory-po-ideation-<board_slug>
+hermes zerofactory cron logs custom-dep-drift
 ```
 
 ---

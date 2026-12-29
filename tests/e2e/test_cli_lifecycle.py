@@ -490,9 +490,7 @@ class TestZeroFactoryCLIE2E(unittest.TestCase):
                 "Repository Memories",
                 self._run_cli(["memory", "list", "--board", "po-cli"]),
             )
-            self.assertIn(
-                "Zero Factory Built-in Cron Jobs", self._run_cli(["cron", "list"])
-            )
+            self.assertIn("Zero Factory Cron Jobs", self._run_cli(["cron", "list"]))
 
             # Allowed create (clamped to P3, triage, human, source=po_ideation)
             out_po = self._run_cli(

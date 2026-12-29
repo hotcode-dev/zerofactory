@@ -404,6 +404,31 @@ class TestPathsResolution(unittest.TestCase):
             ):
                 self.assertEqual(P.get_zerofactory_db_path(), override)
 
+    def test_resolve_profile_state_db_unwraps_profile_hermes_home(self):
+        """When HERMES_HOME points inside <base>/profiles/<name>, sibling profiles
+        must resolve to <base>/profiles/<other>/state.db rather than falling back
+        to the active worker's own state.db."""
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td) / ".hermes"
+            orch_db = self._mk(base, "profiles", "zf-orchestrator", "state.db")
+            builder_db = self._mk(base, "profiles", "zf-builder", "state.db")
+            with (
+                mock.patch.dict(
+                    os.environ,
+                    {"HERMES_HOME": str(base / "profiles" / "zf-orchestrator")},
+                    clear=False,
+                ),
+                mock.patch.object(P, "_plugin_profiles_root", return_value=None),
+            ):
+                self.assertEqual(
+                    P.resolve_profile_state_db("zf-orchestrator"), orch_db.resolve()
+                )
+                self.assertEqual(
+                    P.resolve_profile_state_db("zf-builder"), builder_db.resolve()
+                )
+                # Missing sibling profile must NOT silently fall back to zf-orchestrator's state.db
+                self.assertIsNone(P.resolve_profile_state_db("zf-goldfish"))
+
 
 if __name__ == "__main__":
     unittest.main()

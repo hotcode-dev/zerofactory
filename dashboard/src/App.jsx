@@ -154,6 +154,10 @@ export function ZeroFactoryKanbanApp() {
       }
     }, [previousView, setActiveView]);
     const [instructionTab, setInstructionTab] = useState("overview");
+    const handleOpenScheduledAutomationGuide = useCallback(() => {
+      setInstructionTab("crons");
+      setActiveView("instructions");
+    }, [setActiveView]);
     const [selectedSessionIdx, setSelectedSessionIdx] = useState(0);
 
     // Unified Agents View State (Sessions | Activity | Memory)
@@ -953,18 +957,30 @@ export function ZeroFactoryKanbanApp() {
               const sched = j.schedule || {};
               const isScanner = j.category === "scanner" || j.id.startsWith("zero-factory-improvement-scanner-");
               const isPoIdeation = j.category === "po_ideation" || j.id.startsWith("zero-factory-po-ideation-");
+              const isCustom = j.category === "custom" || Boolean(j.is_custom) || j.id.startsWith("custom-");
               forms[j.id] = {
-                category: j.category || (isPoIdeation ? "po_ideation" : isScanner ? "scanner" : "core"),
-                minutes: (sched.kind === "interval" && sched.minutes && sched.minutes !== 10080) ? sched.minutes : 60,
-                cron_expr: sched.kind === "cron" ? sched.expr : "0 9 * * *",
-                schedule_kind: sched.kind === "idle" ? "idle" : (sched.kind || "interval"),
+                category: j.category || (isCustom ? "custom" : isPoIdeation ? "po_ideation" : isScanner ? "scanner" : "core"),
+                is_custom: isCustom,
+                kind: j.kind || "script",
+                description: j.description || "",
+                board_slug: j.board_slug || "",
+                minutes: (sched.kind === "interval" && sched.minutes && sched.minutes !== 10080) ? sched.minutes : (j.interval_minutes || 60),
+                interval_minutes: j.interval_minutes || (sched.kind === "interval" ? sched.minutes : 60) || 60,
+                cron_expr: sched.kind === "cron" ? (sched.expr || j.cron_expr || "0 9 * * *") : (j.cron_expr || "0 9 * * *"),
+                schedule_kind: j.schedule_kind || (sched.kind === "idle" ? "idle" : (sched.kind || "interval")),
+                script: j.script || "",
                 prompt: j.prompt || "",
+                profile: j.profile || "zf-orchestrator",
                 model: j.model || "",
                 workdir: j.workdir || "",
+                script_timeout_seconds: j.script_timeout_seconds || 120,
+                llm_timeout_seconds: j.llm_timeout_seconds || 600,
+                max_turns: j.max_turns !== undefined && j.max_turns !== null ? j.max_turns : "",
+                created_by: j.created_by || "user",
                 name: j.name || "",
                 enabled: j.enabled !== false,
                 scan_on_idle: isScanner ? (j.scan_on_idle !== undefined ? Boolean(j.scan_on_idle) : true) : false,
-                idle_scan_cooldown_minutes: j.idle_scan_cooldown_minutes !== undefined ? j.idle_scan_cooldown_minutes : 15,
+                idle_scan_cooldown_minutes: j.idle_scan_cooldown_minutes !== undefined ? j.idle_scan_cooldown_minutes : 60,
                 idle_scan_max_todo: j.idle_scan_max_todo !== undefined ? j.idle_scan_max_todo : 2,
                 po_ideation_interval_hours: j.po_ideation_interval_hours !== undefined ? j.po_ideation_interval_hours : 24,
                 interval_hours: j.interval_hours !== undefined ? j.interval_hours : 24
@@ -1121,8 +1137,29 @@ export function ZeroFactoryKanbanApp() {
         form.category === "session_analytics";
       const isPoIdeation = form.category === "po_ideation" || jobId.startsWith("zero-factory-po-ideation-");
       const isScanner = form.category === "scanner" || jobId.startsWith("zero-factory-improvement-scanner-");
+      const isCustom = form.category === "custom" || Boolean(form.is_custom) || jobId.startsWith("custom-");
       try {
-        const payload = isSummaryJob
+        const payload = isCustom
+          ? {
+              name: (form.name || "").trim(),
+              description: form.description || "",
+              board_slug: (form.board_slug || "").trim() || null,
+              clear_board: !(form.board_slug || "").trim(),
+              kind: form.kind || "script",
+              schedule_kind: form.schedule_kind === "cron" ? "cron" : "interval",
+              interval_minutes: form.schedule_kind === "cron" ? null : Math.max(1, parseInt(form.interval_minutes || form.minutes, 10) || 60),
+              cron_expr: form.schedule_kind === "cron" ? (form.cron_expr || "").trim() : null,
+              script: form.script || "",
+              prompt: form.prompt || "",
+              profile: form.profile || "zf-orchestrator",
+              workdir: (form.workdir || "").trim(),
+              script_timeout_seconds: Math.max(5, Math.min(1800, parseInt(form.script_timeout_seconds, 10) || 120)),
+              llm_timeout_seconds: Math.max(30, Math.min(3600, parseInt(form.llm_timeout_seconds, 10) || 600)),
+              max_turns: form.max_turns !== "" && form.max_turns !== null && form.max_turns !== undefined ? parseInt(form.max_turns, 10) : null,
+              clear_max_turns: form.max_turns === "" || form.max_turns === null || form.max_turns === undefined,
+              enabled: form.enabled !== false
+            }
+          : isSummaryJob
           ? {
               enabled: form.enabled !== false,
               interval_hours: Math.max(1, Math.min(168, parseInt(form.interval_hours, 10) || 24))
@@ -1139,11 +1176,11 @@ export function ZeroFactoryKanbanApp() {
               workdir: form.workdir || null,
               enabled: form.enabled !== false
             };
-        if (!isPoIdeation && !isSummaryJob) {
+        if (!isCustom && !isPoIdeation && !isSummaryJob) {
           if (isScanner) {
             payload.scan_on_idle = Boolean(form.scan_on_idle);
             if (form.idle_scan_cooldown_minutes !== undefined) {
-              payload.idle_scan_cooldown_minutes = parseInt(form.idle_scan_cooldown_minutes, 10) || 15;
+              payload.idle_scan_cooldown_minutes = parseInt(form.idle_scan_cooldown_minutes, 10) || 60;
             }
             if (form.idle_scan_max_todo !== undefined) {
               payload.idle_scan_max_todo = parseInt(form.idle_scan_max_todo, 10) >= 0 ? parseInt(form.idle_scan_max_todo, 10) : 0;
@@ -1192,6 +1229,60 @@ export function ZeroFactoryKanbanApp() {
         showToast("Error saving cron job: " + err.message, "error");
       }
     }, [cronEditForms, loadCronJobs, showToast]);
+
+    const handleCreateCustomCron = useCallback(async (payload) => {
+      try {
+        const res = await fetchJSON(API_BASE + "/cron/custom", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (res && res.ok) {
+          showToast(`Custom cron '${res.job ? res.job.id : payload.name}' created`, "success");
+          await loadCronJobs();
+          setCronFilterTab("custom");
+          return { ok: true, job: res.job };
+        }
+        const err = (res && (res.detail || res.error)) || "Unknown error";
+        showToast("Failed to create custom cron: " + err, "error");
+        return { ok: false, error: err };
+      } catch (err) {
+        showToast("Failed to create custom cron: " + (err.message || String(err)), "error");
+        return { ok: false, error: err.message || String(err) };
+      }
+    }, [loadCronJobs, showToast]);
+
+    const handleDeleteCustomCron = useCallback(async (jobId) => {
+      const ok = await confirmAction({
+        title: "Delete Custom Cron",
+        message: `Permanently delete custom cron '${jobId}'? Any active run will be stopped.`,
+        confirmLabel: "Delete Cron",
+        variant: "danger"
+      });
+      if (!ok) return;
+      try {
+        const res = await fetchJSON(API_BASE + `/cron/custom/${encodeURIComponent(jobId)}`, {
+          method: "DELETE"
+        });
+        if (res && res.ok) {
+          showToast(`Deleted custom cron '${jobId}'`, "success");
+          if (editingCronId === jobId) setEditingCronId(null);
+          await loadCronJobs();
+        } else {
+          showToast("Failed to delete custom cron: " + ((res && (res.detail || res.error)) || "Unknown error"), "error");
+        }
+      } catch (err) {
+        showToast("Error deleting custom cron: " + (err.message || String(err)), "error");
+      }
+    }, [confirmAction, editingCronId, loadCronJobs, showToast]);
+
+    const handleLoadCronRuns = useCallback(async (jobId) => {
+      try {
+        return await fetchJSON(API_BASE + `/cron/${encodeURIComponent(jobId)}/runs?limit=15&tail_lines=80`);
+      } catch (err) {
+        return { ok: false, error: err.message || String(err), runs: [], log_tail: "" };
+      }
+    }, []);
 
     const handleResetCronJob = useCallback(async (jobId) => {
       const ok = await confirmAction({
@@ -2434,6 +2525,7 @@ export function ZeroFactoryKanbanApp() {
       activeView === "cron"
           ? React.createElement(CronView, {
               cronJobs,
+              boards,
               cronSchedulerEnabled,
               loadingCron,
               cronFilterTab,
@@ -2450,6 +2542,10 @@ export function ZeroFactoryKanbanApp() {
               handleToggleCronJob,
               handleToggleCronScheduler,
               handleResetCronJob,
+              handleCreateCustomCron,
+              handleDeleteCustomCron,
+              handleLoadCronRuns,
+              onOpenGuide: handleOpenScheduledAutomationGuide,
               loadCronJobs,
               cronSummary,
               setCronSummary,

@@ -141,6 +141,7 @@ Rules of thumb:
 | Badges/UI look wrong | UI derivation | Badges derive from `status`/`assignee`/`metadata` only — if one shows stale state, the bug is in the derivation, never in titles |
 | `spec_approval` shows `UNPARSEABLE` Goldfish verdict | `reaper.py` / `zf-goldfish` `state.db` | Check `task_activity` for `spec_audit_unparseable`, inspect `metadata.goldfish_audit` (`session_id`, `summary`), and verify `zf-goldfish` ended its final assistant message with `### SPEC AUDIT: APPROVED` or `### SPEC AUDIT: REVISION REQUESTED` |
 | Scheduled PO Ideation never runs or skips | Step 4 wake-gate / `settings` KV | Inspect `suppression_reason` in Cron Automation modal (`GET /cron`), check `po_ideation_last_status_<slug>` / `po_ideation_last_error_<slug>` in `settings`, verify `enable_cron_scheduler = true` (flagged by `hermes zerofactory doctor`), and confirm no unapproved PO proposal is still parked in `Human: triage` |
+| Custom cron never runs or skips LLM in `both` mode | Step 4g wake-gate / `custom_crons` / `cron_runs` | Run `hermes zerofactory cron get <id>` and `hermes zerofactory cron logs <id>` (or open **📜 Runs** in Cron UI); inspect `~/.hermes/logs/custom_cron_<id>.log`. In `both` mode, exit `0` + empty stdout or exit `75` intentionally skips the LLM (`status=skipped`, 0 tokens); any other non-zero exit records `failed` without waking the LLM. |
 | Headless worker / PO run stalls silently with no tool calls | approvals config (`allow_unattended_approvals`) | Run `hermes zerofactory doctor` — if `unattended_approvals` warns `Disabled`, headless `hermes` workers pause waiting for interactive tool approval. Enable via `hermes zerofactory setup --unattended` or Dashboard Settings (`Allow Unattended Approvals`). |
 
 ---
@@ -228,5 +229,6 @@ gh pr view task/<task_id> --json state,reviewDecision,mergeable
 | `hermes zerofactory dismiss <id> [--reason "…"]` | dismiss a pre-approval task/PO proposal and record a SQLite-only `rejected_proposal` memory |
 | `hermes zerofactory memory add\|list\|delete` | repository knowledge (`GOTCHA`/`CONVENTION`/`rejected_proposal`/…) |
 | dashboard **Agents** tab | 4 specialist status cards, **AI Sessions** (transcripts, stop, resume links), **Activity** (board-scoped event timeline), **Summaries** (deterministic overview digests + AI session analytics findings), and **Repository Memory** |
-| dashboard **Cron** tab | cron health (wake-gate status, AI summary, schedules) |
+| dashboard **Cron** tab | cron health (wake-gate status, custom cron CRUD, recent runs/output drawer, AI summary, schedules, direct link to Scheduled Automation guide) |
+| `hermes zerofactory cron list\|get\|create\|update\|delete\|enable\|disable\|run\|logs` | inspect, create, tune, pause, trigger, or view logs for built-in and custom crons |
 | `docs/FLOWS.md` | the authoritative "how it should work" reference |

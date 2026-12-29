@@ -223,21 +223,56 @@ except ImportError:
 
 try:
     from .dashboard.routes.cron import (
+        create_custom_cron as _create_custom_cron,
+        delete_custom_cron as _delete_custom_cron,
+        get_cron_run_logs as _get_cron_run_logs,
+        get_custom_cron as _get_custom_cron,
+        is_custom_cron_id as _is_custom_cron_id,
         list_builtin_jobs,
+        toggle_builtin_job as _toggle_cron_job,
         trigger_builtin_job,
+        update_builtin_job as _update_cron_job,
     )
 except ImportError:
     try:
-        from dashboard.routes.cron import (
+        from dashboard.routes.cron import (  # type: ignore
+            create_custom_cron as _create_custom_cron,
+            delete_custom_cron as _delete_custom_cron,
+            get_cron_run_logs as _get_cron_run_logs,
+            get_custom_cron as _get_custom_cron,
+            is_custom_cron_id as _is_custom_cron_id,
             list_builtin_jobs,
+            toggle_builtin_job as _toggle_cron_job,
             trigger_builtin_job,
-        )  # type: ignore
+            update_builtin_job as _update_cron_job,
+        )
     except ImportError:
 
         def list_builtin_jobs(*args, **kwargs):  # type: ignore
             return []
 
         def trigger_builtin_job(*args, **kwargs):  # type: ignore
+            return {"ok": False, "error": "Cron subsystem not available"}
+
+        def _create_custom_cron(*args, **kwargs):  # type: ignore
+            raise RuntimeError("Cron subsystem not available")
+
+        def _delete_custom_cron(*args, **kwargs):  # type: ignore
+            raise RuntimeError("Cron subsystem not available")
+
+        def _get_custom_cron(*args, **kwargs):  # type: ignore
+            return None
+
+        def _get_cron_run_logs(*args, **kwargs):  # type: ignore
+            return {"ok": False, "runs": [], "log_tail": ""}
+
+        def _is_custom_cron_id(*args, **kwargs):  # type: ignore
+            return False
+
+        def _toggle_cron_job(*args, **kwargs):  # type: ignore
+            return {"ok": False, "error": "Cron subsystem not available"}
+
+        def _update_cron_job(*args, **kwargs):  # type: ignore
             return {"ok": False, "error": "Cron subsystem not available"}
 
 
@@ -932,18 +967,270 @@ def register(ctx: Any):
 
         # cron
         p_cron = subparsers.add_parser(
-            "cron", help="Manage built-in Zero Factory cron jobs"
+            "cron", help="Manage built-in and custom Zero Factory cron jobs"
         )
         cron_subs = p_cron.add_subparsers(dest="cron_action", help="Cron actions")
-        cron_subs.add_parser(
-            "list", help="List built-in Zero Factory cron jobs and status"
+
+        p_cron_list = cron_subs.add_parser(
+            "list", help="List built-in and custom Zero Factory cron jobs"
         )
+        p_cron_list.add_argument(
+            "--board", default=None, help="Filter by board slug (or 'global')"
+        )
+        p_cron_list.add_argument(
+            "--category",
+            default=None,
+            help="Filter by category (e.g. custom, core, scanner)",
+        )
+        p_cron_list.add_argument(
+            "--custom-only",
+            action="store_true",
+            help="Show only custom cron jobs",
+        )
+        p_cron_list.add_argument(
+            "--json", action="store_true", dest="as_json", help="Output JSON"
+        )
+
+        p_cron_get = cron_subs.add_parser(
+            "get", help="Show full configuration and status of a cron job"
+        )
+        p_cron_get.add_argument("job_id", help="Cron job ID")
+        p_cron_get.add_argument(
+            "--json", action="store_true", dest="as_json", help="Output JSON"
+        )
+
+        p_cron_create = cron_subs.add_parser(
+            "create",
+            help="Create a custom Zero Factory cron job (script, llm, or both)",
+        )
+        p_cron_create.add_argument("--name", required=True, help="Display name")
+        p_cron_create.add_argument(
+            "--id",
+            dest="cron_id",
+            default=None,
+            help="Optional custom ID (auto-prefixed with custom-)",
+        )
+        p_cron_create.add_argument(
+            "--board",
+            default=None,
+            help="Optional board slug (omit for global cron)",
+        )
+        p_cron_create.add_argument("--description", default="", help="Job description")
+        p_cron_create.add_argument(
+            "--kind",
+            choices=["script", "llm", "both"],
+            default="script",
+            help="Execution mode: script (0 tokens), llm, or both (script-gated LLM)",
+        )
+        p_cron_create.add_argument(
+            "--interval-minutes",
+            type=int,
+            default=None,
+            help="Run interval in minutes (1-43200)",
+        )
+        p_cron_create.add_argument(
+            "--interval-hours",
+            type=int,
+            default=None,
+            help="Run interval in hours (shorthand for --interval-minutes)",
+        )
+        p_cron_create.add_argument(
+            "--cron",
+            dest="cron_expr",
+            default=None,
+            help="5-field local-time cron expression (e.g. '0 9 * * 1-5')",
+        )
+        p_cron_create.add_argument(
+            "--script",
+            default="",
+            help="Shell command or script path executed via bash -lc",
+        )
+        p_cron_create.add_argument(
+            "--script-file",
+            default=None,
+            help="Read script body from a file path",
+        )
+        p_cron_create.add_argument(
+            "--prompt",
+            default="",
+            help="LLM prompt instructions (supports {{script_output}} in 'both' mode)",
+        )
+        p_cron_create.add_argument(
+            "--prompt-file",
+            default=None,
+            help="Read LLM prompt from a file path",
+        )
+        p_cron_create.add_argument(
+            "--profile",
+            choices=["zf-orchestrator", "zf-goldfish", "zf-builder", "zf-reviewer"],
+            default="zf-orchestrator",
+            help="Hermes zf-* profile for LLM execution",
+        )
+        p_cron_create.add_argument(
+            "--workdir",
+            default="",
+            help="Optional working directory override",
+        )
+        p_cron_create.add_argument(
+            "--script-timeout",
+            type=int,
+            default=120,
+            help="Script timeout in seconds (5-1800, default 120)",
+        )
+        p_cron_create.add_argument(
+            "--llm-timeout",
+            type=int,
+            default=600,
+            help="LLM timeout in seconds (30-3600, default 600)",
+        )
+        p_cron_create.add_argument(
+            "--max-turns",
+            type=int,
+            default=None,
+            help="Optional max LLM turns override (defaults to global max_turns)",
+        )
+        p_cron_create.add_argument(
+            "--disabled",
+            action="store_true",
+            help="Create the custom cron in paused/disabled state",
+        )
+        p_cron_create.add_argument(
+            "--created-by",
+            default=None,
+            help="Actor creating this cron (e.g. user, session_analytics)",
+        )
+        p_cron_create.add_argument(
+            "--json", action="store_true", dest="as_json", help="Output JSON"
+        )
+
+        p_cron_update = cron_subs.add_parser(
+            "update", help="Update a custom or built-in cron job"
+        )
+        p_cron_update.add_argument("job_id", help="Cron job ID")
+        p_cron_update.add_argument("--name", default=None, help="Display name")
+        p_cron_update.add_argument(
+            "--description", default=None, help="Job description"
+        )
+        p_cron_update.add_argument("--board", default=None, help="Attach to board slug")
+        p_cron_update.add_argument(
+            "--clear-board",
+            action="store_true",
+            help="Convert a board-scoped custom cron to global",
+        )
+        p_cron_update.add_argument(
+            "--kind",
+            choices=["script", "llm", "both"],
+            default=None,
+            help="Execution mode: script, llm, or both",
+        )
+        p_cron_update.add_argument(
+            "--interval-minutes", type=int, default=None, help="Interval in minutes"
+        )
+        p_cron_update.add_argument(
+            "--interval-hours", type=int, default=None, help="Interval in hours"
+        )
+        p_cron_update.add_argument(
+            "--cron",
+            dest="cron_expr",
+            default=None,
+            help="5-field local-time cron expression",
+        )
+        p_cron_update.add_argument(
+            "--script", default=None, help="Shell script/command"
+        )
+        p_cron_update.add_argument(
+            "--script-file", default=None, help="Read script body from file"
+        )
+        p_cron_update.add_argument("--prompt", default=None, help="LLM prompt")
+        p_cron_update.add_argument(
+            "--prompt-file", default=None, help="Read LLM prompt from file"
+        )
+        p_cron_update.add_argument(
+            "--profile",
+            choices=["zf-orchestrator", "zf-goldfish", "zf-builder", "zf-reviewer"],
+            default=None,
+            help="Hermes zf-* profile",
+        )
+        p_cron_update.add_argument("--workdir", default=None, help="Working directory")
+        p_cron_update.add_argument(
+            "--script-timeout", type=int, default=None, help="Script timeout seconds"
+        )
+        p_cron_update.add_argument(
+            "--llm-timeout", type=int, default=None, help="LLM timeout seconds"
+        )
+        p_cron_update.add_argument(
+            "--max-turns", type=int, default=None, help="Max LLM turns"
+        )
+        p_cron_update.add_argument(
+            "--clear-max-turns",
+            action="store_true",
+            help="Revert max_turns to global default",
+        )
+        p_cron_update.add_argument(
+            "--enable", action="store_true", help="Enable/activate this cron job"
+        )
+        p_cron_update.add_argument(
+            "--disable", action="store_true", help="Pause/disable this cron job"
+        )
+        p_cron_update.add_argument(
+            "--created-by", default=None, help="Update actor/owner metadata"
+        )
+        p_cron_update.add_argument(
+            "--json", action="store_true", dest="as_json", help="Output JSON"
+        )
+
+        p_cron_delete = cron_subs.add_parser(
+            "delete", help="Delete a custom cron job (custom-* only)"
+        )
+        p_cron_delete.add_argument("job_id", help="Custom cron job ID (custom-*)")
+        p_cron_delete.add_argument(
+            "--json", action="store_true", dest="as_json", help="Output JSON"
+        )
+
+        p_cron_enable = cron_subs.add_parser(
+            "enable", help="Enable/resume a built-in or custom cron job"
+        )
+        p_cron_enable.add_argument("job_id", help="Cron job ID")
+        p_cron_enable.add_argument(
+            "--json", action="store_true", dest="as_json", help="Output JSON"
+        )
+
+        p_cron_disable = cron_subs.add_parser(
+            "disable", help="Pause/disable a built-in or custom cron job"
+        )
+        p_cron_disable.add_argument("job_id", help="Cron job ID")
+        p_cron_disable.add_argument(
+            "--json", action="store_true", dest="as_json", help="Output JSON"
+        )
+
         p_cron_run = cron_subs.add_parser(
-            "run", help="Trigger immediate execution of a built-in cron job"
+            "run", help="Trigger immediate execution of a built-in or custom cron job"
         )
         p_cron_run.add_argument(
             "job_id",
-            help="Job ID (e.g. zero-factory-task-queue-check, zero-factory-improvement-scanner)",
+            help="Job ID (e.g. zero-factory-task-queue-check, custom-my-check)",
+        )
+        p_cron_run.add_argument(
+            "--wait",
+            action="store_true",
+            help="Wait for custom cron execution to finish before exiting",
+        )
+        p_cron_run.add_argument(
+            "--json", action="store_true", dest="as_json", help="Output JSON"
+        )
+
+        p_cron_logs = cron_subs.add_parser(
+            "logs", help="Show recent cron_runs history and log tail for a cron job"
+        )
+        p_cron_logs.add_argument("job_id", help="Cron job ID")
+        p_cron_logs.add_argument(
+            "--limit", type=int, default=15, help="Max run history records (default 15)"
+        )
+        p_cron_logs.add_argument(
+            "--tail", type=int, default=80, help="Max log file lines (default 80)"
+        )
+        p_cron_logs.add_argument(
+            "--json", action="store_true", dest="as_json", help="Output JSON"
         )
 
         # board
@@ -1206,7 +1493,8 @@ def register(ctx: Any):
                 )
                 or (
                     action == "cron"
-                    and (getattr(args, "cron_action", "list") or "list") == "list"
+                    and (getattr(args, "cron_action", "list") or "list")
+                    in ("list", "get", "logs")
                 )
             )
             if not allowed_po_ideation:
@@ -2037,36 +2325,306 @@ def register(ctx: Any):
 
         elif action == "cron":
             cron_act = getattr(args, "cron_action", "list") or "list"
+            as_json = bool(getattr(args, "as_json", False))
+
+            def _read_opt_file(
+                val: Optional[str], file_path: Optional[str]
+            ) -> Optional[str]:
+                if file_path:
+                    p = Path(file_path).expanduser()
+                    if not p.is_file():
+                        raise ValueError(f"File not found: {file_path}")
+                    return p.read_text(encoding="utf-8")
+                return val
+
             if cron_act == "list":
                 jobs = list_builtin_jobs()
-                print("\nZero Factory Built-in Cron Jobs:")
-                print(
-                    f"{'ID':<36} {'SCHEDULE':<14} {'STATE':<10} {'LAST STATUS':<12} {'LAST RUN'}"
-                )
-                print("-" * 90)
-                for j in jobs:
-                    jid = str(j.get("id") or "-")
-                    sch = j.get("schedule_display")
-                    if not sch:
-                        raw_sch = j.get("schedule")
-                        if isinstance(raw_sch, dict):
-                            sch = raw_sch.get("cron") or (
-                                f"every {raw_sch['minutes']}m"
-                                if "minutes" in raw_sch
-                                else str(raw_sch)
+                b_filter = getattr(args, "board", None)
+                c_filter = getattr(args, "category", None)
+                custom_only = bool(getattr(args, "custom_only", False))
+                if custom_only:
+                    jobs = [j for j in jobs if j.get("category") == "custom"]
+                if c_filter:
+                    cf = str(c_filter).strip().lower()
+                    jobs = [
+                        j for j in jobs if str(j.get("category") or "").lower() == cf
+                    ]
+                if b_filter:
+                    bf = str(b_filter).strip()
+                    if bf.lower() == "global":
+                        jobs = [
+                            j
+                            for j in jobs
+                            if not j.get("board_slug")
+                            and j.get("category") in ("core", "custom")
+                            and not (j.get("category") != "custom" and j.get("workdir"))
+                        ]
+                    else:
+                        jobs = [
+                            j
+                            for j in jobs
+                            if j.get("board_slug") == bf
+                            or (
+                                j.get("category") != "custom" and j.get("workdir") == bf
                             )
-                        else:
-                            sch = str(raw_sch or "-")
-                    st = str(j.get("state") or "scheduled")
-                    ls = str(j.get("last_status") or "-")
-                    lr = str(j.get("last_run_at") or "-")
-                    print(f"{jid:<36} {sch:<14} {st:<10} {ls:<12} {lr}")
+                        ]
+                if as_json:
+                    print(
+                        json.dumps(
+                            {"ok": True, "count": len(jobs), "jobs": jobs}, indent=2
+                        )
+                    )
+                else:
+                    print("\nZero Factory Cron Jobs:")
+                    print(
+                        f"{'ID':<38} {'CAT':<10} {'BOARD':<14} {'SCHEDULE':<24} {'STATE':<10} {'LAST STATUS':<12} {'LAST RUN'}"
+                    )
+                    print("-" * 124)
+                    for j in jobs:
+                        jid = str(j.get("id") or "-")
+                        cat = str(j.get("category") or "-")
+                        if cat == "custom" and j.get("kind"):
+                            cat = f"custom:{j['kind']}"
+                        brd = str(
+                            j.get("board_slug")
+                            or (
+                                j.get("workdir")
+                                if j.get("category") != "custom"
+                                else ""
+                            )
+                            or "global"
+                        )
+                        sch = j.get("schedule_display")
+                        if not sch:
+                            raw_sch = j.get("schedule")
+                            if isinstance(raw_sch, dict):
+                                sch = (
+                                    raw_sch.get("cron")
+                                    or raw_sch.get("expr")
+                                    or (
+                                        f"every {raw_sch['minutes']}m"
+                                        if "minutes" in raw_sch
+                                        else str(raw_sch)
+                                    )
+                                )
+                            else:
+                                sch = str(raw_sch or "-")
+                        st = str(j.get("state") or "scheduled")
+                        ls = str(j.get("last_status") or "-")
+                        lr = str(j.get("last_run_at") or "-")
+                        print(
+                            f"{jid:<38} {cat:<10} {brd:<14} {str(sch):<24} {st:<10} {ls:<12} {lr}"
+                        )
+            elif cron_act == "get":
+                jid = args.job_id
+                job = _get_custom_cron(jid) if _is_custom_cron_id(jid) else None
+                if job is None:
+                    for item in list_builtin_jobs():
+                        if item.get("id") == jid:
+                            job = item
+                            break
+                if job is None:
+                    msg = f"Cron job '{jid}' not found"
+                    if as_json:
+                        print(json.dumps({"ok": False, "error": msg}))
+                    else:
+                        print(f"✗ {msg}", file=sys.stderr)
+                    sys.exit(1)
+                if as_json:
+                    print(json.dumps({"ok": True, "job": job}, indent=2))
+                else:
+                    print(json.dumps(job, indent=2))
+            elif cron_act == "create":
+                try:
+                    script_val = _read_opt_file(
+                        getattr(args, "script", ""),
+                        getattr(args, "script_file", None),
+                    )
+                    prompt_val = _read_opt_file(
+                        getattr(args, "prompt", ""),
+                        getattr(args, "prompt_file", None),
+                    )
+                    int_min = getattr(args, "interval_minutes", None)
+                    int_hr = getattr(args, "interval_hours", None)
+                    cron_expr = getattr(args, "cron_expr", None)
+                    if int_min is None and int_hr is not None:
+                        int_min = int(int_hr) * 60
+                    sched_kind = "cron" if cron_expr else "interval"
+                    if sched_kind == "interval" and int_min is None:
+                        raise ValueError(
+                            "Specify --interval-minutes, --interval-hours, or --cron"
+                        )
+                    actor = (
+                        getattr(args, "created_by", None)
+                        or get_active_profile()
+                        or "cli"
+                    )
+                    payload = {
+                        "id": getattr(args, "cron_id", None),
+                        "name": args.name,
+                        "description": getattr(args, "description", "") or "",
+                        "board_slug": getattr(args, "board", None),
+                        "kind": getattr(args, "kind", "script"),
+                        "schedule_kind": sched_kind,
+                        "interval_minutes": int_min,
+                        "cron_expr": cron_expr,
+                        "script": script_val or "",
+                        "prompt": prompt_val or "",
+                        "profile": getattr(args, "profile", "zf-orchestrator"),
+                        "workdir": getattr(args, "workdir", "") or "",
+                        "script_timeout_seconds": getattr(args, "script_timeout", 120),
+                        "llm_timeout_seconds": getattr(args, "llm_timeout", 600),
+                        "max_turns": getattr(args, "max_turns", None),
+                        "enabled": not bool(getattr(args, "disabled", False)),
+                        "created_by": actor,
+                    }
+                    job = _create_custom_cron(payload)
+                    if as_json:
+                        print(json.dumps({"ok": True, "job": job}, indent=2))
+                    else:
+                        print(
+                            f"✓ Created custom cron '{job['id']}' ({job['kind']}, {job['schedule_display']})"
+                        )
+                except Exception as e:
+                    if as_json:
+                        print(json.dumps({"ok": False, "error": str(e)}))
+                    else:
+                        print(f"✗ Failed to create custom cron: {e}", file=sys.stderr)
+                    sys.exit(1)
+            elif cron_act == "update":
+                try:
+                    jid = args.job_id
+                    patch: Dict[str, Any] = {}
+                    if getattr(args, "name", None) is not None:
+                        patch["name"] = args.name
+                    if getattr(args, "description", None) is not None:
+                        patch["description"] = args.description
+                    if getattr(args, "board", None) is not None:
+                        patch["board_slug"] = args.board
+                    if getattr(args, "clear_board", False):
+                        patch["board_slug"] = None
+                        patch["clear_board"] = True
+                    if getattr(args, "kind", None) is not None:
+                        patch["kind"] = args.kind
+                    if getattr(args, "cron_expr", None) is not None:
+                        patch["schedule_kind"] = "cron"
+                        patch["cron_expr"] = args.cron_expr
+                    if getattr(args, "interval_minutes", None) is not None:
+                        patch["schedule_kind"] = "interval"
+                        patch["interval_minutes"] = args.interval_minutes
+                        patch["minutes"] = args.interval_minutes
+                    elif getattr(args, "interval_hours", None) is not None:
+                        patch["schedule_kind"] = "interval"
+                        patch["interval_hours"] = args.interval_hours
+                        patch["interval_minutes"] = int(args.interval_hours) * 60
+                        patch["minutes"] = int(args.interval_hours) * 60
+                    script_val = _read_opt_file(
+                        getattr(args, "script", None),
+                        getattr(args, "script_file", None),
+                    )
+                    if script_val is not None:
+                        patch["script"] = script_val
+                    prompt_val = _read_opt_file(
+                        getattr(args, "prompt", None),
+                        getattr(args, "prompt_file", None),
+                    )
+                    if prompt_val is not None:
+                        patch["prompt"] = prompt_val
+                    if getattr(args, "profile", None) is not None:
+                        patch["profile"] = args.profile
+                    if getattr(args, "workdir", None) is not None:
+                        patch["workdir"] = args.workdir
+                    if getattr(args, "script_timeout", None) is not None:
+                        patch["script_timeout_seconds"] = args.script_timeout
+                    if getattr(args, "llm_timeout", None) is not None:
+                        patch["llm_timeout_seconds"] = args.llm_timeout
+                    if getattr(args, "max_turns", None) is not None:
+                        patch["max_turns"] = args.max_turns
+                    if getattr(args, "clear_max_turns", False):
+                        patch["max_turns"] = None
+                        patch["clear_max_turns"] = True
+                    if getattr(args, "enable", False):
+                        patch["enabled"] = True
+                    elif getattr(args, "disable", False):
+                        patch["enabled"] = False
+                    if getattr(args, "created_by", None) is not None:
+                        patch["created_by"] = args.created_by
+                    res = _update_cron_job(jid, patch)
+                    if as_json:
+                        print(json.dumps(res, indent=2))
+                    else:
+                        print(f"✓ Updated cron job '{jid}'")
+                except Exception as e:
+                    if as_json:
+                        print(json.dumps({"ok": False, "error": str(e)}))
+                    else:
+                        print(f"✗ Failed to update cron job: {e}", file=sys.stderr)
+                    sys.exit(1)
+            elif cron_act == "delete":
+                try:
+                    res = _delete_custom_cron(args.job_id)
+                    if as_json:
+                        print(json.dumps(res, indent=2))
+                    else:
+                        print(f"✓ Deleted custom cron '{args.job_id}'")
+                except Exception as e:
+                    if as_json:
+                        print(json.dumps({"ok": False, "error": str(e)}))
+                    else:
+                        print(f"✗ Failed to delete cron job: {e}", file=sys.stderr)
+                    sys.exit(1)
+            elif cron_act in ("enable", "disable"):
+                target_enabled = cron_act == "enable"
+                try:
+                    res = _toggle_cron_job(args.job_id, target_enabled)
+                    if as_json:
+                        print(json.dumps(res, indent=2))
+                    else:
+                        verb = "Enabled" if target_enabled else "Disabled"
+                        print(f"✓ {verb} cron job '{args.job_id}'")
+                except Exception as e:
+                    if as_json:
+                        print(json.dumps({"ok": False, "error": str(e)}))
+                    else:
+                        print(f"✗ Failed to {cron_act} cron job: {e}", file=sys.stderr)
+                    sys.exit(1)
             elif cron_act == "run":
-                res = trigger_builtin_job(args.job_id)
-                if res.get("ok"):
+                wait_flag = bool(getattr(args, "wait", False))
+                try:
+                    res = trigger_builtin_job(args.job_id, wait=wait_flag)
+                except TypeError:
+                    res = trigger_builtin_job(args.job_id)
+                if as_json:
+                    print(json.dumps(res, indent=2))
+                elif res.get("ok"):
                     print(f"✓ {res.get('message')}")
                 else:
-                    print(f"✗ Failed to trigger job: {res.get('error')}")
+                    print(
+                        f"✗ Failed to trigger job: {res.get('error')}", file=sys.stderr
+                    )
+                if not res.get("ok"):
+                    sys.exit(1)
+            elif cron_act == "logs":
+                res = _get_cron_run_logs(
+                    args.job_id,
+                    limit=getattr(args, "limit", 15),
+                    tail_lines=getattr(args, "tail", 80),
+                )
+                if as_json:
+                    print(json.dumps(res, indent=2))
+                else:
+                    print(f"\nRecent runs for {args.job_id} ({res.get('count', 0)}):")
+                    for r in res.get("runs", []):
+                        ts = r.get("started_at_iso") or "-"
+                        st = r.get("status") or "-"
+                        det = (r.get("details") or "").replace("\n", " ")[:120]
+                        print(f"  [{ts}] {st:<10} {det}")
+                    if res.get("log_tail"):
+                        print(f"\n--- Log Tail ({res.get('log_path')}) ---")
+                        print(res["log_tail"])
+                    elif res.get("last_output"):
+                        print("\n--- Last Output ---")
+                        print(res["last_output"])
 
         elif action == "board":
             b_act = getattr(args, "board_action", "list") or "list"

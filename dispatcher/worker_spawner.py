@@ -572,6 +572,9 @@ def spawn_agent_worker(
                             _trimmed["friction_samples"] = (
                                 _digest.get("friction_samples") or []
                             )[:8]
+                            _trimmed["tool_error_samples"] = (
+                                _digest.get("tool_error_samples") or []
+                            )[:6]
                             sa_digest_json = json.dumps(_trimmed, ensure_ascii=False)[
                                 :ANALYTICS_DIGEST_MAX_BYTES
                             ]
@@ -609,12 +612,20 @@ def spawn_agent_worker(
                 f"### Required Steps (execute in order before exiting)\n"
                 f"1. VERIFY HOTSPOTS IN REPOSITORY & LOGS:\n"
                 f"   - Inspect `{workdir}` for `.zerofactory/prestart.sh`, `.zerofactory/precommit.sh`, `AGENTS.md`, `openwiki/`, and build/test tooling.\n"
-                f"   - If the telemetry shows high-turn sessions, repeated tool errors, or worker failures, inspect the relevant log tail in `~/.hermes/logs/worker_<task_id>.log` to confirm the exact root cause (never speculate).\n\n"
+                f"   - If the telemetry shows high-turn sessions, repeated tool errors, or worker failures, check `tool_error_samples` and inspect the relevant log tail in `~/.hermes/logs/worker_<task_id>.log` (or the per-profile SQLite DBs listed in `profile_state_dbs`) to confirm the exact root cause (never speculate).\n\n"
                 f"2. AUTO-CREATE UP TO 3 HIGH-ROI BOARD WORKFLOW TASKS IN `Human: triage`:\n"
                 f"   - Only for concrete, verified board/repo workflow improvements (e.g. adding `.zerofactory/prestart.sh`, fixing flaky `.zerofactory/precommit.sh`, fixing repeated test/env failures, updating repo instructions).\n"
                 f"   - Create each task with `--source session_analytics_finding` (automatically parks as `P3` in `Human: triage` and dedupes against open tasks):\n"
                 f'     `hermes zerofactory create "<actionable title>" --board {sa_board} --status triage --assignee human --priority P3 --source session_analytics_finding --description "<Problem + Evidence + Suggested Fix>"`\n'
                 f"   - Record each created task ID in `created_task_id` on the corresponding finding.\n\n"
+                f"3. OPTIONAL CUSTOM CRON TUNING & AUTOMATION (`hermes zerofactory cron`):\n"
+                f"   - Review `boards[].custom_crons` in the pre-digest above (and run `hermes zerofactory cron list --board {sa_board} --json` if you need built-in cron states).\n"
+                f"   - Only when telemetry reveals a concrete recurring hygiene/monitoring gap (or an existing custom cron for `{sa_board}` is repeatedly failing, noisy, or misconfigured), you may create, tune, or disable board-scoped custom crons:\n"
+                f'     `hermes zerofactory cron create --name "<name>" --board {sa_board} --kind <script|both|llm> (--interval-minutes <N> | --cron "<expr>") --script "<cmd>" [--prompt "<instructions>"] --created-by session_analytics --json`\n'
+                f'     `hermes zerofactory cron update <job_id> [--interval-minutes <N> | --cron "<expr>"] [--script "<cmd>"] [--prompt "<instructions>"] [--enable|--disable] --json`\n'
+                f"     `hermes zerofactory cron disable <job_id>` / `hermes zerofactory cron delete <custom_id>`\n"
+                f"   - Prefer `script` (0 tokens) or `both` (script-gated LLM: exit 0 + non-empty stdout wakes LLM with stdout context; exit 0 + empty stdout or exit 75 skips cleanly at 0 tokens) over unconditional `llm`.\n"
+                f"   - Document every custom cron created, updated, or disabled in `summary_markdown` and `findings` below.\n\n"
                 f"{platform_step}"
                 f"5. SAVE STRUCTURED ANALYTICS REPORT TO AGENTS -> SUMMARIES:\n"
                 f"   - Write a JSON file (e.g. `/tmp/zf_analytics_{task_id}.json`) with this exact schema:\n"

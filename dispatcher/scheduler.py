@@ -105,6 +105,7 @@ def run_dispatch_cycle(
     reflects_triggered = 0
     openwiki_triggered = 0
     analytics_triggered = 0
+    custom_crons_triggered = 0
     now = int(time.time())
 
     with _dispatcher_lock:
@@ -944,6 +945,12 @@ def run_dispatch_cycle(
                     _disp.reap_active_scanners(db_path=db_path)
                 except TypeError:
                     _disp.reap_active_scanners()
+                try:
+                    from dashboard.custom_cron_service import reap_stale_custom_crons
+
+                    reap_stale_custom_crons(db_path=db_path, now=now)
+                except Exception as cc_reap_err:
+                    _log.debug("reap_stale_custom_crons skipped: %s", cc_reap_err)
                 active_count = cursor.execute(
                     "SELECT COUNT(*) FROM tasks WHERE status = 'running'"
                 ).fetchone()[0]
@@ -1235,6 +1242,19 @@ def run_dispatch_cycle(
                                     sa_err,
                                 )
 
+                    # 4g. Wake-gated Custom Crons (global and per-board; script, llm, or script-gated both)
+                    conn.commit()
+                    try:
+                        from dashboard.custom_cron_service import (
+                            evaluate_and_run_due_custom_crons,
+                        )
+
+                        custom_crons_triggered += evaluate_and_run_due_custom_crons(
+                            now=now, db_path=db_path
+                        )
+                    except Exception as cc_err:
+                        _log.warning("Custom cron evaluation failed: %s", cc_err)
+
                 _record_watchdog_status(db_path, now, status="ok", cursor=cursor)
                 conn.commit()
 
@@ -1242,7 +1262,8 @@ def run_dispatch_cycle(
                 f"{unblocked} unblocked, {promoted} promoted, {dispatched} dispatched, "
                 f"{reaped} reaped, {prs_opened} PRs, {scans_triggered} scans, "
                 f"{po_ideations_triggered} po_ideations, {reflects_triggered} reflects, "
-                f"{openwiki_triggered} openwiki, {analytics_triggered} analytics"
+                f"{openwiki_triggered} openwiki, {analytics_triggered} analytics, "
+                f"{custom_crons_triggered} custom_crons"
             )
             # Rate-limited heartbeat: repeats of an identical outcome log at most
             # once per interval; any change logs immediately.
@@ -1260,6 +1281,7 @@ def run_dispatch_cycle(
                 "reflects_triggered": reflects_triggered,
                 "openwiki_triggered": openwiki_triggered,
                 "analytics_triggered": analytics_triggered,
+                "custom_crons_triggered": custom_crons_triggered,
                 "message": f"Dispatch cycle complete: {cycle_summary}.",
             }
         except Exception as e:

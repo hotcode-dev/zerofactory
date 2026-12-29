@@ -1209,8 +1209,14 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
         {
           group: "Cron Automation & Migrations",
           cmds: [
-            { cmd: "hermes zerofactory cron list", desc: "View active in-process periodic health, scanner, PO ideation, memory reflect, and OpenWiki jobs" },
-            { cmd: "hermes zerofactory cron run <job_id>", desc: "Trigger immediate execution of an in-process built-in job" },
+            { cmd: "hermes zerofactory cron list [--board <slug>] [--custom-only] [--json]", desc: "View active built-in and custom periodic jobs, schedules, and wake-gate states" },
+            { cmd: "hermes zerofactory cron get <job_id> [--json]", desc: "Inspect full configuration and runtime state of a built-in or custom cron job" },
+            { cmd: "hermes zerofactory cron create --name <name> --kind <script|llm|both> (--interval-minutes <N> | --cron \"<expr>\") [--board <slug>] [--script <cmd>] [--prompt <text>] [--json]", desc: "Create a SQLite-backed custom cron job (global or board-scoped; script, llm, or script-gated both)" },
+            { cmd: "hermes zerofactory cron update <job_id> [--interval-minutes <N> | --cron \"<expr>\"] [--script <cmd>] [--prompt <text>] [--enable|--disable] [--json]", desc: "Update a custom cron definition or tune a built-in cron schedule/toggle" },
+            { cmd: "hermes zerofactory cron enable|disable <job_id>", desc: "Activate or pause a built-in or custom cron job immediately" },
+            { cmd: "hermes zerofactory cron delete <custom_id>", desc: "Stop and permanently delete a custom cron job (custom-* only)" },
+            { cmd: "hermes zerofactory cron run <job_id> [--wait] [--json]", desc: "Trigger immediate execution of a built-in or custom cron job" },
+            { cmd: "hermes zerofactory cron logs <job_id> [--limit N] [--tail N] [--json]", desc: "Show recent cron_runs history and log output tail for a cron job" },
             { cmd: "hermes zerofactory migrate [--status]", desc: "Inspect or execute pending SQLite database migrations" }
           ]
         }
@@ -1248,7 +1254,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
           title: "Task Queue Watchdog & Dispatcher",
           interval: "Every 30 seconds",
           tokens: "0 Tokens when Idle",
-          desc: "Runs purely in Python inside the background dispatcher thread (0 LLM tokens). Audits running tasks, reaps crashed/timed-out subprocesses, recovers orphaned tasks, claims queued work, packages PRs, and evaluates all Step 4 built-in cron wake-gates (Improvement Scanner, PO Ideation, Memory Reflect, OpenWiki Sync, Daily Overview Summary, and AI Session Analytics). Honors its Active/Paused toggle for scheduled ticks and persists durable last_run_at/last_status in SQLite.",
+          desc: "Runs purely in Python inside the background dispatcher thread (0 LLM tokens). Audits running tasks, reaps crashed/timed-out subprocesses, recovers orphaned tasks, claims queued work, packages PRs, and evaluates all Step 4 periodic cron wake-gates (Improvement Scanner, PO Ideation, Memory Reflect, OpenWiki Sync, Daily Overview Summary, AI Session Analytics, and Custom Crons). Honors its Active/Paused toggle for scheduled ticks and persists durable last_run_at/last_status in SQLite.",
           badge: "Core • Deterministic Engine"
         },
         {
@@ -1264,13 +1270,13 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
           title: "AI Session Analytics & Workflow Advisor (Per-Board Task)",
           interval: "Every 24h (configurable 1–168h in Cron)",
           tokens: "0 Tokens when No New Sessions",
-          desc: "Per-board opt-in workflow analyst (toggle and configure cadence per board in Cron). Queues a read-only zf-orchestrator task (no worktree/PR) with that board's pre-digested session telemetry, persists a structured report to Agents -> Summaries via record-analytics (surfaced on the Board Overview strip whenever improvements are available), auto-creates up to 3 deduped P3 follow-up tasks in Human: triage, optionally files a sanitized GitHub feature request on hotcode-dev/zerofactory when Auto-Create GitHub Issues is enabled, and closes itself as done.",
+          desc: "Per-board opt-in workflow analyst (toggle and configure cadence per board in Cron). Queues a read-only zf-orchestrator task (no worktree/PR) with that board's pre-digested session telemetry and current custom cron stats, persists a structured report to Agents -> Summaries via record-analytics (surfaced on the Board Overview strip whenever improvements are available), auto-creates up to 3 deduped P3 follow-up tasks in Human: triage, can autonomously create/update/disable board-scoped custom crons via `hermes zerofactory cron` (preferring script or script-gated both), optionally files a sanitized GitHub feature request on hotcode-dev/zerofactory when Auto-Create GitHub Issues is enabled, and closes itself as done.",
           badge: "Per-Board • zf-orchestrator Task"
         },
         {
           id: "zero-factory-improvement-scanner-{slug}",
           title: "Improvement Scanner (Tech Debt -> Todo)",
-          interval: "On Idle (15m base, up to 24h backoff)",
+          interval: "On Idle (60m base, up to 24h backoff)",
           tokens: "0 Tokens when Busy / Backoff",
           desc: "Opt-in per board (DEFAULT_SCAN_ON_IDLE = false). Strictly focused on technical debt & internal code health (dead code, real bugs, duplicate logic, dependency bloat, net-LOC simplifications — never new product features). Evaluated deterministically in dispatcher Step 4a (evaluate_idle_scan_wake_gate) with a global 1-scanner cap, durable SQLite KV state, composite remote HEAD-SHA reset, and capped exponential no-op backoff up to 24h. Manual Run Now works even while scan_on_idle is off (still enforcing mutual exclusion and global LLM capacity). Wakes zf-orchestrator (using Global Max Turns, default 100, 600s timeout) to file up to remaining max_todo slots or exit cleanly with 0 tasks.",
           badge: "Wake-Gate • zf-orchestrator"
@@ -1298,6 +1304,14 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
           tokens: "0 Tokens below threshold",
           desc: "Evaluated deterministically in dispatcher Step 4c (dashboard/memory_service.py:evaluate_auto_reflect_wake_gate). Runs Git evidence_sha staleness checks, exact-duplicate archival, and LLM consolidation only when >= 40 active memories or >= 10 new memories accumulate since the last run, recording durable last_run_at/last_status/last_error in SQLite.",
           badge: "Wake-Gate • Background Thread"
+        },
+        {
+          id: "custom-{slug}",
+          title: "Custom Crons (Global or Per-Board • Script / LLM / Both)",
+          interval: "Interval (1m–30d) or 5-Field Cron (Local Time)",
+          tokens: "0 Tokens (Script / Skipped Gate)",
+          desc: "User- or analytics-managed SQLite crons evaluated in dispatcher Step 4g using the same zero-token wake-gate standard, single-flight overlap protection, and cron_runs history as built-in jobs. Supports three modes: `script` (deterministic `bash -lc`, 0 LLM tokens, receives ZF_CRON_ID/ZF_CRON_NAME/ZF_BOARD_SLUG/ZF_WORKDIR), `llm` (direct background `hermes` subprocess on a chosen zf-* profile respecting max_concurrent_llm_workers, logged to ~/.hermes/logs/custom_cron_<id>.log), and `both` (script-gated LLM: exit 0 + non-empty stdout wakes LLM with <= 32 KB stdout injected via {{script_output}} or appended context; exit 0 + empty stdout or exit 75 cleanly suppresses LLM at 0 tokens; any other non-zero exit records failed without waking LLM). Manage via the Cron -> Custom tab or `hermes zerofactory cron create|update|delete|enable|disable|run|logs` (also callable by AI Session Analytics).",
+          badge: "Custom • Script / LLM / Both"
         }
       ];
 

@@ -233,6 +233,33 @@ def test_run_deterministic_precommit_honors_timeout_env(tmp_path: Path, monkeypa
     assert "timed out after 1s" in out
 
 
+def test_run_deterministic_precommit_timeout_decodes_bytes(tmp_path: Path, monkeypatch):
+    """subprocess.TimeoutExpired carries bytes stdout/stderr even when text=True;
+    run_deterministic_precommit must decode them cleanly without raising TypeError."""
+    import subprocess
+    from unittest.mock import patch
+
+    zf_dir = tmp_path / ".zerofactory"
+    zf_dir.mkdir()
+    (zf_dir / "precommit.sh").write_text("#!/usr/bin/env bash\nexit 0\n")
+    monkeypatch.setenv("ZEROFACTORY_PRECOMMIT_TIMEOUT_SECONDS", "5")
+
+    exc = subprocess.TimeoutExpired(
+        cmd=["bash", str(zf_dir / "precommit.sh")],
+        timeout=5,
+        output=b"step 1 ok\n",
+        stderr=b"hung in tests\n",
+    )
+    with patch("dispatcher.worktree.subprocess.run", side_effect=exc):
+        passed, out, code = run_deterministic_precommit(tmp_path)
+
+    assert passed is False
+    assert code == -1
+    assert "timed out after 5s" in out
+    assert "step 1 ok" in out
+    assert "hung in tests" in out
+
+
 def test_precommit_failure_signature_has_no_dead_title_param():
     """Regression guard: ``title`` was never read by _handle_precommit_failure
     (Ponytail Rung 1 dead-param removal); it must not reappear in the signature."""
