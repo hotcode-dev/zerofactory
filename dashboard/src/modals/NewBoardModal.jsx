@@ -452,6 +452,23 @@ export function NewBoardModal(props) {
 
         React.createElement(
           "div",
+          { className: "pt-1 flex items-center justify-between" },
+          React.createElement(
+            "div",
+            null,
+            React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "🚀 Auto-Setup Pre-Start"),
+            React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Generate .zerofactory/prestart.sh to hydrate worktrees and verify tooling before zf-builder starts.")
+          ),
+          React.createElement("input", {
+            type: "checkbox",
+            className: "h-4 w-4 rounded border-slate-700 bg-slate-950 text-indigo-600 focus:ring-indigo-500 cursor-pointer",
+            checked: Boolean(newBoardForm.auto_setup_prestart),
+            onChange: (e) => setNewBoardForm({ ...newBoardForm, auto_setup_prestart: e.target.checked })
+          })
+        ),
+
+        React.createElement(
+          "div",
           { className: "pt-2 border-t border-slate-800/60 flex flex-col gap-1.5" },
           React.createElement(
             "div",

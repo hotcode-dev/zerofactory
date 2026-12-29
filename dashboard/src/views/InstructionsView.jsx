@@ -757,6 +757,77 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
           )
         ),
 
+        // 1b. Worktree Pre-Start Hook Card
+        React.createElement(
+          "div",
+          { className: "bg-slate-900/70 border border-slate-700/80 rounded-2xl p-4 sm:p-6 space-y-5 shadow-md" },
+          React.createElement(
+            "div",
+            { className: "flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-slate-800" },
+            React.createElement(
+              "h3",
+              { className: "text-base font-bold text-white m-0 flex items-center gap-2 tracking-wide" },
+              React.createElement("span", null, "🚀"),
+              "Worktree Pre-Start Hook (.zerofactory/prestart.sh)"
+            ),
+            React.createElement(
+              "span",
+              { className: "text-xs font-mono px-2.5 py-0.5 rounded-full font-bold bg-emerald-950/80 text-emerald-300 border border-emerald-800/60" },
+              "0-Token Worktree Bootstrap"
+            )
+          ),
+          React.createElement(
+            "p",
+            { className: "text-xs text-slate-100 leading-relaxed m-0 font-normal" },
+            "Before launching ",
+            React.createElement("span", { className: "font-mono text-emerald-200 bg-slate-950 px-1.5 py-0.5 rounded border border-emerald-700/60 font-semibold" }, "zf-builder"),
+            " inside a task worktree, the dispatcher checks for ",
+            React.createElement("span", { className: "font-mono text-emerald-300 bg-slate-950 px-1.5 py-0.5 rounded border border-slate-700 font-semibold" }, ".zerofactory/prestart.sh"),
+            " and runs it deterministically (300s default timeout; bypass via ",
+            React.createElement("span", { className: "font-mono text-slate-200" }, "ZEROFACTORY_SKIP_PRESTART=1"),
+            ") so builders never waste initial turns hydrating dependencies or probing the environment:"
+          ),
+          React.createElement(
+            "div",
+            { className: "grid grid-cols-1 md:grid-cols-3 gap-4" },
+            [
+              {
+                phase: "Exit 0 → Context Injected",
+                icon: "✅",
+                desc: "Hydrates worktree-local dependencies (e.g. node_modules, pinned Python test stack), runs a fast baseline compile check, and injects concise stdout (<= 4,000 chars) into zf-builder's prompt."
+              },
+              {
+                phase: "Exit != 0 → Upfront Warning",
+                icon: "⚠️",
+                desc: "Injects a prominent Worktree Pre-Start Warning with the exact failure tail into the builder prompt so zf-builder sees baseline/env issues immediately without discovery turns."
+              },
+              {
+                phase: "Exit 78 → Hard Block",
+                icon: "🛑",
+                desc: "Reserved for EX_CONFIG hard environment blocks (e.g. missing primary runtime). Aborts builder spawn cleanly without spending a single LLM token."
+              }
+            ].map((p, idx) =>
+              React.createElement(
+                "div",
+                { key: idx, className: "bg-slate-950/80 border border-slate-700/80 rounded-xl p-4.5 space-y-2 shadow-sm" },
+                React.createElement(
+                  "div",
+                  { className: "flex items-center gap-2 font-bold text-white text-xs" },
+                  React.createElement("span", null, p.icon),
+                  p.phase
+                ),
+                React.createElement("p", { className: "text-xs text-slate-200 leading-relaxed m-0 font-normal" }, p.desc)
+              )
+            )
+          ),
+          React.createElement(
+            "div",
+            { className: "flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 text-xs text-slate-300 font-medium" },
+            React.createElement("span", null, "Setup trigger: 1-click recommendation banner on Kanban board, Board Settings modal, or CLI:"),
+            React.createElement("span", { className: "font-mono text-emerald-300 bg-slate-950 px-2.5 py-1 rounded-lg border border-slate-700 select-all shrink-0" }, "hermes zerofactory setup-prestart --board <slug>")
+          )
+        ),
+
         // 2. OpenWiki Context Optimization Card
         React.createElement(
           "div",
@@ -1099,6 +1170,8 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
             { cmd: "hermes zerofactory move <task_id> running", desc: "Transition ticket status" },
             { cmd: "hermes zerofactory recover <task_id> [--guidance \"...\"]", desc: "Recover stuck task to Todo with builder advice" },
             { cmd: "hermes zerofactory report-bug --task <task_id> --title \"...\"", desc: "Report internal Zero Factory defect to GitHub issues" },
+            { cmd: "hermes zerofactory request-feature --task <task_id> --title \"...\"", desc: "File sanitized Zero Factory feature request on GitHub (reuses auto_create_github_issues)" },
+            { cmd: "hermes zerofactory record-analytics --task <task_id> --board <slug> --json-file <path>", desc: "Persist an AI Session Analytics report into Agents -> Summaries" },
             { cmd: "hermes zerofactory block <task_id> --reason \"<reason>\"", desc: "Mark ticket as blocked with explanation" },
             { cmd: "hermes zerofactory comment <task_id> \"<message>\"", desc: "Post a comment to a ticket" },
             { cmd: "hermes zerofactory import-gh-issue <issue> [--force]", desc: "Import GitHub issue into human-gated Triage task" },
@@ -1115,6 +1188,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
             { cmd: "hermes zerofactory board enable <slug>", desc: "Re-enable a paused board and resume autonomous dispatch" },
             { cmd: "hermes zerofactory board delete <slug>", desc: "Delete a board and clear its scheduled scanner job" },
             { cmd: "hermes zerofactory setup-repo --board <slug>", desc: "Create P0 setup task to generate .zerofactory/precommit.sh" },
+            { cmd: "hermes zerofactory setup-prestart --board <slug>", desc: "Create P0 setup task to generate .zerofactory/prestart.sh worktree bootstrap script" },
             { cmd: "hermes zerofactory setup-openwiki --board <slug>", desc: "Create P0 setup task to generate openwiki/ architecture docs" },
             { cmd: "hermes zerofactory setup-gh-issues --board <slug>", desc: "Create P0 setup task to generate GitHub Issue templates & labels" },
             { cmd: "hermes zerofactory stats", desc: "Show Kanban metrics, throughput, and worker states" },
@@ -1186,12 +1260,12 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
           badge: "Core • Deterministic"
         },
         {
-          id: "zero-factory-session-analytics",
-          title: "AI Session Analytics & Workflow Advisor",
-          interval: "Every 24h (Opt-In, 1–168h)",
+          id: "zero-factory-session-analytics-{slug}",
+          title: "AI Session Analytics & Workflow Advisor (Per-Board Task)",
+          interval: "Every 24h (configurable 1–168h in Cron)",
           tokens: "0 Tokens when No New Sessions",
-          desc: "Opt-in native SQLite replacement for Langfuse tracing. Pre-digests local Hermes profile sessions (tokens, cache hit rate, high-turn sessions, tool failures, precommit/slop-gate/review friction) and runs a single compact LLM analysis to surface both Zero Factory platform and per-board/repo workflow improvements (e.g. adding deterministic .zerofactory/precommit.sh checks or .zerofactory/prestart.sh worktree bootstrap scripts) with 1-click Create Task in Agents -> Summaries.",
-          badge: "Core • Opt-In Analytics"
+          desc: "Per-board opt-in workflow analyst (inherits global enabled default; configure cadence per board in Cron). Queues a read-only zf-orchestrator task (no worktree/PR) with that board's pre-digested session telemetry, persists a structured report to Agents -> Summaries via record-analytics, auto-creates up to 3 deduped P3 follow-up tasks in Human: triage, optionally files a sanitized GitHub feature request on hotcode-dev/zerofactory when Auto-Create GitHub Issues is enabled, and closes itself as done.",
+          badge: "Per-Board • zf-orchestrator Task"
         },
         {
           id: "zero-factory-improvement-scanner-{slug}",

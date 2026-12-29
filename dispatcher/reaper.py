@@ -152,6 +152,9 @@ _NO_BLOCKER_LINE_RE = re.compile(r"\b(?:no|zero|0)\s+blockers?\b", re.IGNORECASE
 def _is_triage_or_goldfish(status: str, assignee: str, meta: dict[str, Any]) -> bool:
     """Return True when a task is in triage, EGM, or Goldfish auditing (not builder/reviewer)."""
     phase = str(meta.get("triage_phase") or "")
+    source = str(meta.get("source") or "").strip().lower()
+    if source == "session_analytics":
+        return False
     return (
         assignee == "zf-goldfish"
         or status == "triage"
@@ -630,6 +633,17 @@ def reap_active_workers(cursor: sqlite3.Cursor, now: int) -> int:
                     target_status = curr_stat
                 elif is_triage_task:
                     target_status = "triage"
+                elif (
+                    curr_asgn == "zf-orchestrator"
+                    and str(meta.get("source") or "").strip().lower()
+                    == "session_analytics"
+                ):
+                    # Analytics task exited cleanly: close terminally without PR packaging
+                    target_status = "done"
+                    target_asgn = "zf-orchestrator"
+                    meta["awaiting_pr"] = None
+                    meta["blocked_reason"] = None
+                    meta["blocked_reason_type"] = None
                 elif curr_asgn == "zf-reviewer":
                     # Reviewer exited cleanly without recording a verdict via
                     # `block --reason approved|changes-requested|human-gate`.

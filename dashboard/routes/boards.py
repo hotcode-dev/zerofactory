@@ -322,6 +322,35 @@ def create_board(req: BoardCreate):
                 "Failed to auto-trigger precommit setup for board %s: %s", slug, e
             )
 
+    prestart_setup_task_id = None
+    if getattr(req, "auto_setup_prestart", False) and not os.environ.get(
+        "ZEROFACTORY_SKIP_PRESTART_SETUP"
+    ):
+        try:
+            try:
+                from ..prestart_service import (
+                    check_board_prestart_status,
+                    create_prestart_setup_task,
+                )
+            except (ImportError, ValueError):
+                from prestart_service import (
+                    check_board_prestart_status,
+                    create_prestart_setup_task,
+                )  # type: ignore
+            ps_info = check_board_prestart_status(
+                slug, repo_alias=repos_to_add[0]["repo_alias"]
+            )
+            if not ps_info.get("has_prestart"):
+                ps_res = create_prestart_setup_task(
+                    slug, repo_alias=repos_to_add[0]["repo_alias"]
+                )
+                if ps_res.get("ok"):
+                    prestart_setup_task_id = ps_res.get("task_id")
+        except Exception as e:
+            _log.warning(
+                "Failed to auto-trigger prestart setup for board %s: %s", slug, e
+            )
+
     resp = {
         "ok": True,
         "slug": slug,
@@ -330,6 +359,8 @@ def create_board(req: BoardCreate):
     }
     if setup_task_id:
         resp["setup_task_id"] = setup_task_id
+    if prestart_setup_task_id:
+        resp["prestart_setup_task_id"] = prestart_setup_task_id
     return resp
 
 
@@ -893,6 +924,11 @@ def delete_board(slug: str):
         f"memory_reflect_last_status_{slug}",
         f"memory_reflect_last_error_{slug}",
         f"memory_reflect_last_applied_{slug}",
+        f"cron_enabled_zero-factory-session-analytics-{slug}",
+        f"session_analytics_interval_hours_{slug}",
+        f"session_analytics_last_run_at_{slug}",
+        f"session_analytics_last_status_{slug}",
+        f"session_analytics_last_error_{slug}",
     )
     with get_db_conn() as conn:
         cursor = conn.cursor()
@@ -941,6 +977,41 @@ def setup_board_precommit_endpoint(slug: str, repo_alias: str | None = None):
         raise HTTPException(
             status_code=400,
             detail=res.get("error", "Failed to initiate precommit setup task"),
+        )
+    return res
+
+
+@router.get("/boards/{slug}/prestart-status")
+@router.get("/boards/{slug}/repositories/{repo_alias}/prestart-status")
+def get_board_prestart_status_endpoint(slug: str, repo_alias: str | None = None):
+    """Get the pre-start script and active setup task status for a board repository."""
+    try:
+        from ..prestart_service import check_board_prestart_status
+    except (ImportError, ValueError):
+        from prestart_service import check_board_prestart_status  # type: ignore
+
+    res = check_board_prestart_status(slug, repo_alias=repo_alias)
+    if not res.get("ok"):
+        raise HTTPException(
+            status_code=404, detail=res.get("error", f"Board '{slug}' not found")
+        )
+    return res
+
+
+@router.post("/boards/{slug}/setup-prestart")
+@router.post("/boards/{slug}/repositories/{repo_alias}/setup-prestart")
+def setup_board_prestart_endpoint(slug: str, repo_alias: str | None = None):
+    """Trigger creation of a P0 setup task to generate .zerofactory/prestart.sh."""
+    try:
+        from ..prestart_service import create_prestart_setup_task
+    except (ImportError, ValueError):
+        from prestart_service import create_prestart_setup_task  # type: ignore
+
+    res = create_prestart_setup_task(slug, repo_alias=repo_alias)
+    if not res.get("ok"):
+        raise HTTPException(
+            status_code=400,
+            detail=res.get("error", "Failed to initiate prestart setup task"),
         )
     return res
 

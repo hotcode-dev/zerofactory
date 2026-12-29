@@ -81,12 +81,15 @@ export function AgentsView(props) {
     setSummaryKindFilter = () => {},
     isRunningOverview = false,
     isRunningAnalytics = false,
+    activeAnalyticsTasks = [],
     overviewSummaryEnabled = true,
     sessionAnalyticsEnabled = false,
+    autoCreateGithubIssues = false,
     loadSummaries = () => {},
     handleRunOverviewSummary = () => {},
     handleRunSessionAnalytics = () => {},
     handleCreateTaskFromFinding = () => {},
+    handleRequestFeatureFromFinding = () => {},
     // Global helpers
     autoRefresh = true,
     setAutoRefresh = () => {},
@@ -627,12 +630,15 @@ export function AgentsView(props) {
               setSummaryKindFilter,
               isRunningOverview,
               isRunningAnalytics,
+              activeAnalyticsTasks,
               overviewSummaryEnabled,
               sessionAnalyticsEnabled,
+              autoCreateGithubIssues,
               onRunOverviewNow: handleRunOverviewSummary,
               onRunAnalyticsNow: handleRunSessionAnalytics,
               onOpenTask: loadTaskDetails,
-              onCreateTaskFromFinding: handleCreateTaskFromFinding
+              onCreateTaskFromFinding: handleCreateTaskFromFinding,
+              onRequestFeatureFromFinding: handleRequestFeatureFromFinding
             })
         : React.createElement(MemoryTab, {
             selectedBoard,

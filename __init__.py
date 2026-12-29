@@ -26,6 +26,7 @@ try:
         TaskRecoverRequest,
         TaskRejectRequest,
         TaskReportBugRequest,
+        TaskRequestFeatureRequest,
         TaskSplitRequest,
         TaskUpdate,
         get_db_conn,
@@ -40,6 +41,7 @@ try:
         recover_task as _recover_task,
         reject_task as _reject_task,
         report_task_bug as _report_task_bug,
+        request_task_feature as _request_task_feature,
         triage_task as _triage_task,
     )
     from .dashboard.plugin_api import (
@@ -58,6 +60,9 @@ try:
         check_board_precommit_status as _check_board_precommit_status,
     )
     from .dashboard.plugin_api import (
+        check_board_prestart_status as _check_board_prestart_status,
+    )
+    from .dashboard.plugin_api import (
         create_board as _create_board,
     )
     from .dashboard.plugin_api import (
@@ -68,6 +73,9 @@ try:
     )
     from .dashboard.plugin_api import (
         create_precommit_setup_task as _create_precommit_setup_task,
+    )
+    from .dashboard.plugin_api import (
+        create_prestart_setup_task as _create_prestart_setup_task,
     )
     from .dashboard.plugin_api import (
         create_task as _create_task,
@@ -120,6 +128,7 @@ except ImportError:
         TaskRecoverRequest,
         TaskRejectRequest,
         TaskReportBugRequest,
+        TaskRequestFeatureRequest,
         TaskSplitRequest,
         TaskUpdate,
         get_db_conn,
@@ -134,6 +143,7 @@ except ImportError:
         recover_task as _recover_task,
         reject_task as _reject_task,
         report_task_bug as _report_task_bug,
+        request_task_feature as _request_task_feature,
         triage_task as _triage_task,
     )
     from plugin_api import (
@@ -152,6 +162,9 @@ except ImportError:
         check_board_precommit_status as _check_board_precommit_status,
     )
     from plugin_api import (
+        check_board_prestart_status as _check_board_prestart_status,
+    )
+    from plugin_api import (
         create_board as _create_board,
     )
     from plugin_api import (
@@ -162,6 +175,9 @@ except ImportError:
     )
     from plugin_api import (
         create_precommit_setup_task as _create_precommit_setup_task,
+    )
+    from plugin_api import (
+        create_prestart_setup_task as _create_prestart_setup_task,
     )
     from plugin_api import (
         create_task as _create_task,
@@ -293,7 +309,7 @@ def _is_zf_profile_session() -> bool:
 
 
 def _run_board_setup_action(args: argparse.Namespace, kind: str) -> None:
-    """Shared flow for the `setup-repo` / `setup-openwiki` CLI actions."""
+    """Shared flow for the `setup-repo` / `setup-prestart` / `setup-openwiki` CLI actions."""
     board_slug = getattr(args, "board", None)
     if not board_slug:
         print("Error: --board <slug> is required.")
@@ -302,6 +318,9 @@ def _run_board_setup_action(args: argparse.Namespace, kind: str) -> None:
     if kind == "precommit":
         check, create = _check_board_precommit_status, _create_precommit_setup_task
         notice, active, created = ".zerofactory/precommit.sh", "Precommit", "precommit"
+    elif kind == "prestart":
+        check, create = _check_board_prestart_status, _create_prestart_setup_task
+        notice, active, created = ".zerofactory/prestart.sh", "Prestart", "prestart"
     else:
         check, create = _check_board_openwiki_status, _create_openwiki_setup_task
         notice, active, created = "OpenWiki", "OpenWiki", "OpenWiki"
@@ -474,9 +493,9 @@ def register(ctx: Any):
         )
         p_create.add_argument(
             "--source",
-            choices=["po_ideation", "idle_scanner"],
+            choices=["po_ideation", "idle_scanner", "session_analytics_finding"],
             default=None,
-            help="Background-worker provenance (po_ideation clamps to triage/human/P3)",
+            help="Background-worker provenance (po_ideation and session_analytics_finding clamp to triage/human/P3)",
         )
 
         # import-gh-issue
@@ -820,6 +839,97 @@ def register(ctx: Any):
             help="Do not create a GitHub issue; record the defect locally in task comments and metadata only",
         )
 
+        # request-feature
+        p_req_feat = subparsers.add_parser(
+            "request-feature",
+            help="File a sanitized Zero Factory feature request on GitHub (hotcode-dev/zerofactory)",
+        )
+        p_req_feat.add_argument(
+            "--task",
+            default=None,
+            dest="task_id",
+            help="Optional analytics task ID associated with this feature request",
+        )
+        p_req_feat.add_argument(
+            "--board",
+            default=None,
+            help="Source board slug for telemetry context",
+        )
+        p_req_feat.add_argument(
+            "--title",
+            required=True,
+            help="Feature request issue title",
+        )
+        p_req_feat.add_argument(
+            "--body",
+            default=None,
+            help="Detailed problem evidence and proposed Zero Factory improvement",
+        )
+        p_req_feat.add_argument(
+            "--actor",
+            default=None,
+            help="Actor filing the request (defaults to HERMES_PROFILE or 'user')",
+        )
+        p_req_feat.add_argument(
+            "--create-issue",
+            dest="create_issue",
+            action="store_true",
+            default=None,
+            help="Explicitly publish a GitHub feature request on hotcode-dev/zerofactory",
+        )
+        p_req_feat.add_argument(
+            "--no-issue",
+            "--no-create-issue",
+            dest="create_issue",
+            action="store_false",
+            help="Record the feature request locally without publishing to GitHub",
+        )
+
+        # record-analytics
+        p_rec_analytics = subparsers.add_parser(
+            "record-analytics",
+            help="Persist an AI Session Analytics report into Agents -> Summaries",
+        )
+        p_rec_analytics.add_argument(
+            "--task",
+            default=None,
+            dest="task_id",
+            help="Analytics task ID (used to attach summary comment & resolve board/window)",
+        )
+        p_rec_analytics.add_argument(
+            "--board",
+            default=None,
+            help="Board slug this report analyzes",
+        )
+        p_rec_analytics.add_argument(
+            "--window-hours",
+            type=int,
+            default=None,
+            help="Telemetry window in hours (1–168)",
+        )
+        p_rec_analytics.add_argument(
+            "--json",
+            dest="json_text",
+            default=None,
+            help="Inline JSON payload with headline, summary_markdown, and findings[]",
+        )
+        p_rec_analytics.add_argument(
+            "--json-file",
+            dest="json_file",
+            default=None,
+            help="Path to JSON file with headline, summary_markdown, and findings[]",
+        )
+        p_rec_analytics.add_argument(
+            "--model",
+            default=None,
+            help="Model identifier used to produce the analysis",
+        )
+        p_rec_analytics.add_argument(
+            "--actor",
+            default=None,
+            help="Actor recording the report (defaults to HERMES_PROFILE or 'zf-orchestrator')",
+        )
+
         # cron
         p_cron = subparsers.add_parser(
             "cron", help="Manage built-in Zero Factory cron jobs"
@@ -868,6 +978,11 @@ def register(ctx: Any):
             "--setup-precommit",
             action="store_true",
             help="Automatically trigger setup task for .zerofactory/precommit.sh",
+        )
+        p_bcreate.add_argument(
+            "--setup-prestart",
+            action="store_true",
+            help="Automatically trigger setup task for .zerofactory/prestart.sh",
         )
         p_bcreate.add_argument(
             "--quality-mode",
@@ -1044,6 +1159,18 @@ def register(ctx: Any):
         )
         p_setupr.add_argument("--board", required=True, help="Board slug")
         p_setupr.add_argument(
+            "--actor",
+            default=None,
+            help="Actor executing setup (defaults to HERMES_PROFILE or 'user')",
+        )
+
+        # setup-prestart
+        p_setupps = subparsers.add_parser(
+            "setup-prestart",
+            help="Create P0 setup task to generate .zerofactory/prestart.sh for a board",
+        )
+        p_setupps.add_argument("--board", required=True, help="Board slug")
+        p_setupps.add_argument(
             "--actor",
             default=None,
             help="Actor executing setup (defaults to HERMES_PROFILE or 'user')",
@@ -1284,24 +1411,31 @@ def register(ctx: Any):
                 source_arg == "po_ideation"
                 or os.environ.get("ZEROFACTORY_PO_IDEATION") == "1"
             )
+            is_analytics_finding_src = source_arg == "session_analytics_finding"
             is_idle_scan_env = (
                 source_arg == "idle_scanner"
                 or os.environ.get("ZEROFACTORY_IDLE_SCAN") == "1"
             )
             create_status = (
                 "triage"
-                if is_po_ideation_env
+                if (is_po_ideation_env or is_analytics_finding_src)
                 else ("todo" if is_idle_scan_env else args.status)
             )
-            create_priority = "P3" if is_po_ideation_env else args.priority
+            create_priority = (
+                "P3"
+                if (is_po_ideation_env or is_analytics_finding_src)
+                else args.priority
+            )
             create_assignee = (
                 "human"
-                if is_po_ideation_env
+                if (is_po_ideation_env or is_analytics_finding_src)
                 else ("zf-builder" if is_idle_scan_env else args.assignee)
             )
             create_meta: Optional[Dict[str, Any]] = None
             if is_po_ideation_env:
                 create_meta = {"source": "po_ideation"}
+            elif is_analytics_finding_src:
+                create_meta = {"source": "session_analytics_finding"}
             elif is_idle_scan_env:
                 create_meta = {"source": "idle_scanner"}
 
@@ -1776,6 +1910,131 @@ def register(ctx: Any):
                 print(f"✗ Error reporting Zero Factory bug: {err_msg}")
                 sys.exit(1)
 
+        elif action == "request-feature":
+            task_id = getattr(args, "task_id", None)
+            board_slug = getattr(args, "board", None)
+            title = args.title
+            body = getattr(args, "body", None)
+            actor = getattr(args, "actor", None) or get_active_profile() or "user"
+            create_issue = getattr(args, "create_issue", None)
+            try:
+                if task_id:
+                    res = _request_task_feature(
+                        task_id=task_id,
+                        req=TaskRequestFeatureRequest(
+                            title=title,
+                            body=body,
+                            board_slug=board_slug,
+                            actor=actor,
+                            create_issue=create_issue,
+                        ),
+                    )
+                else:
+                    try:
+                        from .dashboard.routes.tasks import (
+                            create_zerofactory_feature_request,
+                        )
+                    except (ImportError, ValueError):
+                        from dashboard.routes.tasks import (  # type: ignore
+                            create_zerofactory_feature_request,
+                        )
+                    res = create_zerofactory_feature_request(
+                        title=title,
+                        body=body,
+                        task_id=None,
+                        board_slug=board_slug,
+                        actor=actor,
+                        create_issue=create_issue,
+                    )
+                if res.get("ok"):
+                    if res.get("duplicate"):
+                        print(
+                            f"⚠️ Duplicate open issue found on {ZEROFACTORY_REPO}: {res.get('issue_url')}"
+                        )
+                    elif res.get("issue_url"):
+                        print(
+                            f"✓ Zero Factory feature request filed on {ZEROFACTORY_REPO}: {res.get('issue_url')}"
+                        )
+                    else:
+                        print(
+                            f"✓ Zero Factory feature request recorded locally: '{title}' (GitHub issue creation skipped)."
+                        )
+                        print(
+                            "  Tip: enable 'Auto-Create GitHub Issues' in Settings or pass --create-issue to publish."
+                        )
+                else:
+                    print(
+                        f"✗ Failed to file feature request: {res.get('error', 'unknown error')}"
+                    )
+                    sys.exit(1)
+            except Exception as e:
+                err_msg = getattr(e, "detail", str(e))
+                print(f"✗ Error filing Zero Factory feature request: {err_msg}")
+                sys.exit(1)
+
+        elif action == "record-analytics":
+            raw_json = getattr(args, "json_text", None)
+            json_file = getattr(args, "json_file", None)
+            if json_file:
+                try:
+                    raw_json = Path(json_file).read_text(encoding="utf-8")
+                except Exception as e:
+                    print(f"✗ Could not read --json-file '{json_file}': {e}")
+                    sys.exit(1)
+            if not raw_json or not raw_json.strip():
+                print(
+                    "✗ Must provide --json or --json-file with analytics report JSON."
+                )
+                sys.exit(1)
+            try:
+                parsed = json.loads(raw_json)
+                if not isinstance(parsed, dict):
+                    raise ValueError("JSON payload must be an object")
+            except Exception as e:
+                print(f"✗ Invalid analytics JSON: {e}")
+                sys.exit(1)
+            try:
+                try:
+                    from .dashboard.summary_service import (
+                        record_session_analytics_report,
+                    )
+                except (ImportError, ValueError):
+                    from dashboard.summary_service import (  # type: ignore
+                        record_session_analytics_report,
+                    )
+                actor = (
+                    getattr(args, "actor", None)
+                    or get_active_profile()
+                    or "zf-orchestrator"
+                )
+                res = record_session_analytics_report(
+                    board_slug=getattr(args, "board", None) or parsed.get("board_slug"),
+                    task_id=getattr(args, "task_id", None) or parsed.get("task_id"),
+                    window_hours=getattr(args, "window_hours", None)
+                    or parsed.get("window_hours"),
+                    headline=str(parsed.get("headline") or ""),
+                    summary_markdown=str(parsed.get("summary_markdown") or ""),
+                    findings=parsed.get("findings")
+                    if isinstance(parsed.get("findings"), list)
+                    else [],
+                    model=getattr(args, "model", None) or parsed.get("model"),
+                    actor=actor,
+                )
+                if res.get("ok"):
+                    rep = res.get("report") or {}
+                    print(
+                        f"✓ Saved AI Session Analytics report #{rep.get('id')}: {rep.get('headline')}"
+                    )
+                else:
+                    print(
+                        f"✗ Failed to record analytics report: {res.get('error', 'unknown error')}"
+                    )
+                    sys.exit(1)
+            except Exception as e:
+                err_msg = getattr(e, "detail", str(e))
+                print(f"✗ Error recording analytics report: {err_msg}")
+                sys.exit(1)
+
         elif action == "cron":
             cron_act = getattr(args, "cron_action", "list") or "list"
             if cron_act == "list":
@@ -1834,6 +2093,7 @@ def register(ctx: Any):
                     architecture=getattr(args, "architecture", "") or "",
                     target_branch=getattr(args, "target_branch", "") or "",
                     auto_setup_precommit=getattr(args, "setup_precommit", False),
+                    auto_setup_prestart=getattr(args, "setup_prestart", False),
                     quality_mode=getattr(args, "quality_mode", "default") or "default",
                     auto_egm_enabled=(auto_egm_arg == "on")
                     if auto_egm_arg is not None
@@ -1841,9 +2101,18 @@ def register(ctx: Any):
                 )
                 res = _create_board(req)
                 slug = res.get("slug")
+                setup_notes = []
                 if res.get("setup_task_id"):
+                    setup_notes.append(
+                        f"precommit setup task '{res.get('setup_task_id')}'"
+                    )
+                if res.get("prestart_setup_task_id"):
+                    setup_notes.append(
+                        f"prestart setup task '{res.get('prestart_setup_task_id')}'"
+                    )
+                if setup_notes:
                     print(
-                        f"✓ Created board '{slug}' and initiated precommit setup task '{res.get('setup_task_id')}'."
+                        f"✓ Created board '{slug}' and initiated {' and '.join(setup_notes)}."
                     )
                 else:
                     print(f"✓ Created board: {slug}")
@@ -2022,6 +2291,9 @@ def register(ctx: Any):
 
         elif action == "setup-repo":
             _run_board_setup_action(args, "precommit")
+
+        elif action == "setup-prestart":
+            _run_board_setup_action(args, "prestart")
 
         elif action == "setup-openwiki":
             _run_board_setup_action(args, "openwiki")

@@ -10,10 +10,13 @@ export function SetupBanners(props) {
     isSyncingProfiles,
     handleSyncProfiles,
     precommitStatus,
+    prestartStatus,
     openwikiStatus,
     ghIssuesStatus,
     isSettingUpPrecommit,
     handleTriggerPrecommitSetup,
+    isSettingUpPrestart,
+    handleTriggerPrestartSetup,
     isSettingUpOpenwiki,
     handleTriggerOpenwikiSetup,
     isSettingUpGhIssues,
@@ -327,6 +330,54 @@ export function SetupBanners(props) {
                           onClick: () => handleTriggerPrecommitSetup(selectedBoard)
                         },
                         isSettingUpPrecommit ? "Initiating Setup..." : "⚡ Setup Repo for Zero Factory"
+                      )
+                    ),
+
+                    // Opt-In Worktree Pre-Start Script Recommendation Banner
+                    Boolean(selectedBoard && selectedBoard !== "all" && prestartStatus && !prestartStatus.has_prestart) &&
+                    React.createElement(
+                      "div",
+                      {
+                        className: "mb-3.5 px-4 py-2.5 rounded-xl border border-emerald-500/30 bg-emerald-950/20 backdrop-blur-md flex flex-wrap items-center justify-between gap-3 text-xs"
+                      },
+                      React.createElement(
+                        "div",
+                        { className: "flex items-center gap-2.5 text-emerald-200" },
+                        React.createElement("span", { className: "text-base" }, prestartStatus.pending_task_id ? "⏳" : "🚀"),
+                        React.createElement(
+                          "div",
+                          null,
+                          React.createElement(
+                            "div",
+                            { className: "font-semibold text-slate-100 flex items-center gap-1.5" },
+                            prestartStatus.pending_task_id
+                              ? "Pre-Start Setup Task in Progress"
+                              : "Recommended: Worktree Pre-Start Script Not Configured",
+                            React.createElement(
+                              "span",
+                              { className: "px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-950/80 text-emerald-300 border border-emerald-800/60" },
+                              "Worktree Bootstrap"
+                            )
+                          ),
+                          React.createElement(
+                            "div",
+                            { className: "text-slate-400 text-[11px]" },
+                            prestartStatus.pending_task_id
+                              ? ("Task " + prestartStatus.pending_task_id + " (" + prestartStatus.pending_task_status + ") is generating .zerofactory/prestart.sh")
+                              : "Add .zerofactory/prestart.sh to hydrate dependencies, verify tooling, and inject worktree context before zf-builder starts (0 LLM tokens)."
+                          )
+                        )
+                      ),
+                      !prestartStatus.pending_task_id &&
+                      React.createElement(
+                        "button",
+                        {
+                          type: "button",
+                          className: "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold text-xs bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm transition-all duration-150 cursor-pointer disabled:opacity-50",
+                          disabled: isSettingUpPrestart,
+                          onClick: () => handleTriggerPrestartSetup(selectedBoard)
+                        },
+                        isSettingUpPrestart ? "Initiating Setup..." : "🚀 Setup Prestart"
                       )
                     ),
 

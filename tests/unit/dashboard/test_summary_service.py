@@ -380,23 +380,88 @@ def test_summaries_and_cron_api_routes(tmp_path: Path):
         patch.dict("os.environ", {"ZEROFACTORY_DB": str(db_file)}),
         patch.object(SS, "_resolve_profile_state_db_dyn", return_value=None),
     ):
-        # 1. Both new core jobs listed in /cron
+        with zf_db.get_db_conn() as conn:
+            now = int(time.time())
+            conn.execute(
+                "INSERT INTO boards (slug, description, created_at, updated_at) VALUES ('alpha', '', ?, ?)",
+                (now, now),
+            )
+            conn.commit()
+
+        # 1. Core overview job + per-board analytics job listed in /cron
         cron_res = client.get("/api/plugins/zerofactory/cron")
         assert cron_res.status_code == 200
-        job_ids = {j["id"] for j in cron_res.json()["jobs"]}
+        jobs = cron_res.json()["jobs"]
+        job_ids = {j["id"] for j in jobs}
         assert SS.OVERVIEW_SUMMARY_JOB_ID in job_ids
-        assert SS.SESSION_ANALYTICS_JOB_ID in job_ids
+        assert SS.session_analytics_job_id("alpha") in job_ids
+        sa_job = next(
+            j for j in jobs if j["id"] == SS.session_analytics_job_id("alpha")
+        )
+        assert sa_job["category"] == "session_analytics"
+        assert sa_job["board_slug"] == "alpha"
+        assert sa_job["enabled"] is False
 
-        # 2. Update interval via /cron/{id}
+        # 2. Update global shared analytics toggle -> inherited by alpha board with default 24h window
+        g_upd = client.patch(
+            "/api/plugins/zerofactory/settings",
+            json={
+                "session_analytics_enabled": True,
+            },
+        )
+        assert g_upd.status_code == 200
+        cron_after_global = client.get("/api/plugins/zerofactory/cron").json()["jobs"]
+        sa_inherited = next(
+            j
+            for j in cron_after_global
+            if j["id"] == SS.session_analytics_job_id("alpha")
+        )
+        assert sa_inherited["enabled"] is True
+        assert sa_inherited["interval_hours"] == 24
+        assert sa_inherited["custom_config"] is False
+
+        # 3. Override alpha board interval via /cron/{id}, then reset back to default (24h)
+        b_upd = client.put(
+            f"/api/plugins/zerofactory/cron/{SS.session_analytics_job_id('alpha')}",
+            json={"enabled": True, "interval_hours": 48},
+        )
+        assert b_upd.status_code == 200
+        cron_after_override = client.get("/api/plugins/zerofactory/cron").json()["jobs"]
+        sa_custom = next(
+            j
+            for j in cron_after_override
+            if j["id"] == SS.session_analytics_job_id("alpha")
+        )
+        assert sa_custom["interval_hours"] == 48
+        assert sa_custom["custom_config"] is True
+
+        rst = client.post(
+            f"/api/plugins/zerofactory/cron/{SS.session_analytics_job_id('alpha')}/reset"
+        )
+        assert rst.status_code == 200
+        cron_after_reset = client.get("/api/plugins/zerofactory/cron").json()["jobs"]
+        sa_reset = next(
+            j
+            for j in cron_after_reset
+            if j["id"] == SS.session_analytics_job_id("alpha")
+        )
+        assert sa_reset["interval_hours"] == 24
+        assert sa_reset["custom_config"] is False
+
+        # 4. Update overview interval via /cron/{id} (configured in Cron, not global /settings)
         upd = client.put(
             f"/api/plugins/zerofactory/cron/{SS.OVERVIEW_SUMMARY_JOB_ID}",
             json={"enabled": True, "interval_hours": 12},
         )
         assert upd.status_code == 200
+        cron_after_ov = client.get("/api/plugins/zerofactory/cron").json()["jobs"]
+        ov_job = next(j for j in cron_after_ov if j["id"] == SS.OVERVIEW_SUMMARY_JOB_ID)
+        assert ov_job["interval_hours"] == 12
         st = client.get("/api/plugins/zerofactory/settings").json()["settings"]
-        assert st["overview_summary_interval_hours"] == 12
+        assert "overview_summary_interval_hours" not in st
+        assert "session_analytics_interval_hours" not in st
 
-        # 3. Run overview summary via /summaries/overview/run and read back from /summaries
+        # 5. Run overview summary via /summaries/overview/run and read back from /summaries
         run_res = client.post(
             "/api/plugins/zerofactory/summaries/overview/run", json={}
         )
@@ -409,7 +474,7 @@ def test_summaries_and_cron_api_routes(tmp_path: Path):
         assert data["total"] >= 1
         assert data["latest_overview"] is not None
 
-        # 4. Toggle overview summary off via /settings and verify /summaries/latest reports enabled=False
+        # 6. Toggle overview summary off via /settings and verify /summaries/latest reports enabled=False
         off_res = client.patch(
             "/api/plugins/zerofactory/settings",
             json={"overview_summary_enabled": False},
@@ -417,3 +482,293 @@ def test_summaries_and_cron_api_routes(tmp_path: Path):
         assert off_res.status_code == 200
         latest = client.get("/api/plugins/zerofactory/summaries/latest").json()
         assert latest["enabled"] is False
+
+
+def test_session_analytics_works_on_legacy_tasks_table_without_blocked_reason(
+    tmp_path: Path,
+):
+    """Regression: pre-0001 production DBs lack tasks.blocked_reason; analytics must not 500."""
+    db_file = _init_temp_db(tmp_path)
+    now = int(time.time())
+
+    # Recreate tasks table without blocked_reason (matching legacy production schema)
+    with sqlite3.connect(str(db_file)) as conn:
+        conn.execute("DROP TABLE tasks")
+        conn.execute(
+            """
+            CREATE TABLE tasks (
+                id TEXT PRIMARY KEY,
+                board_slug TEXT,
+                repo_alias TEXT,
+                title TEXT,
+                description TEXT,
+                status TEXT,
+                assignee TEXT,
+                priority TEXT,
+                workspace_path TEXT,
+                workspace_kind TEXT,
+                branch_name TEXT,
+                pr_url TEXT,
+                tenant TEXT,
+                skills TEXT,
+                tags TEXT,
+                metadata TEXT DEFAULT '{}',
+                created_at INTEGER,
+                updated_at INTEGER
+            )
+            """
+        )
+        conn.execute(
+            "INSERT INTO boards (slug, description, created_at, updated_at) VALUES ('legacy', '', ?, ?)",
+            (now - 5000, now - 5000),
+        )
+        conn.execute(
+            """
+            INSERT INTO tasks (id, board_slug, title, status, assignee, priority, created_at, updated_at)
+            VALUES ('zf-leg-112233', 'legacy', 'Legacy schema task', 'done', 'zf-builder', 'P2', ?, ?)
+            """,
+            (now - 1000, now - 100),
+        )
+        conn.commit()
+
+    app = FastAPI()
+    app.include_router(zf_router, prefix="/api/plugins/zerofactory")
+    client = TestClient(app)
+
+    mock_llm = {
+        "headline": "Legacy schema analyzed cleanly.",
+        "summary_markdown": "- No regressions on legacy DB.",
+        "findings": [],
+    }
+    with (
+        patch.dict("os.environ", {"ZEROFACTORY_DB": str(db_file)}),
+        patch.object(SS, "_resolve_profile_state_db_dyn", return_value=None),
+        patch.object(
+            SS,
+            "_call_analytics_llm",
+            return_value=(mock_llm, "test-model"),
+        ),
+    ):
+        res = client.post(
+            "/api/plugins/zerofactory/summaries/analytics/run",
+            json={"board_slug": "legacy", "force": True, "inline": True},
+        )
+        assert res.status_code == 200, res.text
+        data = res.json()
+        assert data["ok"] is True
+        assert data["report"]["headline"] == "Legacy schema analyzed cleanly."
+
+
+def test_per_board_analytics_task_lifecycle_record_and_feature_request(tmp_path: Path):
+    """Per-board analytics creates zf-orchestrator task, records report, dedupes findings, and files feature requests."""
+    db_file = _init_temp_db(tmp_path)
+    now = int(time.time())
+    app = FastAPI()
+    app.include_router(zf_router, prefix="/api/plugins/zerofactory")
+    client = TestClient(app)
+
+    with (
+        patch.dict(
+            "os.environ",
+            {"ZEROFACTORY_DB": str(db_file), "ZEROFACTORY_SKIP_DISPATCHER": "1"},
+        ),
+        patch.object(SS, "_resolve_profile_state_db_dyn", return_value=None),
+    ):
+        with zf_db.get_db_conn() as conn:
+            conn.execute(
+                "INSERT INTO boards (slug, description, created_at, updated_at) VALUES ('payments', '', ?, ?)",
+                (now - 3600, now - 3600),
+            )
+            conn.execute(
+                "INSERT INTO board_repositories (board_slug, repo_alias, git_url, target_branch, created_at, updated_at) VALUES ('payments', 'payments', 'https://github.com/org/payments.git', 'main', ?, ?)",
+                (now - 3600, now - 3600),
+            )
+            conn.commit()
+
+        # 1. Queue per-board analytics task via /summaries/analytics/run
+        run_res = client.post(
+            "/api/plugins/zerofactory/summaries/analytics/run",
+            json={"board_slug": "payments", "window_hours": 24},
+        )
+        assert run_res.status_code == 200, run_res.text
+        rdata = run_res.json()
+        assert rdata["ok"] is True
+        assert rdata["created"] is True
+        assert rdata["queued"] is True
+        task_id = rdata["task_id"]
+        assert rdata["assignee"] == "zf-orchestrator"
+        assert rdata["status"] == "todo"
+
+        # 2. Second click while active is idempotent (deduped)
+        dup_res = client.post(
+            "/api/plugins/zerofactory/summaries/analytics/run",
+            json={"board_slug": "payments"},
+        )
+        assert dup_res.status_code == 200
+        assert dup_res.json()["skipped"] is True
+        assert dup_res.json()["task_id"] == task_id
+
+        # 3. GET /summaries exposes the active analytics task
+        sum_res = client.get("/api/plugins/zerofactory/summaries?board=payments")
+        assert sum_res.status_code == 200
+        assert sum_res.json()["session_analytics_running"] is True
+        assert len(sum_res.json()["active_analytics_tasks"]) == 1
+        assert sum_res.json()["active_analytics_tasks"][0]["task_id"] == task_id
+
+        # 4. Auto-creating a P3 follow-up finding parks in Human: triage and dedupes
+        f1 = client.post(
+            "/api/plugins/zerofactory/tasks",
+            json={
+                "title": "Add .zerofactory/prestart.sh for payments",
+                "description": "Hydrate venv before builder starts",
+                "board_slug": "payments",
+                "status": "todo",
+                "assignee": "zf-builder",
+                "priority": "P1",
+                "metadata": {"source": "session_analytics_finding"},
+            },
+        )
+        assert f1.status_code == 200, f1.text
+        f1_id = f1.json()["id"]
+        f1_task = client.get(f"/api/plugins/zerofactory/tasks/{f1_id}").json()["task"]
+        assert f1_task["status"] == "triage"
+        assert f1_task["assignee"] == "human"
+        assert f1_task["priority"] == "P3"
+
+        f1_dup = client.post(
+            "/api/plugins/zerofactory/tasks",
+            json={
+                "title": "Add .zerofactory/prestart.sh for payments",
+                "description": "Duplicate",
+                "board_slug": "payments",
+                "metadata": {"source": "session_analytics_finding"},
+            },
+        )
+        assert f1_dup.status_code == 409
+
+        # 5. Feature request respects global auto_create_github_issues (off -> local only, never blocks task)
+        fr_local = client.post(
+            f"/api/plugins/zerofactory/tasks/{task_id}/request-feature",
+            json={
+                "title": "Add terminal error loop guard in dispatcher",
+                "body": "Repeated failing commands burned 177 tool calls",
+                "actor": "zf-orchestrator",
+            },
+        )
+        assert fr_local.status_code == 200, fr_local.text
+        assert fr_local.json()["issue_created"] is False
+        # Task must NOT be blocked by request-feature
+        t_after_local_raw = client.get(
+            f"/api/plugins/zerofactory/tasks/{task_id}"
+        ).json()
+        t_after_local = t_after_local_raw.get("task") or t_after_local_raw
+        assert t_after_local["status"] == "todo"
+
+        # 6. Enable auto_create_github_issues -> publishes sanitized [Feature]: issue with enhancement,zerofactory labels
+        client.patch(
+            "/api/plugins/zerofactory/settings",
+            json={"auto_create_github_issues": True},
+        )
+        gh_calls = []
+
+        def fake_subprocess_run(cmd, **kwargs):
+            gh_calls.append(cmd)
+
+            class _Res:
+                returncode = 0
+                stdout = (
+                    "[]"
+                    if "list" in cmd
+                    else "https://github.com/hotcode-dev/zerofactory/issues/999\n"
+                )
+                stderr = ""
+
+            return _Res()
+
+        with patch("subprocess.run", side_effect=fake_subprocess_run):
+            fr_gh = client.post(
+                f"/api/plugins/zerofactory/tasks/{task_id}/request-feature",
+                json={
+                    "title": "Add terminal error loop guard in dispatcher",
+                    "body": "Leaked key sk-1234567890abcdefghijklmno in trace",
+                    "actor": "zf-orchestrator",
+                },
+            )
+        assert fr_gh.status_code == 200, fr_gh.text
+        fr_data = fr_gh.json()
+        assert fr_data["issue_created"] is True
+        assert (
+            fr_data["issue_url"]
+            == "https://github.com/hotcode-dev/zerofactory/issues/999"
+        )
+        create_cmd = [c for c in gh_calls if "create" in c][0]
+        assert "[Feature]: Add terminal error loop guard in dispatcher" in create_cmd
+        assert "enhancement,zerofactory" in create_cmd
+        body_arg = create_cmd[create_cmd.index("--body") + 1]
+        assert "sk-1234567890abcdefghijklmno" not in body_arg
+        assert "sk-***REDACTED***" in body_arg
+
+        # 7. Record structured analytics report -> persisted to summary_reports + task comment
+        rec_res = client.post(
+            "/api/plugins/zerofactory/summaries/analytics/record",
+            json={
+                "task_id": task_id,
+                "board_slug": "payments",
+                "window_hours": 24,
+                "headline": "Payments board ready for prestart.sh hydration.",
+                "summary_markdown": "- Created follow-up task and feature request.",
+                "findings": [
+                    {
+                        "title": "Add .zerofactory/prestart.sh for payments",
+                        "scope": "board",
+                        "board_slug": "payments",
+                        "category": "deterministic_script",
+                        "severity": "high",
+                        "problem": "Missing prestart hydration",
+                        "evidence": "High builder setup turns",
+                        "suggested_fix": "Add .zerofactory/prestart.sh",
+                        "created_task_id": f1_task["id"],
+                    },
+                    {
+                        "title": "Add terminal error loop guard in dispatcher",
+                        "scope": "platform",
+                        "category": "zerofactory_platform",
+                        "severity": "high",
+                        "problem": "Repeated failing commands",
+                        "evidence": "177 errors",
+                        "suggested_fix": "Halt after N identical failures",
+                        "issue_url": "https://github.com/hotcode-dev/zerofactory/issues/999",
+                    },
+                ],
+            },
+        )
+        assert rec_res.status_code == 200, rec_res.text
+        rep = rec_res.json()["report"]
+        assert rep["payload"]["board_slug"] == "payments"
+        assert rep["payload"]["task_id"] == task_id
+        assert len(rep["payload"]["findings"]) == 2
+        assert rep["payload"]["findings"][0]["created_task_id"] == f1_task["id"]
+        assert (
+            rep["payload"]["findings"][1]["issue_url"]
+            == "https://github.com/hotcode-dev/zerofactory/issues/999"
+        )
+
+        # 8. Move analytics task running -> done as zf-orchestrator (closes terminally without PR packaging)
+        run_mv = client.post(
+            f"/api/plugins/zerofactory/tasks/{task_id}/move",
+            json={"status": "running", "actor": "dispatcher"},
+        )
+        assert run_mv.status_code == 200, run_mv.text
+        mv_res = client.post(
+            f"/api/plugins/zerofactory/tasks/{task_id}/move",
+            json={"status": "done", "actor": "zf-orchestrator"},
+        )
+        assert mv_res.status_code == 200, mv_res.text
+        assert mv_res.json()["status"] == "done"
+
+        # Active analytics tasks list is now empty
+        sum_after = client.get(
+            "/api/plugins/zerofactory/summaries?board=payments"
+        ).json()
+        assert sum_after["active_analytics_tasks"] == []
+        assert any(r["id"] == rep["id"] for r in sum_after["reports"])

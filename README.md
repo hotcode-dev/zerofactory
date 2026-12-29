@@ -45,7 +45,7 @@ Zero Factory provisions four isolated Hermes profiles in `~/.hermes/profiles/` s
 
 | Profile | Role | Responsibility |
 |---|---|---|
-| **`zf-orchestrator`** | Planner & Recovery | Drafts technical specs (interactive EGM or standalone Auto EGM), runs opt-in tech-debt improvement scans (straight to `Todo`) and Scheduled PO Ideation (big-feature vertical slices to `Human: triage`), and diagnoses 3× failed tasks (capped at 1 autonomous recovery attempt). |
+| **`zf-orchestrator`** | Planner, Analytics & Recovery | Drafts technical specs (interactive EGM or standalone Auto EGM), runs opt-in tech-debt improvement scans (straight to `Todo`), Scheduled PO Ideation (big-feature vertical slices to `Human: triage`), per-board AI Session Analytics tasks (saving reports to **Agents → Summaries**, filing `P3` workflow tasks in `Human: triage`, and optionally publishing sanitized feature requests to `hotcode-dev/zerofactory`), and diagnoses 3× failed tasks (capped at 1 autonomous recovery attempt). |
 | **`zf-goldfish`** | Spec Auditor | Runs zero-context adversarial reviews on drafted specs, automatically bouncing `REVISION REQUESTED` verdicts back to `zf-orchestrator` (up to 2 rounds) before human sign-off. |
 | **`zf-builder`** | Software Engineer | Implements minimal diffs and tests inside isolated Git worktrees (`~/.zerofactory/workspaces/<board>/worktrees/<task_id>`). |
 | **`zf-reviewer`** | PR Gatekeeper | Reviews opened GitHub PRs in up to 2 thematic rounds (Correctness & Tests ➔ Verification & Polish) before human merge. |
@@ -117,11 +117,12 @@ hermes zerofactory start                            # Start foreground dispatche
 
 # Boards & Tooling
 hermes zerofactory board list
-hermes zerofactory board create <git_url> [--slug <slug>] [--target-branch <branch>] [--quality-mode default|thorough] [--auto-egm on|off]
+hermes zerofactory board create <git_url> [--slug <slug>] [--target-branch <branch>] [--setup-precommit] [--setup-prestart] [--quality-mode default|thorough] [--auto-egm on|off]
 hermes zerofactory board update <slug> [--quality-mode default|thorough] [--auto-egm on|off]
 hermes zerofactory board disable <slug>             # Pause automation & stop running workers
 hermes zerofactory board enable <slug>              # Resume a paused board
 hermes zerofactory setup-repo --board <slug>        # Generate .zerofactory/precommit.sh
+hermes zerofactory setup-prestart --board <slug>    # Generate .zerofactory/prestart.sh
 hermes zerofactory setup-openwiki --board <slug>    # Generate openwiki/ agent docs
 
 # Tasks

@@ -20,6 +20,10 @@ export function EditBoardModal(props) {
     precommitStatus = null,
     isSettingUpPrecommit = false,
     handleTriggerPrecommitSetup = () => {},
+    prestartStatuses = {},
+    prestartStatus = null,
+    isSettingUpPrestart = false,
+    handleTriggerPrestartSetup = () => {},
     openwikiStatuses = {},
     openwikiStatus = null,
     isSettingUpOpenwiki = false,
@@ -57,6 +61,11 @@ export function EditBoardModal(props) {
   const getRepoPrecommit = (alias) => {
     if (precommitStatuses && precommitStatuses[alias]) return precommitStatuses[alias];
     return precommitStatus;
+  };
+
+  const getRepoPrestart = (alias) => {
+    if (prestartStatuses && prestartStatuses[alias]) return prestartStatuses[alias];
+    return prestartStatus;
   };
 
   const getRepoOpenwiki = (alias) => {
@@ -119,6 +128,7 @@ export function EditBoardModal(props) {
             { className: "space-y-3.5" },
             repos.map((r, idx) => {
               const pStatus = getRepoPrecommit(r.repo_alias);
+              const psStatus = getRepoPrestart(r.repo_alias);
               const wStatus = getRepoOpenwiki(r.repo_alias);
               const gStatus = getRepoGhIssues(r.repo_alias);
 
@@ -275,6 +285,46 @@ export function EditBoardModal(props) {
                       isSettingUpPrecommit
                         ? "Initiating..."
                         : (pStatus && pStatus.has_precommit ? "🔄 Regenerate" : "⚡ Setup Precommit")
+                    )
+                  ),
+
+                  // Pre-Start
+                  React.createElement(
+                    "div",
+                    { className: "flex items-center justify-between gap-2 text-xs" },
+                    React.createElement(
+                      "div",
+                      { className: "min-w-0 flex items-center gap-2" },
+                      React.createElement("span", { className: "font-medium text-slate-300 text-xs shrink-0" }, "🚀 Pre-Start:"),
+                      React.createElement(
+                        "span",
+                        {
+                          className:
+                            "px-2 py-0.5 rounded text-[10px] font-semibold " +
+                            (psStatus && psStatus.has_prestart
+                              ? "bg-emerald-950/80 text-emerald-300 border border-emerald-800/60"
+                              : psStatus && psStatus.pending_task_id
+                              ? "bg-sky-950/80 text-sky-300 border border-sky-800/60"
+                              : "bg-slate-900/90 text-slate-300 border border-slate-700/80")
+                        },
+                        psStatus && psStatus.has_prestart
+                          ? "Configured ✓"
+                          : psStatus && psStatus.pending_task_id
+                          ? "Setup in Progress ⏳"
+                          : "Not Configured (Optional)"
+                      )
+                    ),
+                    React.createElement(
+                      "button",
+                      {
+                        type: "button",
+                        disabled: isSettingUpPrestart,
+                        onClick: () => handleTriggerPrestartSetup(editBoardForm.slug, r.repo_alias),
+                        className: "px-2.5 py-1 rounded text-[11px] font-medium text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                      },
+                      isSettingUpPrestart
+                        ? "Initiating..."
+                        : (psStatus && psStatus.has_prestart ? "🔄 Regenerate" : "🚀 Setup Prestart")
                     )
                   ),
 

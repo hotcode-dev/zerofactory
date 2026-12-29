@@ -50,43 +50,47 @@ try:
     from ..summary_service import (
         OVERVIEW_SUMMARY_JOB_ID,
         SESSION_ANALYTICS_JOB_ID,
+        SESSION_ANALYTICS_JOB_PREFIX,
+        create_session_analytics_task,
+        evaluate_board_session_analytics_wake_gate,
         evaluate_overview_summary_wake_gate,
-        evaluate_session_analytics_wake_gate,
+        find_active_session_analytics_task,
         generate_overview_summary,
+        get_board_session_analytics_config,
         get_overview_summary_config,
-        get_session_analytics_config,
-        is_session_analytics_running,
-        run_session_analytics,
+        session_analytics_job_id,
     )
 except (ImportError, ValueError):
-    from db import get_db_conn, init_db, row_to_dict  # type: ignore
-    from memory_service import (  # type: ignore
+    from dashboard.db import get_db_conn, init_db, row_to_dict  # type: ignore
+    from dashboard.memory_service import (  # type: ignore
         AUTO_REFLECT_DEFAULT_COOLDOWN_HOURS,
         evaluate_auto_reflect_wake_gate,
         get_active_reflect_boards,
         get_auto_reflect_config,
         spawn_board_auto_reflect,
     )
-    from openwiki_service import (  # type: ignore
+    from dashboard.openwiki_service import (  # type: ignore
         OPENWIKI_DEFAULT_COOLDOWN_HOURS,
         evaluate_openwiki_wake_gate,
         get_openwiki_cron_config,
         run_openwiki_sync_for_board,
     )
-    from models import (  # type: ignore
+    from dashboard.models import (  # type: ignore
         CronJobUpdate,
         CronToggleRequest,
     )
-    from summary_service import (  # type: ignore
+    from dashboard.summary_service import (  # type: ignore
         OVERVIEW_SUMMARY_JOB_ID,
         SESSION_ANALYTICS_JOB_ID,
+        SESSION_ANALYTICS_JOB_PREFIX,
+        create_session_analytics_task,
+        evaluate_board_session_analytics_wake_gate,
         evaluate_overview_summary_wake_gate,
-        evaluate_session_analytics_wake_gate,
+        find_active_session_analytics_task,
         generate_overview_summary,
+        get_board_session_analytics_config,
         get_overview_summary_config,
-        get_session_analytics_config,
-        is_session_analytics_running,
-        run_session_analytics,
+        session_analytics_job_id,
     )
 
 try:
@@ -282,51 +286,7 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
         }
     )
 
-    # 1c. Native AI Session Analytics job (opt-in, wake-gated)
-    sa_cfg = get_session_analytics_config(cursor)
-    sa_enabled = bool(sa_cfg.get("enabled", False))
-    sa_hours = int(sa_cfg.get("interval_hours") or 24)
-    sa_last_ts = int(sa_cfg.get("last_run_at") or 0)
-    sa_last_iso = (
-        datetime.fromtimestamp(sa_last_ts, tz=timezone.utc).isoformat()
-        if sa_last_ts > 0
-        else None
-    )
-    sa_running = is_session_analytics_running()
-    sa_gate_ok, sa_skip = (
-        (False, "already_running")
-        if sa_running
-        else evaluate_session_analytics_wake_gate(
-            cursor, now_ts, skip_session_probe=True
-        )
-    )
-    jobs.append(
-        {
-            "id": SESSION_ANALYTICS_JOB_ID,
-            "name": "AI Session Analytics & Workflow Advisor",
-            "category": "core",
-            "description": (
-                "Analyzes local Hermes AI sessions (tokens, turns, tool errors, retries) to surface "
-                "Zero Factory platform and per-board/repo workflow improvements"
-            ),
-            "schedule": {"kind": "interval", "minutes": sa_hours * 60},
-            "schedule_display": f"Every {sa_hours}h (wake-gated)",
-            "interval_hours": sa_hours,
-            "enabled": sa_enabled,
-            "state": "running"
-            if sa_running
-            else ("active" if sa_enabled else "paused"),
-            "status": "running" if sa_running else "idle",
-            "last_status": "running"
-            if sa_running
-            else (sa_cfg.get("last_status") or ("ok" if sa_last_iso else "idle")),
-            "last_error": sa_cfg.get("last_error"),
-            "suppression_reason": None if sa_gate_ok else sa_skip,
-            "last_run_at": sa_last_iso,
-        }
-    )
-
-    # 2. Per-board improvement scanners, PO ideation, OpenWiki sync, and memory reflect (active boards only)
+    # 2. Per-board improvement scanners, PO ideation, OpenWiki sync, memory reflect, and AI Session Analytics (active boards only)
     try:
         try:
             cursor.execute(
@@ -684,6 +644,82 @@ def _list_builtin_jobs_with_conn(conn: sqlite3.Connection) -> List[Dict[str, Any
             }
         )
 
+        # Per-board AI Session Analytics & Workflow Advisor (inherits shared global config, creates zf-orchestrator task)
+        sa_job_id = session_analytics_job_id(slug)
+        sa_cfg = get_board_session_analytics_config(slug, cursor=cursor)
+        sa_enabled = bool(sa_cfg.get("enabled", False))
+        sa_hours = int(sa_cfg.get("interval_hours") or 24)
+        sa_last_ts = int(sa_cfg.get("last_run_at") or 0)
+        sa_last_iso = (
+            datetime.fromtimestamp(sa_last_ts, tz=timezone.utc).isoformat()
+            if sa_last_ts > 0
+            else None
+        )
+        sa_status = "idle"
+        sa_last_status = str(
+            sa_cfg.get("last_status") or ("ok" if sa_last_iso else "idle")
+        )
+        sa_last_error: str | None = sa_cfg.get("last_error")
+        sa_suppression_reason: str | None = None
+
+        active_sa = find_active_session_analytics_task(cursor, slug)
+        if active_sa:
+            sa_task_st = str(active_sa.get("status") or "").lower()
+            sa_tid = str(active_sa.get("task_id") or "")
+            if sa_task_st == "running":
+                sa_status = "running"
+                sa_last_status = "running"
+                sa_suppression_reason = f"active_task:{sa_tid}:running"
+            elif sa_task_st in ("todo", "triage"):
+                sa_status = "queued"
+                sa_last_status = "queued"
+                sa_suppression_reason = f"active_task:{sa_tid}:{sa_task_st}"
+            elif sa_task_st == "blocked":
+                sa_status = "idle"
+                sa_last_status = "failed"
+                sa_suppression_reason = f"active_task:{sa_tid}:blocked"
+                if not sa_last_error:
+                    sa_last_error = f"Analytics task {sa_tid} is blocked"
+        else:
+            sa_gate_ok, sa_skip = evaluate_board_session_analytics_wake_gate(
+                cursor, slug, now_ts, skip_session_probe=True
+            )
+            if not sa_gate_ok and sa_skip:
+                sa_suppression_reason = sa_skip
+
+        jobs.append(
+            {
+                "id": sa_job_id,
+                "name": f"{slug}: AI Session Analytics",
+                "category": "session_analytics",
+                "board_slug": slug,
+                "description": (
+                    f"Queues a daily zf-orchestrator analytics task for {slug} to inspect AI session telemetry, "
+                    "save a summary report, file P3 board workflow tasks in Human: triage, and optionally propose "
+                    "Zero Factory feature requests when auto-create GitHub issues is enabled"
+                ),
+                "schedule": {
+                    "kind": "interval",
+                    "hours": sa_hours,
+                    "minutes": sa_hours * 60,
+                },
+                "schedule_display": f"Every {sa_hours}h (wake-gated)",
+                "interval_hours": sa_hours,
+                "enabled": sa_enabled,
+                "custom_config": bool(sa_cfg.get("custom_config", False)),
+                "state": "running"
+                if sa_status == "running"
+                else ("scheduled" if sa_enabled else "paused"),
+                "status": sa_status,
+                "last_status": sa_last_status,
+                "last_error": sa_last_error,
+                "last_run_at": sa_last_iso,
+                "suppression_reason": sa_suppression_reason,
+                "active_task_id": active_sa.get("task_id") if active_sa else None,
+                "workdir": slug,
+            }
+        )
+
     return jobs
 
 
@@ -751,27 +787,72 @@ def trigger_builtin_job(job_id: str) -> Dict[str, Any]:
         except Exception as e:
             return {"ok": False, "error": f"Overview summary error: {e}"}
 
-    if job_id == SESSION_ANALYTICS_JOB_ID:
+    if job_id.startswith(SESSION_ANALYTICS_JOB_PREFIX):
+        slug = job_id.replace(SESSION_ANALYTICS_JOB_PREFIX, "")
+        disabled_err = _check_board_enabled_for_job(slug)
+        if disabled_err is not None:
+            return disabled_err
         try:
-            res = run_session_analytics(force=True, persist=True)
+            res = create_session_analytics_task(slug, manual=True, actor="user")
             if not res.get("ok"):
                 return {
                     "ok": False,
-                    "status_code": 502,
-                    "error": res.get("error", "AI Session Analytics failed"),
+                    "error": res.get(
+                        "error", "AI Session Analytics task creation failed"
+                    ),
                 }
-            if res.get("skipped"):
+            if res.get("created"):
+                try:
+                    from dispatcher import trigger_async_dispatch
+
+                    if not os.environ.get(
+                        "ZEROFACTORY_SKIP_DISPATCHER"
+                    ) and not os.environ.get("ZEROFACTORY_DISABLE_DISPATCHER"):
+                        trigger_async_dispatch(reason=f"cron_session_analytics:{slug}")
+                except Exception:
+                    pass
+            return res
+        except Exception as e:
+            return {"ok": False, "error": f"AI Session Analytics error: {e}"}
+
+    if job_id == SESSION_ANALYTICS_JOB_ID:
+        # Legacy alias: queue analytics tasks for all active boards
+        try:
+            with get_db_conn() as conn:
+                try:
+                    rows = conn.execute(
+                        "SELECT slug FROM boards WHERE COALESCE(enabled, 1) != 0 ORDER BY slug ASC"
+                    ).fetchall()
+                except Exception:
+                    rows = conn.execute(
+                        "SELECT slug FROM boards ORDER BY slug ASC"
+                    ).fetchall()
+                slugs = [str(r[0]) for r in rows if r[0]]
+            created = []
+            for s in slugs:
+                r = create_session_analytics_task(s, manual=True, actor="user")
+                if r.get("created"):
+                    created.append(r["task_id"])
+            if created:
+                try:
+                    from dispatcher import trigger_async_dispatch
+
+                    if not os.environ.get(
+                        "ZEROFACTORY_SKIP_DISPATCHER"
+                    ) and not os.environ.get("ZEROFACTORY_DISABLE_DISPATCHER"):
+                        trigger_async_dispatch(reason="cron_session_analytics:all")
+                except Exception:
+                    pass
                 return {
                     "ok": True,
-                    "skipped": True,
-                    "suppression_reason": res.get("reason"),
-                    "message": res.get("message") or "AI Session Analytics skipped",
+                    "created": True,
+                    "task_ids": created,
+                    "message": f"Queued {len(created)} AI Session Analytics task(s): {', '.join(created)}",
                 }
-            rep = res.get("report") or {}
             return {
                 "ok": True,
-                "report": rep,
-                "message": rep.get("headline") or "AI Session Analytics completed",
+                "skipped": True,
+                "message": "No new AI Session Analytics tasks queued (already active or no active boards).",
             }
         except Exception as e:
             return {"ok": False, "error": f"AI Session Analytics error: {e}"}
@@ -999,6 +1080,17 @@ def update_builtin_job(job_id: str, update_data: Dict[str, Any]) -> Dict[str, An
                     "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('overview_summary_interval_hours', ?, ?)",
                     (str(hours), now),
                 )
+        elif job_id.startswith(SESSION_ANALYTICS_JOB_PREFIX):
+            slug = job_id.replace(SESSION_ANALYTICS_JOB_PREFIX, "")
+            hours_val = update_data.get("interval_hours")
+            if hours_val is None and update_data.get("minutes") is not None:
+                hours_val = max(1, round(int(update_data["minutes"]) / 60))
+            if hours_val is not None:
+                hours = max(1, min(168, int(hours_val)))
+                conn.execute(
+                    "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
+                    (f"session_analytics_interval_hours_{slug}", str(hours), now),
+                )
         elif job_id == SESSION_ANALYTICS_JOB_ID:
             hours_val = update_data.get("interval_hours")
             if hours_val is None and update_data.get("minutes") is not None:
@@ -1115,6 +1207,17 @@ def reset_builtin_job(job_id: str) -> Dict[str, Any]:
                     ("overview_summary_last_run_at",),
                     ("overview_summary_last_status",),
                     ("overview_summary_last_error",),
+                ],
+            )
+        elif job_id.startswith(SESSION_ANALYTICS_JOB_PREFIX):
+            slug = job_id.replace(SESSION_ANALYTICS_JOB_PREFIX, "")
+            conn.executemany(
+                "DELETE FROM settings WHERE key = ?",
+                [
+                    (f"session_analytics_interval_hours_{slug}",),
+                    (f"session_analytics_last_run_at_{slug}",),
+                    (f"session_analytics_last_status_{slug}",),
+                    (f"session_analytics_last_error_{slug}",),
                 ],
             )
         elif job_id == SESSION_ANALYTICS_JOB_ID:

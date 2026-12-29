@@ -497,6 +497,9 @@ def spawn_agent_worker(
 
         target_repos_val = task_meta.get("target_repos") or []
         is_recovery = task_meta.get("triage_phase") == "recovery"
+        is_session_analytics = (
+            str(task_meta.get("source") or "").strip().lower() == "session_analytics"
+        )
         is_auto_egm = bool(task_meta.get("auto_egm"))
         is_egm = bool(
             task_meta.get("egm")
@@ -516,7 +519,114 @@ def spawn_agent_worker(
             else ""
         )
 
-        if is_recovery:
+        if is_session_analytics:
+            sa_board = str(
+                task_meta.get("board_slug") or board_slug or "default"
+            ).strip()
+            sa_hours = int(task_meta.get("window_hours") or 24)
+            sa_digest_json = "{}"
+            auto_gh_issues = False
+            try:
+                from dashboard.summary_service import (
+                    ANALYTICS_DIGEST_MAX_BYTES,
+                    build_session_analytics_digest,
+                )
+
+                _db = Path(os.environ.get("ZEROFACTORY_DB") or get_db_path())
+                if _db.exists():
+                    with sqlite3.connect(str(_db), timeout=5.0) as _sc:
+                        _sc.row_factory = sqlite3.Row
+                        _now_ts = int(time.time())
+                        _digest = build_session_analytics_digest(
+                            _sc,
+                            _now_ts - sa_hours * 3600,
+                            _now_ts,
+                            board_slug=sa_board,
+                        )
+                        sa_digest_json = json.dumps(_digest, ensure_ascii=False)
+                        if (
+                            len(sa_digest_json.encode("utf-8"))
+                            > ANALYTICS_DIGEST_MAX_BYTES
+                        ):
+                            _trimmed = dict(_digest)
+                            _trimmed["top_token_sessions"] = (
+                                _digest.get("top_token_sessions") or []
+                            )[:8]
+                            _trimmed["friction_samples"] = (
+                                _digest.get("friction_samples") or []
+                            )[:8]
+                            sa_digest_json = json.dumps(_trimmed, ensure_ascii=False)[
+                                :ANALYTICS_DIGEST_MAX_BYTES
+                            ]
+                        try:
+                            from settings import load_settings as _load_zf_settings
+
+                            auto_gh_issues = bool(
+                                _load_zf_settings(_sc).get(
+                                    "auto_create_github_issues", False
+                                )
+                            )
+                        except Exception:
+                            auto_gh_issues = False
+            except Exception as _sa_e:
+                _log.debug("Could not build analytics digest for prompt: %s", _sa_e)
+
+            platform_step = (
+                "4. OPTIONAL ZERO FACTORY PLATFORM FEATURE REQUEST (`auto_create_github_issues` IS ENABLED):\n"
+                "   - If telemetry reveals a genuine, concrete Zero Factory platform improvement (dispatcher loop, prestart/precommit handling, prompt/turn budget, context efficiency — NOT board-specific code), file AT MOST 1 sanitized feature request on `hotcode-dev/zerofactory`:\n"
+                f'     `hermes zerofactory request-feature --task {task_id} --board {sa_board} --title "<concise feature title>" --body "<grounded telemetry evidence + proposed improvement>"`\n'
+                "   - Capture the returned GitHub issue URL (if created) and include it as `issue_url` on the corresponding platform finding in your analytics report.\n\n"
+                if auto_gh_issues
+                else (
+                    "4. OPTIONAL ZERO FACTORY PLATFORM FINDINGS (`auto_create_github_issues` IS DISABLED):\n"
+                    '   - You may still include concrete `scope: "platform"` findings inside your `record-analytics` JSON report so operators see them in **Agents -> Summaries** (do NOT file external GitHub issues unless the user enables `Auto-Create GitHub Issues`).\n\n'
+                )
+            )
+
+            goal_instructions = (
+                f"Your goal as Orchestrator (Per-Board AI Session Analytics & Workflow Advisor Protocol):\n"
+                f"Analyze local Hermes AI session telemetry and repository workflow tooling for board `{sa_board}` (last {sa_hours}h).\n"
+                f"This is a READ-ONLY analysis task — DO NOT edit source files, DO NOT create git branches/commits/PRs.\n\n"
+                f"### Pre-Digested Telemetry for `{sa_board}` (last {sa_hours}h)\n"
+                f"```json\n{sa_digest_json}\n```\n\n"
+                f"### Required Steps (execute in order before exiting)\n"
+                f"1. VERIFY HOTSPOTS IN REPOSITORY & LOGS:\n"
+                f"   - Inspect `{workdir}` for `.zerofactory/prestart.sh`, `.zerofactory/precommit.sh`, `AGENTS.md`, `openwiki/`, and build/test tooling.\n"
+                f"   - If the telemetry shows high-turn sessions, repeated tool errors, or worker failures, inspect the relevant log tail in `~/.hermes/logs/worker_<task_id>.log` to confirm the exact root cause (never speculate).\n\n"
+                f"2. AUTO-CREATE UP TO 3 HIGH-ROI BOARD WORKFLOW TASKS IN `Human: triage`:\n"
+                f"   - Only for concrete, verified board/repo workflow improvements (e.g. adding `.zerofactory/prestart.sh`, fixing flaky `.zerofactory/precommit.sh`, fixing repeated test/env failures, updating repo instructions).\n"
+                f"   - Create each task with `--source session_analytics_finding` (automatically parks as `P3` in `Human: triage` and dedupes against open tasks):\n"
+                f'     `hermes zerofactory create "<actionable title>" --board {sa_board} --status triage --assignee human --priority P3 --source session_analytics_finding --description "<Problem + Evidence + Suggested Fix>"`\n'
+                f"   - Record each created task ID in `created_task_id` on the corresponding finding.\n\n"
+                f"{platform_step}"
+                f"5. SAVE STRUCTURED ANALYTICS REPORT TO AGENTS -> SUMMARIES:\n"
+                f"   - Write a JSON file (e.g. `/tmp/zf_analytics_{task_id}.json`) with this exact schema:\n"
+                f"     {{\n"
+                f'       "headline": "1 concise operational sentence for {sa_board}",\n'
+                f'       "summary_markdown": "Concise markdown bullets summarizing token efficiency, top hotspots, and improvements (link tasks as [task_id](task://task_id))",\n'
+                f'       "findings": [\n'
+                f"         {{\n"
+                f'           "title": "Actionable title",\n'
+                f'           "scope": "board" | "platform",\n'
+                f'           "board_slug": "{sa_board}" or null if platform,\n'
+                f'           "category": "repo_workflow" | "deterministic_script" | "prompt_tuning" | "token_efficiency" | "zerofactory_platform",\n'
+                f'           "severity": "high" | "medium" | "low",\n'
+                f'           "problem": "What is failing or wasting tokens",\n'
+                f'           "evidence": "Specific metrics, task IDs, or session IDs",\n'
+                f'           "suggested_fix": "Concrete engineering change",\n'
+                f'           "task_ids": ["zf-..."],\n'
+                f'           "session_ids": ["sess-..."],\n'
+                f'           "created_task_id": "optional new triage task id",\n'
+                f'           "issue_url": "optional GitHub feature request URL"\n'
+                f"         }}\n"
+                f"       ]\n"
+                f"     }}\n"
+                f"   - Persist it by running:\n"
+                f"     `hermes zerofactory record-analytics --task {task_id} --board {sa_board} --window-hours {sa_hours} --json-file /tmp/zf_analytics_{task_id}.json`\n\n"
+                f"6. COMPLETE & CLOSE THE ANALYTICS TASK:\n"
+                f"   - Run: `hermes zerofactory move {task_id} done`\n"
+            )
+        elif is_recovery:
             failure_info = json.dumps(task_meta.get("last_worker_failure") or {})
             precommit_err = str(task_meta.get("last_precommit_error") or "None")
             blocked_rsn = str(task_meta.get("blocked_reason") or "Unknown failure")

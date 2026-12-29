@@ -104,6 +104,7 @@ def run_dispatch_cycle(
     po_ideations_triggered = 0
     reflects_triggered = 0
     openwiki_triggered = 0
+    analytics_triggered = 0
     now = int(time.time())
 
     with _dispatcher_lock:
@@ -301,7 +302,10 @@ def run_dispatch_cycle(
                             and assignee not in VALID_TODO_ASSIGNEES
                             and not (
                                 assignee == "zf-orchestrator"
-                                and cand_meta.get("triage_phase") == "recovery"
+                                and (
+                                    cand_meta.get("triage_phase") == "recovery"
+                                    or cand_meta.get("source") == "session_analytics"
+                                )
                             )
                         ):
                             assignee = "zf-builder"
@@ -363,7 +367,21 @@ def run_dispatch_cycle(
                             )
                             continue
 
-                        if not workspace_path or not Path(workspace_path).exists():
+                        is_analytics_task = (
+                            cand_meta.get("source") == "session_analytics"
+                            and assignee == "zf-orchestrator"
+                        )
+                        if is_analytics_task:
+                            # Read-only analysis task: use base repo directory without creating a worktree/branch
+                            repo_for_analytics = _disp.resolve_task_repo_path(
+                                cursor, board_slug, tenant, repo_alias=repo_alias
+                            )
+                            workspace_path = (
+                                str(repo_for_analytics)
+                                if (repo_for_analytics and repo_for_analytics.exists())
+                                else str(Path.home())
+                            )
+                        elif not workspace_path or not Path(workspace_path).exists():
                             wt = _disp.setup_worktree(
                                 cursor,
                                 task_id,
@@ -514,7 +532,8 @@ def run_dispatch_cycle(
                             "default"
                             if (
                                 meta.get("auto_egm")
-                                or meta.get("source") == "po_ideation"
+                                or meta.get("source")
+                                in ("po_ideation", "session_analytics")
                                 or meta.get("docs_only")
                             )
                             else board_quality_mode
@@ -1146,16 +1165,16 @@ def run_dispatch_cycle(
                     # 4e. Wake-gated Deterministic Overview Summary (0 LLM tokens, global)
                     try:
                         from dashboard.summary_service import (
+                            create_session_analytics_task,
+                            evaluate_board_session_analytics_wake_gate,
                             evaluate_overview_summary_wake_gate,
-                            evaluate_session_analytics_wake_gate,
                             generate_overview_summary,
-                            spawn_session_analytics_background,
                         )
                     except Exception:
+                        create_session_analytics_task = None  # type: ignore
+                        evaluate_board_session_analytics_wake_gate = None  # type: ignore
                         evaluate_overview_summary_wake_gate = None  # type: ignore
-                        evaluate_session_analytics_wake_gate = None  # type: ignore
                         generate_overview_summary = None  # type: ignore
-                        spawn_session_analytics_background = None  # type: ignore
 
                     if (
                         evaluate_overview_summary_wake_gate
@@ -1175,22 +1194,46 @@ def run_dispatch_cycle(
                         except Exception as ov_err:
                             _log.warning("Overview summary cron failed: %s", ov_err)
 
-                    # 4f. Wake-gated AI Session Analytics (opt-in, 0 tokens when no new sessions, background thread)
+                    # Commit Step 4a-4e before Step 4f opens short-lived per-board task writes
+                    conn.commit()
+
+                    # 4f. Per-board Wake-gated AI Session Analytics (creates zf-orchestrator task per board)
                     if (
-                        evaluate_session_analytics_wake_gate
-                        and spawn_session_analytics_background
+                        evaluate_board_session_analytics_wake_gate
+                        and create_session_analytics_task
                     ):
-                        try:
-                            sa_ok, _sa_reason = evaluate_session_analytics_wake_gate(
-                                cursor, now
-                            )
-                            if sa_ok:
-                                if spawn_session_analytics_background(db_path=db_path):
-                                    _log.info(
-                                        "Triggered background AI Session Analytics run"
+                        for b_row in b_rows:
+                            board_slug = str(b_row["slug"] or "")
+                            if not board_slug:
+                                continue
+                            try:
+                                sa_ok, _sa_reason = (
+                                    evaluate_board_session_analytics_wake_gate(
+                                        cursor, board_slug, now
                                     )
-                        except Exception as sa_err:
-                            _log.warning("Session analytics cron failed: %s", sa_err)
+                                )
+                                if not sa_ok:
+                                    continue
+                                sa_res = create_session_analytics_task(
+                                    board_slug,
+                                    db_path=db_path,
+                                    now=now,
+                                    manual=False,
+                                    actor="cron",
+                                )
+                                if sa_res.get("created"):
+                                    analytics_triggered += 1
+                                    _log.info(
+                                        "Triggered AI Session Analytics task for board '%s': %s",
+                                        board_slug,
+                                        sa_res.get("message", ""),
+                                    )
+                            except Exception as sa_err:
+                                _log.warning(
+                                    "Session analytics cron failed for board '%s': %s",
+                                    board_slug,
+                                    sa_err,
+                                )
 
                 _record_watchdog_status(db_path, now, status="ok", cursor=cursor)
                 conn.commit()
@@ -1199,7 +1242,7 @@ def run_dispatch_cycle(
                 f"{unblocked} unblocked, {promoted} promoted, {dispatched} dispatched, "
                 f"{reaped} reaped, {prs_opened} PRs, {scans_triggered} scans, "
                 f"{po_ideations_triggered} po_ideations, {reflects_triggered} reflects, "
-                f"{openwiki_triggered} openwiki"
+                f"{openwiki_triggered} openwiki, {analytics_triggered} analytics"
             )
             # Rate-limited heartbeat: repeats of an identical outcome log at most
             # once per interval; any change logs immediately.
@@ -1216,6 +1259,7 @@ def run_dispatch_cycle(
                 "po_ideations_triggered": po_ideations_triggered,
                 "reflects_triggered": reflects_triggered,
                 "openwiki_triggered": openwiki_triggered,
+                "analytics_triggered": analytics_triggered,
                 "message": f"Dispatch cycle complete: {cycle_summary}.",
             }
         except Exception as e:

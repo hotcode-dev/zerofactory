@@ -1,4 +1,4 @@
-"""Shared helpers for dashboard board setup services (precommit, openwiki)."""
+"""Shared helpers for dashboard board setup services (precommit, prestart, openwiki, gh_issues)."""
 
 from __future__ import annotations
 

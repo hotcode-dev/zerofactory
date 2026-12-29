@@ -84,22 +84,6 @@ export function SettingsView(props) {
       step: 60,
       fallback: 900,
       help: "Max idle time with no log output or session update before a worker is reaped. Default: 900 (15 minutes)."
-    },
-    {
-      key: "overview_summary_interval_hours",
-      label: "Overview Summary Window (Hours)",
-      min: 1,
-      step: 1,
-      fallback: 24,
-      help: "Cadence and stats window (1–168 hours) for the deterministic Overview Summary cron (scans, cron runs, tokens). Default: 24."
-    },
-    {
-      key: "session_analytics_interval_hours",
-      label: "AI Session Analytics Window (Hours)",
-      min: 1,
-      step: 1,
-      fallback: 24,
-      help: "Cadence and analysis window (1–168 hours) for the opt-in AI Session Analytics cron. Default: 24."
     }
   ];
 
@@ -114,9 +98,9 @@ export function SettingsView(props) {
     {
       key: "session_analytics_enabled",
       icon: "🔬",
-      label: "AI Session Analytics & Workflow Advisor (Opt-In)",
+      label: "AI Session Analytics & Workflow Advisor (Shared Global Default)",
       checked: Boolean(settingsForm.session_analytics_enabled),
-      desc: "Periodically analyze local Hermes profile sessions (tokens, tool errors, retries) to propose Zero Factory platform and per-board/repo workflow improvements in Agents -> Summaries."
+      desc: "Shared default for per-board daily analytics tasks (override per board in Cron). Queues a read-only zf-orchestrator task per board to analyze sessions, save reports in Agents -> Summaries, and create P3 follow-up tasks in Human: triage."
     },
     {
       key: "auto_record_memory",
@@ -135,9 +119,9 @@ export function SettingsView(props) {
     {
       key: "auto_create_github_issues",
       icon: "🐙",
-      label: "Auto-Create GitHub Defect Issues",
+      label: "Auto-Create GitHub Issues (Defects & Feature Requests)",
       checked: Boolean(settingsForm.auto_create_github_issues),
-      desc: "Automatically publish GitHub issues on hotcode-dev/zerofactory when internal platform defects are reported."
+      desc: "Automatically publish sanitized bug reports (on platform defects) and feature requests (from AI Session Analytics platform findings) to hotcode-dev/zerofactory."
     }
   ];
 

@@ -89,6 +89,7 @@ try:
         TaskRecoverRequest,
         TaskRejectRequest,
         TaskReportBugRequest,
+        TaskRequestFeatureRequest,
         TaskSplitRequest,
         TaskTriageRequest,
         TaskUpdate,
@@ -127,6 +128,7 @@ except (ImportError, ValueError):
         TaskRecoverRequest,
         TaskRejectRequest,
         TaskReportBugRequest,
+        TaskRequestFeatureRequest,
         TaskSplitRequest,
         TaskTriageRequest,
         TaskUpdate,
@@ -351,10 +353,11 @@ def create_task(req: TaskCreate):
     is_po_ideation = req_source == "po_ideation" or (
         not req_source and os.environ.get("ZEROFACTORY_PO_IDEATION") == "1"
     )
+    is_analytics_finding = req_source == "session_analytics_finding"
     is_direct_build_source = req_source in ("idle_scanner", "openwiki_sync") or (
         not req_source and os.environ.get("ZEROFACTORY_IDLE_SCAN") == "1"
     )
-    if is_po_ideation:
+    if is_po_ideation or is_analytics_finding:
         status_val = "triage"
         priority_val = "P3"
         assignee_val = "human"
@@ -397,6 +400,20 @@ def create_task(req: TaskCreate):
                 )
             row = cursor.fetchone()
             board_slug = row[0] if row else ""
+
+        if is_analytics_finding and board_slug:
+            # Deduplicate analytics follow-up findings against existing open tasks on the board
+            norm_title = normalize_memory_content(req.title)
+            cursor.execute(
+                "SELECT id, title, status FROM tasks WHERE board_slug = ? AND status != 'done'",
+                (board_slug,),
+            )
+            for _erow in cursor.fetchall():
+                if normalize_memory_content(str(_erow["title"] or "")) == norm_title:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"Duplicate open analytics finding on board '{board_slug}' ({_erow['id']})",
+                    )
 
         if is_po_ideation and board_slug:
             # 1. Enforce 1-unapproved-PO-proposal cap on board atomically
@@ -533,6 +550,7 @@ def create_task(req: TaskCreate):
             and assignee_val == "human"
             and not is_external_task
             and not is_direct_build_source
+            and not is_analytics_finding
             and is_board_enabled(cursor, board_slug)
             and get_board_auto_egm_enabled(cursor, board_slug)
         ):
@@ -2552,6 +2570,308 @@ def report_task_bug(task_id: str, req: TaskReportBugRequest):
         "task_id": task_id,
         "message": f"Bug reported to {ZEROFACTORY_REPO}: {issue_url}",
     }
+
+
+def create_zerofactory_feature_request(
+    *,
+    title: str,
+    body: str | None = None,
+    task_id: str | None = None,
+    board_slug: str | None = None,
+    actor: str | None = None,
+    create_issue: bool | None = None,
+) -> dict[str, Any]:
+    """File a sanitized feature request on ``hotcode-dev/zerofactory`` (reusing ``auto_create_github_issues``)."""
+    import subprocess
+
+    init_db()
+    now = int(time.time())
+    eff_actor = actor or get_active_profile() or "user"
+    raw_title = (title or "").strip()
+    if len(raw_title) < 5:
+        raise HTTPException(
+            status_code=400,
+            detail="Feature request title must be at least 5 characters",
+        )
+
+    with get_db_conn() as conn:
+        cursor = conn.cursor()
+        task: dict[str, Any] | None = None
+        meta: dict[str, Any] = {}
+        eff_board = (board_slug or "").strip() or "all"
+        if task_id:
+            cursor.execute("SELECT * FROM tasks WHERE id = ?", (task_id,))
+            task_row = cursor.fetchone()
+            if not task_row:
+                raise HTTPException(
+                    status_code=404, detail=f"Task '{task_id}' not found"
+                )
+            task = row_to_dict(task_row)
+            meta = _parse_task_meta(task)
+            if not board_slug and task.get("board_slug"):
+                eff_board = str(task.get("board_slug"))
+
+        settings = load_settings(conn)
+        should_create_issue = (
+            create_issue
+            if create_issue is not None
+            else bool(settings.get("auto_create_github_issues", False))
+        )
+
+        if not should_create_issue:
+            if task_id:
+                comment_body = (
+                    f"✨ **[Zero Factory Feature Request Recorded Locally]** Suggested by `{eff_actor}`: **{raw_title}**\n\n"
+                    f"{(body or 'No additional description provided.').strip()}\n\n"
+                    f"*(GitHub issue creation skipped: global `auto_create_github_issues` is disabled)*"
+                )
+                cursor.execute(
+                    "INSERT INTO task_comments (task_id, author, body, created_at) VALUES (?, ?, ?, ?)",
+                    (task_id, eff_actor, comment_body, now),
+                )
+                reqs = list(meta.get("zf_feature_requests") or [])
+                reqs.append(
+                    {
+                        "title": raw_title,
+                        "reported_at": now,
+                        "reported_by": eff_actor,
+                        "issue_created": False,
+                    }
+                )
+                meta["zf_feature_requests"] = reqs[-10:]
+                cursor.execute(
+                    "UPDATE tasks SET metadata = ?, updated_at = ? WHERE id = ?",
+                    (json.dumps(meta), now, task_id),
+                )
+                log_activity(
+                    conn,
+                    task_id,
+                    eff_actor,
+                    "zf_feature_recorded",
+                    f"Zero Factory feature request recorded locally: {raw_title}",
+                )
+                conn.commit()
+            return {
+                "ok": True,
+                "duplicate": False,
+                "issue_created": False,
+                "issue_url": None,
+                "task_id": task_id,
+                "message": (
+                    f"Feature request recorded locally: '{raw_title}' "
+                    "(enable Auto-Create GitHub Issues in Settings or pass --create-issue to publish)."
+                ),
+            }
+
+        # Check open issues in ZEROFACTORY_REPO to prevent duplicates
+        existing_url = None
+        try:
+            res = subprocess.run(
+                [
+                    "gh",
+                    "issue",
+                    "list",
+                    "--repo",
+                    ZEROFACTORY_REPO,
+                    "--state",
+                    "open",
+                    "--limit",
+                    "40",
+                    "--json",
+                    "number,title,url",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                issues = json.loads(res.stdout)
+
+                def _strip_prefix(s: str) -> str:
+                    t = (s or "").strip().lower()
+                    for pfx in ("[feature]:", "[enhancement]:", "[bug]:"):
+                        if t.startswith(pfx):
+                            return t[len(pfx) :].strip()
+                    return t
+
+                target_norm = _strip_prefix(raw_title)
+                for iss in issues:
+                    iss_norm = _strip_prefix(iss.get("title") or "")
+                    if iss_norm == target_norm or (
+                        len(target_norm) > 15 and target_norm in iss_norm
+                    ):
+                        existing_url = iss.get("url")
+                        break
+        except Exception as e:
+            _log.debug(
+                "Failed checking existing feature issues on %s: %s",
+                ZEROFACTORY_REPO,
+                e,
+            )
+
+        if existing_url:
+            if task_id:
+                comment_body = f"ℹ️ **[Zero Factory Feature Already Tracked]** Similar open issue detected on `{ZEROFACTORY_REPO}`: {existing_url}"
+                cursor.execute(
+                    "INSERT INTO task_comments (task_id, author, body, created_at) VALUES (?, ?, ?, ?)",
+                    (task_id, eff_actor, comment_body, now),
+                )
+                reqs = list(meta.get("zf_feature_requests") or [])
+                reqs.append(
+                    {
+                        "title": raw_title,
+                        "issue_url": existing_url,
+                        "duplicate": True,
+                        "reported_at": now,
+                        "issue_created": False,
+                    }
+                )
+                meta["zf_feature_requests"] = reqs[-10:]
+                cursor.execute(
+                    "UPDATE tasks SET metadata = ?, updated_at = ? WHERE id = ?",
+                    (json.dumps(meta), now, task_id),
+                )
+                conn.commit()
+            return {
+                "ok": True,
+                "duplicate": True,
+                "issue_created": False,
+                "issue_url": existing_url,
+                "task_id": task_id,
+                "message": f"Matching feature request already open on {ZEROFACTORY_REPO}: {existing_url}",
+            }
+
+        issue_title = (
+            raw_title
+            if raw_title.lower().startswith("[feature]:")
+            else f"[Feature]: {raw_title}"
+        )
+        body_lines = [
+            "### Problem / Telemetry Evidence",
+            "",
+            f"Proposed by Zero Factory AI Session Analytics & Workflow Advisor (`{eff_actor}`).",
+            "",
+            f"- **Source Board:** `{eff_board}`",
+        ]
+        if task_id:
+            body_lines.append(f"- **Analytics Task ID:** `{task_id}`")
+        body_lines.extend(
+            [
+                "",
+                "### Proposed Improvement",
+                "",
+                (body or raw_title).strip(),
+                "",
+                "### Origin",
+                "",
+                "- Auto-generated sanitized feature request from Zero Factory AI Session Analytics (`auto_create_github_issues` enabled).",
+                "",
+            ]
+        )
+        full_body = _sanitize_defect_body("\n".join(body_lines))
+
+        issue_url = None
+        try:
+            cmd = [
+                "gh",
+                "issue",
+                "create",
+                "--repo",
+                ZEROFACTORY_REPO,
+                "--title",
+                issue_title,
+                "--label",
+                "enhancement,zerofactory",
+                "--body",
+                full_body,
+            ]
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+            if res.returncode == 0:
+                for line in res.stdout.splitlines():
+                    line = line.strip()
+                    if line.startswith("http"):
+                        issue_url = line
+                        break
+                if not issue_url and res.stdout.strip():
+                    issue_url = res.stdout.strip()
+            else:
+                _log.warning("gh issue create (feature) failed: %s", res.stderr)
+        except Exception as e:
+            _log.warning("gh issue create (feature) raised exception: %s", e)
+
+        if not issue_url:
+            fallback_msg = f"Failed to publish GitHub feature request to {ZEROFACTORY_REPO}. Recorded locally."
+            if task_id:
+                cursor.execute(
+                    "INSERT INTO task_comments (task_id, author, body, created_at) VALUES (?, ?, ?, ?)",
+                    (
+                        task_id,
+                        eff_actor,
+                        f"⚠️ **[Zero Factory Feature Request Recorded Locally]** {fallback_msg}\n\n**{raw_title}**\n{body or ''}",
+                        now,
+                    ),
+                )
+                conn.commit()
+            return {
+                "ok": True,
+                "duplicate": False,
+                "issue_created": False,
+                "issue_url": None,
+                "task_id": task_id,
+                "message": fallback_msg,
+            }
+
+        if task_id:
+            comment_body = f"✨ **[Zero Factory Feature Request Filed]** Created on `{ZEROFACTORY_REPO}`: {issue_url}"
+            cursor.execute(
+                "INSERT INTO task_comments (task_id, author, body, created_at) VALUES (?, ?, ?, ?)",
+                (task_id, eff_actor, comment_body, now),
+            )
+            reqs = list(meta.get("zf_feature_requests") or [])
+            reqs.append(
+                {
+                    "title": raw_title,
+                    "issue_url": issue_url,
+                    "reported_at": now,
+                    "issue_created": True,
+                }
+            )
+            meta["zf_feature_requests"] = reqs[-10:]
+            cursor.execute(
+                "UPDATE tasks SET metadata = ?, updated_at = ? WHERE id = ?",
+                (json.dumps(meta), now, task_id),
+            )
+            log_activity(
+                conn,
+                task_id,
+                eff_actor,
+                "zf_feature_requested",
+                f"Feature request filed on {ZEROFACTORY_REPO}: {issue_url}",
+            )
+            conn.commit()
+
+    return {
+        "ok": True,
+        "duplicate": False,
+        "issue_created": True,
+        "issue_url": issue_url,
+        "task_id": task_id,
+        "message": f"Feature request filed on {ZEROFACTORY_REPO}: {issue_url}",
+    }
+
+
+@router.post("/tasks/{task_id}/request-feature")
+@router.put("/tasks/{task_id}/request-feature")
+def request_task_feature(task_id: str, req: TaskRequestFeatureRequest):
+    """File a sanitized feature request on hotcode-dev/zerofactory/issues (reusing auto_create_github_issues)."""
+    return create_zerofactory_feature_request(
+        title=req.title,
+        body=req.body,
+        task_id=task_id,
+        board_slug=req.board_slug,
+        actor=req.actor,
+        create_issue=req.create_issue,
+    )
 
 
 @router.post("/tasks/{task_id}/approve")

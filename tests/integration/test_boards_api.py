@@ -134,6 +134,62 @@ def test_create_board_with_auto_setup(api_client: TestClient):
     assert data["setup_task_id"] is not None
 
 
+def test_board_prestart_endpoints(api_client: TestClient):
+    """Verify prestart-status and setup-prestart API endpoints."""
+    create_res = api_client.post(
+        "/api/plugins/zerofactory/boards",
+        json={
+            "git_url": "https://github.com/prestart-org/repo-ps.git",
+            "auto_setup_precommit": False,
+            "auto_setup_prestart": False,
+        },
+    )
+    assert create_res.status_code == 200
+    slug = create_res.json()["slug"]
+
+    status_res = api_client.get(
+        f"/api/plugins/zerofactory/boards/{slug}/prestart-status"
+    )
+    assert status_res.status_code == 200
+    status_data = status_res.json()
+    assert status_data["ok"] is True
+    assert status_data["has_prestart"] is False
+    assert status_data["pending_task_id"] is None
+
+    setup_res = api_client.post(
+        f"/api/plugins/zerofactory/boards/{slug}/setup-prestart"
+    )
+    assert setup_res.status_code == 200
+    setup_data = setup_res.json()
+    assert setup_data["ok"] is True
+    task_id = setup_data["task_id"]
+    assert task_id is not None
+
+    status_res2 = api_client.get(
+        f"/api/plugins/zerofactory/boards/{slug}/prestart-status"
+    )
+    assert status_res2.status_code == 200
+    status_data2 = status_res2.json()
+    assert status_data2["pending_task_id"] == task_id
+
+
+def test_create_board_with_auto_setup_prestart(api_client: TestClient):
+    """Verify board creation with auto_setup_prestart=True generates prestart setup task."""
+    res = api_client.post(
+        "/api/plugins/zerofactory/boards",
+        json={
+            "git_url": "https://github.com/auto-prestart-org/repo-ps-auto.git",
+            "auto_setup_precommit": False,
+            "auto_setup_prestart": True,
+        },
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["ok"] is True
+    assert "prestart_setup_task_id" in data
+    assert data["prestart_setup_task_id"] is not None
+
+
 def test_board_openwiki_endpoints(api_client: TestClient):
     """Verify GET openwiki-status and POST setup-openwiki integration."""
     # Create board
@@ -210,6 +266,14 @@ def test_board_status_endpoints_do_not_clone(api_client: TestClient, monkeypatch
     precommit_data = precommit_res.json()
     assert precommit_data["ok"] is True
     assert precommit_data["has_precommit"] is False
+
+    prestart_res = api_client.get(
+        f"/api/plugins/zerofactory/boards/{slug}/prestart-status"
+    )
+    assert prestart_res.status_code == 200
+    prestart_data = prestart_res.json()
+    assert prestart_data["ok"] is True
+    assert prestart_data["has_prestart"] is False
 
     openwiki_res = api_client.get(
         f"/api/plugins/zerofactory/boards/{slug}/openwiki-status"

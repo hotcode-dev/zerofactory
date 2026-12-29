@@ -78,7 +78,7 @@ Zero Factory organizes work into **Project Boards** that contain one or more equ
   - `enabled`: Active/paused flag (`1`/`0`, default `1`). Setting `enabled=0` (via Dashboard or `hermes zerofactory board disable <slug>`) immediately stops running task workers and background scans, skips the board across all dispatcher/cron/OpenWiki cycles, and hides its tasks from the **All Boards** view and its per-board jobs from **Cron** without deleting tasks, memories, or configuration.
 - **Equal Peer Repositories (`board_repositories`)**:
   - Each repository is an equal first-class peer (`board_slug`, `repo_alias`, `git_url`, `target_branch`, `additional_reviewer_usernames`).
-  - Every repository features independent configuration: custom target branch (default `main`), trusted reviewers, independent precommit verification (`.zerofactory/precommit.sh`), independent OpenWiki machine-readable docs (`openwiki/`), and GitHub issue templates.
+  - Every repository features independent configuration: custom target branch (default `main`), trusted reviewers, independent precommit verification (`.zerofactory/precommit.sh`), opt-in worktree pre-start bootstrap (`.zerofactory/prestart.sh`), independent OpenWiki machine-readable docs (`openwiki/`), and GitHub issue templates.
   - Tasks declare both `board_slug` and `repo_alias`. Sibling repositories on the board check out side-by-side in workspaces for cross-repo inspection.
 
 ### 2.2 Statuses, 4 Actor-Based UI Columns & 13 Stages
@@ -109,7 +109,7 @@ Zero Factory organizes work into **Project Boards** that contain one or more equ
 | `permanently_blocked`, `blocked_reason` | reaper / dispatcher | Hard-stop marker + human-readable cause (display only) |
 | `blocked_reason_type` | `move_task` (from `block --reason <code>`), dispatcher | Canonical routing code — `changes-requested` / `approved` / `human-gate` / `stuck` (retry budget exhausted), matched exactly, never prose |
 | `awaiting_interview`, `last_interview_reply` | orchestrator grill flow | Human interview state |
-| `source` | `create_task`, `issues/importer.py`, `setup_common.py` | Task provenance (`operator`, `idle_scanner`, `github_issue`, `setup`) |
+| `source` | `create_task`, `issues/importer.py`, `setup_common.py`, `summary_service.py` | Task provenance (`operator`, `idle_scanner`, `po_ideation`, `openwiki_sync`, `session_analytics`, `session_analytics_finding`, `github_issue`, `setup`). `session_analytics` runs read-only on `zf-orchestrator` without a git worktree/PR and closes terminally to `done`; `session_analytics_finding` clamps to `P3` in `Human: triage` with open-task title deduplication |
 | `auto_egm`, `specification_updated_at` | `create_task`, `triage_task`, `update_task` | Standalone non-interactive Auto EGM flag and Unix timestamp of last non-empty specification save (verified `>= started_at` by `reaper.py`) |
 | `goldfish_audit`, `goldfish_revision_count` | `reaper.py` (`_harvest_goldfish_audit`) | Deterministic audit summary harvested from `zf-goldfish` `state.db` (`{verdict: approved\|revision_requested\|unparseable, has_blockers, blocker_count, summary, audited_at, session_id}`) plus bounded Goldfish→Elephant auto-revision counter (`0..2`; reset on human `reject`) |
 | `target_repos` | task creator, orchestrator, split flow | List of target repo aliases for multi-repo triage tasks |
@@ -541,6 +541,7 @@ Every repository linked to a board can be bootstrapped with dedicated P0 tasks (
 | Flow | Command / button | Task delivers | Dedup key |
 |---|---|---|---|
 | Precommit gate | `hermes zerofactory setup-repo --board <slug> [--repo <alias>]` | `.zerofactory/precommit.sh` (detects tooling; self-bootstrapping pinned tools; format→build→test; `install-hook`) | `setup:precommit[:<alias>]` |
+| Pre-Start hook | `hermes zerofactory setup-prestart --board <slug>` | `.zerofactory/prestart.sh` (worktree dep hydration, fast baseline sanity check, concise context output for `zf-builder`, exit `78` hard block) | `setup:prestart[:<alias>]` |
 | OpenWiki docs | `hermes zerofactory setup-openwiki --board <slug> [--repo <alias>]` | `openwiki/` via OpenWiki MCP lifecycle, linked from `AGENTS.md` | `setup:openwiki[:<alias>]` |
 | GitHub issue templates | `setup-gh-issues` endpoint / modal | issue templates + labels via worktree → builder → precommit → PR | `setup:gh-issues[:<alias>]` |
 
@@ -589,4 +590,4 @@ All spawned task workers, improvement scanners, and PO ideation runs uniformly u
 - **Storage & Migrations**: Backed by embedded SQLite (`kanban.db` / `zerofactory.db`) in WAL mode. Schema is managed via ordered migrations (`migrations/0001_initial_schema.sql` through `migrations/0007_drop_cron_registry.sql`).
 - **Board Settings (`boards`)**: `slug`, `description` (product goals for PO Ideation), `architecture`, `max_concurrent_running`, `auto_record_memory`, `automerge`, `quality_mode`, `auto_egm_enabled`, `enabled`.
 - **Repository Settings (`board_repositories`)**: `repo_alias`, `git_url`, `target_branch`, `additional_reviewer_usernames`.
-- **Global Settings (dashboard)**: `max_active_tasks`, `max_concurrent_llm_workers`, `overview_summary_enabled` / `overview_summary_interval_hours`, `session_analytics_enabled` / `session_analytics_interval_hours`, auto-record memory toggle.
+- **Global Settings (dashboard)**: `max_active_tasks`, `max_concurrent_llm_workers`, `overview_summary_enabled`, `session_analytics_enabled`, auto-record memory toggle (cadence windows live in Cron).

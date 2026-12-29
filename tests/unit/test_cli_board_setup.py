@@ -22,6 +22,8 @@ _PATCHED = (
     "get_active_profile",
     "_check_board_precommit_status",
     "_create_precommit_setup_task",
+    "_check_board_prestart_status",
+    "_create_prestart_setup_task",
     "_check_board_openwiki_status",
     "_create_openwiki_setup_task",
 )
@@ -137,6 +139,82 @@ class TestSetupRepo:
         out = _run_cli_setup("setup-repo", board="b1")
         assert "✗ Failed to initiate setup task: Board 'b1' not found" in out
         assert "✓" not in out
+
+
+class TestSetupPrestart:
+    """`setup-prestart` dispatches to the prestart checker/creator with prestart labels."""
+
+    def test_creates_p0_task_and_calls_prestart_helpers(self, services):
+        services["_check_board_prestart_status"].return_value = {
+            "ok": True,
+            "has_prestart": False,
+            "prestart_path": None,
+        }
+        services["_create_prestart_setup_task"].return_value = {
+            "ok": True,
+            "task_id": "zf-ps1",
+            "already_exists": False,
+            "status": "todo",
+        }
+        out = _run_cli_setup("setup-prestart", board="b3", actor="zf-builder")
+        assert "✓ Created P0 prestart setup task: zf-ps1" in out
+        assert "Notice" not in out
+        services["_check_board_prestart_status"].assert_called_once_with("b3")
+        services["_create_prestart_setup_task"].assert_called_once_with(
+            "b3", actor="zf-builder"
+        )
+        services["_check_board_precommit_status"].assert_not_called()
+        services["_check_board_openwiki_status"].assert_not_called()
+
+    def test_missing_board_errors_without_side_effects(self, services):
+        out = _run_cli_setup("setup-prestart")
+        assert "Error: --board <slug> is required." in out
+        services["_check_board_prestart_status"].assert_not_called()
+        services["_create_prestart_setup_task"].assert_not_called()
+
+    def test_notice_when_prestart_script_exists(self, services):
+        services["_check_board_prestart_status"].return_value = {
+            "ok": True,
+            "has_prestart": True,
+            "prestart_path": "/repo/.zerofactory/prestart.sh",
+        }
+        services["_create_prestart_setup_task"].return_value = {
+            "ok": True,
+            "task_id": "zf-ps2",
+            "already_exists": False,
+            "status": "todo",
+        }
+        out = _run_cli_setup("setup-prestart", board="b3")
+        assert (
+            "Notice: Board 'b3' already has .zerofactory/prestart.sh "
+            "at /repo/.zerofactory/prestart.sh." in out
+        )
+
+    def test_dedupes_to_already_active_task(self, services):
+        services["_check_board_prestart_status"].return_value = {
+            "ok": True,
+            "has_prestart": False,
+        }
+        services["_create_prestart_setup_task"].return_value = {
+            "ok": True,
+            "task_id": "zf-ps3",
+            "already_exists": True,
+            "status": "running",
+        }
+        out = _run_cli_setup("setup-prestart", board="b3")
+        assert "✓ Prestart setup task already active: zf-ps3 (running)" in out
+
+    def test_failure_prints_error_line(self, services):
+        services["_check_board_prestart_status"].return_value = {
+            "ok": False,
+            "error": "Board 'b3' not found",
+        }
+        services["_create_prestart_setup_task"].return_value = {
+            "ok": False,
+            "error": "Board 'b3' not found",
+        }
+        out = _run_cli_setup("setup-prestart", board="b3")
+        assert "✗ Failed to initiate setup task: Board 'b3' not found" in out
 
 
 class TestSetupOpenwiki:
@@ -274,6 +352,10 @@ def test_setup_actions_dispatch_through_shared_helper():
     src = Path(zf_cli.__file__).resolve().read_text(encoding="utf-8")
     assert (
         'elif action == "setup-repo":\n            _run_board_setup_action(args, "precommit")'
+        in src
+    )
+    assert (
+        'elif action == "setup-prestart":\n            _run_board_setup_action(args, "prestart")'
         in src
     )
     assert (

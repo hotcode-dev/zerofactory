@@ -12,15 +12,15 @@ Both consumers call :func:`load_settings` instead of re-implementing the
 key-lookup + clamp + fallback pattern, so the defaults and the clamping
 semantics can no longer drift between the two modules.
 
-Idle-scan settings (NOT in the ``settings`` table)
---------------------------------------------------
+Idle-scan & cron-interval settings (NOT in the ``settings`` table API)
+----------------------------------------------------------------------
 The idle-scan knobs (``scan_on_idle``, ``idle_scan_cooldown_minutes``,
-``idle_scan_active_threshold``, ``idle_scan_max_todo``) are **not** part of
-the global ``settings`` table and are **not** returned by
-:func:`load_settings`. They live in the per-board scanner cron job config
-(see ``cron/definitions.py``) and are read by the dispatcher via
-``get_scanner_cron_config()``. The ``DEFAULT_*`` constants in this module
-serve only as shared *defaults* for that fallback path.
+``idle_scan_active_threshold``, ``idle_scan_max_todo``) and cron cadence
+windows (``overview_summary_interval_hours``,
+``session_analytics_interval_hours``) are **not** global settings returned by
+:func:`load_settings`. They live in their Cron job configs (managed via
+``/cron``) and use the ``DEFAULT_*`` constants in this module solely as
+shared fallback defaults.
 
 Unit boundary
 -------------
@@ -127,9 +127,7 @@ SETTING_KEYS = (
     "inactivity_timeout_seconds",
     "enable_cron_scheduler",
     "overview_summary_enabled",
-    "overview_summary_interval_hours",
     "session_analytics_enabled",
-    "session_analytics_interval_hours",
     "auto_record_memory",
     "auto_create_github_issues",
     "allow_unattended_approvals",
@@ -155,11 +153,9 @@ DEFAULT_SETTING_VALUES: dict[str, str] = {
     else "false",
     "auto_start_dispatcher": "true" if DEFAULT_AUTO_START_DISPATCHER else "false",
     "overview_summary_enabled": "true" if DEFAULT_OVERVIEW_SUMMARY_ENABLED else "false",
-    "overview_summary_interval_hours": str(DEFAULT_OVERVIEW_SUMMARY_INTERVAL_HOURS),
     "session_analytics_enabled": "true"
     if DEFAULT_SESSION_ANALYTICS_ENABLED
     else "false",
-    "session_analytics_interval_hours": str(DEFAULT_SESSION_ANALYTICS_INTERVAL_HOURS),
     "auto_record_memory": "true" if DEFAULT_AUTO_RECORD_MEMORY else "false",
 }
 
@@ -201,9 +197,7 @@ def load_settings(conn_or_cursor: Any) -> dict[str, Any]:
         "inactivity_timeout_seconds": DEFAULT_INACTIVITY_TIMEOUT_SECONDS,
         "enable_cron_scheduler": DEFAULT_ENABLE_CRON_SCHEDULER,
         "overview_summary_enabled": DEFAULT_OVERVIEW_SUMMARY_ENABLED,
-        "overview_summary_interval_hours": DEFAULT_OVERVIEW_SUMMARY_INTERVAL_HOURS,
         "session_analytics_enabled": DEFAULT_SESSION_ANALYTICS_ENABLED,
-        "session_analytics_interval_hours": DEFAULT_SESSION_ANALYTICS_INTERVAL_HOURS,
         "auto_record_memory": DEFAULT_AUTO_RECORD_MEMORY,
         "auto_create_github_issues": DEFAULT_AUTO_CREATE_GITHUB_ISSUES,
         "allow_unattended_approvals": DEFAULT_ALLOW_UNATTENDED_APPROVALS,
@@ -260,16 +254,8 @@ def load_settings(conn_or_cursor: Any) -> dict[str, Any]:
             settings["enable_cron_scheduler"] = _parse_bool(v)
         elif k == "overview_summary_enabled":
             settings["overview_summary_enabled"] = _parse_bool(v)
-        elif k == "overview_summary_interval_hours":
-            c = _clamp_int(v, 1)
-            if c is not None:
-                settings["overview_summary_interval_hours"] = min(168, c)
         elif k == "session_analytics_enabled":
             settings["session_analytics_enabled"] = _parse_bool(v)
-        elif k == "session_analytics_interval_hours":
-            c = _clamp_int(v, 1)
-            if c is not None:
-                settings["session_analytics_interval_hours"] = min(168, c)
         elif k == "auto_record_memory":
             settings["auto_record_memory"] = _parse_bool(v)
         elif k == "auto_create_github_issues":

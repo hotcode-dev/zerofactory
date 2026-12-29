@@ -142,22 +142,20 @@ class TestConcurrencyAndResilienceE2E(unittest.TestCase):
 
     def test_20_summary_and_analytics_settings_replace_langfuse(self):
         """Verify overview summary & session analytics settings replace removed Langfuse endpoints."""
-        # 1. Update summary & session analytics settings
+        # 1. Update summary & session analytics toggles (intervals are configured in Cron)
         patch_res = self.client.patch(
             "/api/plugins/zerofactory/settings",
             json={
                 "overview_summary_enabled": False,
-                "overview_summary_interval_hours": 12,
                 "session_analytics_enabled": True,
-                "session_analytics_interval_hours": 48,
             },
         )
         self.assertEqual(patch_res.status_code, 200)
         st = patch_res.json()["settings"]
         self.assertFalse(st["overview_summary_enabled"])
-        self.assertEqual(st["overview_summary_interval_hours"], 12)
         self.assertTrue(st["session_analytics_enabled"])
-        self.assertEqual(st["session_analytics_interval_hours"], 48)
+        self.assertNotIn("overview_summary_interval_hours", st)
+        self.assertNotIn("session_analytics_interval_hours", st)
         self.assertNotIn("langfuse_enabled", st)
 
         # 2. Legacy Langfuse test endpoint is removed (404 or 405 from catch-all OPTIONS)

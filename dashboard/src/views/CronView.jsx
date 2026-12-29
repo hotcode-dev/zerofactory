@@ -38,6 +38,7 @@ export function CronView(props) {
     if (jid.startsWith("zero-factory-improvement-scanner-")) return "scanner";
     if (jid.startsWith("zero-factory-openwiki-update-")) return "openwiki";
     if (jid.startsWith("zero-factory-memory-reflect-")) return "memory";
+    if (jid.startsWith("zero-factory-session-analytics-")) return "session_analytics";
     return "core";
   };
 
@@ -53,7 +54,9 @@ export function CronView(props) {
           ? job.id.replace("zero-factory-openwiki-update-", "")
           : cat === "memory"
             ? job.id.replace("zero-factory-memory-reflect-", "")
-            : null);
+            : cat === "session_analytics"
+              ? job.id.replace("zero-factory-session-analytics-", "")
+              : null);
 
   const formatLocalTimestamp = (val) => {
     if (!val) return null;
@@ -82,11 +85,18 @@ export function CronView(props) {
       running: { label: "⚡ Running", cls: "bg-indigo-950/60 text-indigo-300 border-indigo-800/60" },
       failed: { label: "✕ Blocked", cls: "bg-rose-950/60 text-rose-300 border-rose-800/60" }
     };
+    const analyticsStatusMap = {
+      ok: { label: "✓ Analyzed", cls: "bg-emerald-950/60 text-emerald-300 border-emerald-800/60" },
+      queued: { label: "📋 Queued", cls: "bg-sky-950/60 text-sky-300 border-sky-800/60" },
+      running: { label: "⚡ Analyzing", cls: "bg-indigo-950/60 text-indigo-300 border-indigo-800/60" },
+      failed: { label: "✕ Failed", cls: "bg-rose-950/60 text-rose-300 border-rose-800/60" }
+    };
     if (!job.enabled) return { label: "⏸ Paused", cls: "bg-amber-950/60 text-amber-300 border-amber-800/60" };
     if (job.last_status === "running") return { label: "⚡ Running", cls: "bg-indigo-950/60 text-indigo-300 border-indigo-800/60" };
     if (cat === "po_ideation" && poStatusMap[job.last_status]) return poStatusMap[job.last_status];
     if (cat === "scanner" && scannerStatusMap[job.last_status]) return scannerStatusMap[job.last_status];
     if (cat === "openwiki" && openwikiStatusMap[job.last_status]) return openwikiStatusMap[job.last_status];
+    if (cat === "session_analytics" && analyticsStatusMap[job.last_status]) return analyticsStatusMap[job.last_status];
     if (job.last_status === "ok") return { label: "✓ OK", cls: "bg-emerald-950/60 text-emerald-300 border-emerald-800/60" };
     if (job.last_status === "error" || job.last_status === "failed") return { label: "✕ Failed", cls: "bg-rose-950/60 text-rose-300 border-rose-800/60" };
     return { label: "⏳ Scheduled", cls: "bg-slate-950 text-slate-300 border-slate-800" };
@@ -114,6 +124,7 @@ export function CronView(props) {
       if (cronFilterTab === "po_ideation" && cat !== "po_ideation") return false;
       if (cronFilterTab === "openwiki" && cat !== "openwiki") return false;
       if (cronFilterTab === "memory" && cat !== "memory") return false;
+      if (cronFilterTab === "session_analytics" && cat !== "session_analytics") return false;
       if (cronSearchQuery && cronSearchQuery.trim()) {
         const q = cronSearchQuery.toLowerCase().trim();
         const matchesName = (job.name || "").toLowerCase().includes(q);
@@ -306,6 +317,14 @@ export function CronView(props) {
             onClick: () => setCronFilterTab("memory")
           },
           "Memory (" + cronJobs.filter(j => getJobCategory(j) === "memory").length + ")"
+        ),
+        React.createElement(
+          "button",
+          {
+            className: "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 " + (cronFilterTab === "session_analytics" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-slate-200"),
+            onClick: () => setCronFilterTab("session_analytics")
+          },
+          "Analytics (" + cronJobs.filter(j => getJobCategory(j) === "session_analytics").length + ")"
         )
       ),
       React.createElement(
@@ -417,9 +436,11 @@ export function CronView(props) {
                                         ? "bg-sky-950/80 text-sky-300 border border-sky-800/60"
                                         : cat === "memory"
                                           ? "bg-emerald-950/80 text-emerald-300 border border-emerald-800/60"
-                                          : "bg-indigo-950/80 text-indigo-300 border border-indigo-800/60")
+                                          : cat === "session_analytics"
+                                            ? "bg-cyan-950/80 text-cyan-300 border border-cyan-800/60"
+                                            : "bg-indigo-950/80 text-indigo-300 border border-indigo-800/60")
                               },
-                              cat === "po_ideation" ? "PO" : cat === "scanner" ? "Scanner" : cat === "openwiki" ? "OpenWiki" : cat === "memory" ? "Memory" : "Core"
+                              cat === "po_ideation" ? "PO" : cat === "scanner" ? "Scanner" : cat === "openwiki" ? "OpenWiki" : cat === "memory" ? "Memory" : cat === "session_analytics" ? "Analytics" : "Core"
                             ),
                             job.name
                           ),
@@ -467,6 +488,7 @@ export function CronView(props) {
                   const isPoIdeation = cat === "po_ideation";
                   const isOpenWiki = cat === "openwiki";
                   const isMemory = cat === "memory";
+                  const isAnalytics = cat === "session_analytics";
                   const boardSlug = getBoardSlug(job, cat);
                   const isRunning = runningCronId === job.id;
                   const statusPill = getStatusPill(job, cat);
@@ -496,9 +518,11 @@ export function CronView(props) {
                                     ? "bg-sky-950/80 text-sky-300 border border-sky-800/60"
                                     : isMemory
                                       ? "bg-emerald-950/80 text-emerald-300 border border-emerald-800/60"
-                                      : "bg-indigo-950/80 text-indigo-300 border border-indigo-800/60")
+                                      : isAnalytics
+                                        ? "bg-cyan-950/80 text-cyan-300 border border-cyan-800/60"
+                                        : "bg-indigo-950/80 text-indigo-300 border border-indigo-800/60")
                           },
-                          isPoIdeation ? "PO Ideation" : isScanner ? "Scanner" : isOpenWiki ? "OpenWiki" : isMemory ? "Memory" : "Core"
+                          isPoIdeation ? "PO Ideation" : isScanner ? "Scanner" : isOpenWiki ? "OpenWiki" : isMemory ? "Memory" : isAnalytics ? "Analytics" : "Core"
                         ),
                         React.createElement(
                           "div",
@@ -636,7 +660,7 @@ export function CronView(props) {
                     isEditing && React.createElement(
                       "div",
                       { className: "mt-3.5 pt-3.5 border-t border-slate-800/80 space-y-3.5 bg-slate-950/40 -mx-4 -mb-4 p-4 rounded-b-xl" },
-                      (job.id === "zero-factory-overview-summary" || job.id === "zero-factory-session-analytics")
+                      (job.id === "zero-factory-overview-summary" || job.id === "zero-factory-session-analytics" || isAnalytics)
                         ? React.createElement(
                             React.Fragment,
                             null,

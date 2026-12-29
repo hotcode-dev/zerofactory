@@ -28,9 +28,7 @@ const DEFAULT_SETTINGS_FORM = {
   task_timeout_seconds: 3600,
   inactivity_timeout_seconds: 900,
   overview_summary_enabled: true,
-  overview_summary_interval_hours: 24,
   session_analytics_enabled: false,
-  session_analytics_interval_hours: 24,
   auto_record_memory: true,
   auto_create_github_issues: false,
   auto_start_dispatcher: false
@@ -45,9 +43,7 @@ function extractSettingsForm(src = {}) {
     task_timeout_seconds: src.task_timeout_seconds ?? 3600,
     inactivity_timeout_seconds: src.inactivity_timeout_seconds ?? 900,
     overview_summary_enabled: src.overview_summary_enabled ?? true,
-    overview_summary_interval_hours: src.overview_summary_interval_hours ?? 24,
     session_analytics_enabled: Boolean(src.session_analytics_enabled),
-    session_analytics_interval_hours: src.session_analytics_interval_hours ?? 24,
     auto_record_memory: src.auto_record_memory ?? true,
     auto_create_github_issues: Boolean(src.auto_create_github_issues),
     auto_start_dispatcher: Boolean(src.auto_start_dispatcher)
@@ -61,9 +57,7 @@ function areSettingsEqual(a, b) {
     "max_turns",
     "done_archive_days",
     "task_timeout_seconds",
-    "inactivity_timeout_seconds",
-    "overview_summary_interval_hours",
-    "session_analytics_interval_hours"
+    "inactivity_timeout_seconds"
   ];
   const boolKeys = [
     "overview_summary_enabled",
@@ -126,6 +120,7 @@ export function ZeroFactoryKanbanApp() {
     const [summaryKindFilter, setSummaryKindFilter] = useState("all");
     const [isRunningOverview, setIsRunningOverview] = useState(false);
     const [isRunningAnalytics, setIsRunningAnalytics] = useState(false);
+    const [activeAnalyticsTasks, setActiveAnalyticsTasks] = useState([]);
     const [cronJobs, setCronJobs] = useState([]);
     const [cronSchedulerEnabled, setCronSchedulerEnabled] = useState(true);
     const [loadingCron, setLoadingCron] = useState(false);
@@ -272,7 +267,8 @@ export function ZeroFactoryKanbanApp() {
       auto_egm_enabled: false,
       enabled: true,
       additional_reviewer_usernames: "",
-      auto_setup_precommit: true
+      auto_setup_precommit: true,
+      auto_setup_prestart: false
     });
 
     const [editBoardForm, setEditBoardForm] = useState({
@@ -295,6 +291,11 @@ export function ZeroFactoryKanbanApp() {
     const [precommitStatuses, setPrecommitStatuses] = useState({});
     const [isLoadingPrecommit, setIsLoadingPrecommit] = useState(false);
     const [isSettingUpPrecommit, setIsSettingUpPrecommit] = useState(false);
+
+    const [prestartStatus, setPrestartStatus] = useState(null);
+    const [prestartStatuses, setPrestartStatuses] = useState({});
+    const [isLoadingPrestart, setIsLoadingPrestart] = useState(false);
+    const [isSettingUpPrestart, setIsSettingUpPrestart] = useState(false);
 
     const [openwikiStatus, setOpenwikiStatus] = useState(null);
     const [openwikiStatuses, setOpenwikiStatuses] = useState({});
@@ -336,7 +337,8 @@ export function ZeroFactoryKanbanApp() {
         automerge: false,
         quality_mode: "default",
         additional_reviewer_usernames: "",
-        auto_setup_precommit: true
+        auto_setup_precommit: true,
+        auto_setup_prestart: false
       });
       setShowNewBoardModal(true);
     };
@@ -374,9 +376,7 @@ export function ZeroFactoryKanbanApp() {
           task_timeout_seconds: Math.max(1, parseInt(settingsForm.task_timeout_seconds, 10) || 3600),
           inactivity_timeout_seconds: Math.max(1, parseInt(settingsForm.inactivity_timeout_seconds, 10) || 900),
           overview_summary_enabled: Boolean(settingsForm.overview_summary_enabled !== false),
-          overview_summary_interval_hours: Math.max(1, Math.min(168, parseInt(settingsForm.overview_summary_interval_hours, 10) || 24)),
           session_analytics_enabled: Boolean(settingsForm.session_analytics_enabled),
-          session_analytics_interval_hours: Math.max(1, Math.min(168, parseInt(settingsForm.session_analytics_interval_hours, 10) || 24)),
           auto_record_memory: Boolean(settingsForm.auto_record_memory !== false),
           auto_create_github_issues: Boolean(settingsForm.auto_create_github_issues),
           auto_start_dispatcher: Boolean(settingsForm.auto_start_dispatcher)
@@ -468,6 +468,9 @@ export function ZeroFactoryKanbanApp() {
         if (res && res.ok) {
           setSummaries(Array.isArray(res.reports) ? res.reports : []);
           setSummariesTotal(typeof res.total === "number" ? res.total : 0);
+          setActiveAnalyticsTasks(
+            Array.isArray(res.active_analytics_tasks) ? res.active_analytics_tasks : []
+          );
           if (res.latest_overview) {
             setLatestOverviewSummary(res.latest_overview);
           }
@@ -501,34 +504,39 @@ export function ZeroFactoryKanbanApp() {
       }
     }, [loadLatestOverviewSummary, loadSummaries, showToast]);
 
-    const handleRunSessionAnalytics = useCallback(async (board = selectedBoardRef.current) => {
-      setIsRunningAnalytics(true);
+    const handleRequestFeatureFromFinding = useCallback(async (finding, boardSlug = null) => {
+      if (!finding || !finding.title) return;
+      const bodyLines = [];
+      if (finding.problem) bodyLines.push("**Problem:** " + finding.problem);
+      if (finding.evidence) bodyLines.push("**Evidence:** " + finding.evidence);
+      if (finding.suggested_fix) bodyLines.push("**Suggested Improvement:** " + finding.suggested_fix);
       try {
-        const res = await fetchJSON(API_BASE + "/summaries/analytics/run", {
+        const res = await fetchJSON(API_BASE + "/summaries/analytics/request-feature", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          timeoutMs: 120000,
           body: JSON.stringify({
-            board_slug: board && board !== "all" ? board : null,
-            force: true
+            title: finding.title,
+            body: bodyLines.join("\n\n") || finding.title,
+            board_slug: boardSlug && boardSlug !== "all" ? boardSlug : null,
+            create_issue: true
           })
         });
         if (res && res.ok) {
-          if (res.skipped) {
-            showToast(res.message || "Session analytics skipped", "warning");
+          if (res.issue_url) {
+            showToast(
+              (res.duplicate ? "Feature already tracked: " : "Feature request filed: ") + res.issue_url,
+              res.duplicate ? "info" : "success"
+            );
           } else {
-            showToast((res.report && res.report.headline) || "AI Session Analytics completed!", "success");
+            showToast(res.message || "Feature request recorded", "info");
           }
-          await loadSummaries(selectedBoardRef.current);
         } else {
-          showToast("AI Session Analytics failed: " + ((res && (res.detail || res.error)) || "Unknown error"), "error");
+          showToast("Feature request failed: " + ((res && (res.detail || res.error)) || "Unknown error"), "error");
         }
       } catch (err) {
-        showToast("AI Session Analytics failed: " + (err.message || String(err)), "error");
-      } finally {
-        setIsRunningAnalytics(false);
+        showToast("Feature request failed: " + (err.message || String(err)), "error");
       }
-    }, [loadSummaries, showToast]);
+    }, [showToast]);
 
     const handleCreateTaskFromFinding = useCallback((finding) => {
       if (!finding) return;
@@ -668,6 +676,59 @@ export function ZeroFactoryKanbanApp() {
         showToast("Error initiating setup: " + (err.message || String(err)), "error");
       } finally {
         setIsSettingUpPrecommit(false);
+      }
+    };
+
+    // Pre-Start status loader
+    const loadPrestartStatus = useCallback(async (boardSlug, repoAlias) => {
+      const bSlug = (typeof boardSlug === "string" && boardSlug) ? boardSlug : selectedBoardRef.current;
+      if (!bSlug || bSlug === "all") {
+        setPrestartStatus(null);
+        return;
+      }
+      setIsLoadingPrestart(true);
+      try {
+        const url = repoAlias
+          ? API_BASE + "/boards/" + encodeURIComponent(bSlug) + "/repositories/" + encodeURIComponent(repoAlias) + "/prestart-status"
+          : API_BASE + "/boards/" + encodeURIComponent(bSlug) + "/prestart-status";
+        const res = await fetchJSON(url);
+        if (res && res.ok) {
+          if (!repoAlias) setPrestartStatus(res);
+          const alias = repoAlias || res.repo_alias;
+          if (alias) {
+            setPrestartStatuses((prev) => ({ ...prev, [alias]: res }));
+          }
+        } else if (!repoAlias) {
+          setPrestartStatus(null);
+        }
+      } catch (err) {
+        if (!repoAlias) setPrestartStatus(null);
+      } finally {
+        setIsLoadingPrestart(false);
+      }
+    }, [fetchJSON]);
+
+    const handleTriggerPrestartSetup = async (boardSlug, repoAlias) => {
+      const bSlug = (typeof boardSlug === "string" && boardSlug) ? boardSlug : selectedBoard;
+      if (!bSlug || bSlug === "all") return;
+      setIsSettingUpPrestart(true);
+      try {
+        const url = repoAlias
+          ? API_BASE + "/boards/" + encodeURIComponent(bSlug) + "/repositories/" + encodeURIComponent(repoAlias) + "/setup-prestart"
+          : API_BASE + "/boards/" + encodeURIComponent(bSlug) + "/setup-prestart";
+        const res = await fetchJSON(url, {
+          method: "POST"
+        });
+        if (res && res.ok) {
+          showToast(res.message || "Created setup task for .zerofactory/prestart.sh!", "success");
+          await Promise.all([loadPrestartStatus(bSlug, repoAlias), loadTasksAndStats(bSlug)]);
+        } else {
+          showToast((res && (res.detail || res.error || res.message)) || "Failed to trigger prestart setup", "error");
+        }
+      } catch (err) {
+        showToast("Error initiating setup: " + (err.message || String(err)), "error");
+      } finally {
+        setIsSettingUpPrestart(false);
       }
     };
 
@@ -825,10 +886,12 @@ export function ZeroFactoryKanbanApp() {
         }
         if (bSlug && bSlug !== "all") {
           loadPrecommitStatus(bSlug);
+          loadPrestartStatus(bSlug);
           loadOpenwikiStatus(bSlug);
           loadGhIssuesStatus(bSlug);
         } else {
           setPrecommitStatus(null);
+          setPrestartStatus(null);
           setOpenwikiStatus(null);
           setGhIssuesStatus(null);
         }
@@ -837,7 +900,38 @@ export function ZeroFactoryKanbanApp() {
       } finally {
         setLoading(false);
       }
-    }, [fetchJSON, loadPrecommitStatus, loadOpenwikiStatus]);
+    }, [fetchJSON, loadPrecommitStatus, loadPrestartStatus, loadOpenwikiStatus]);
+
+    const handleRunSessionAnalytics = useCallback(async (board = selectedBoardRef.current) => {
+      setIsRunningAnalytics(true);
+      try {
+        const res = await fetchJSON(API_BASE + "/summaries/analytics/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            board_slug: board && board !== "all" ? board : null,
+            force: true
+          })
+        });
+        if (res && res.ok) {
+          if (res.skipped) {
+            showToast(res.message || "AI Session Analytics task already active", "warning");
+          } else {
+            showToast(res.message || "Queued AI Session Analytics task!", "success");
+          }
+          await Promise.all([
+            loadSummaries(selectedBoardRef.current),
+            loadTasksAndStats(selectedBoardRef.current)
+          ]);
+        } else {
+          showToast("AI Session Analytics failed: " + ((res && (res.detail || res.error)) || "Unknown error"), "error");
+        }
+      } catch (err) {
+        showToast("AI Session Analytics failed: " + (err.message || String(err)), "error");
+      } finally {
+        setIsRunningAnalytics(false);
+      }
+    }, [loadSummaries, loadTasksAndStats, showToast]);
 
     // Cron management handlers
     const loadCronJobs = useCallback(async () => {
@@ -989,9 +1083,14 @@ export function ZeroFactoryKanbanApp() {
           }
           setTimeout(() => {
             loadCronJobs();
-            if (jobId === "zero-factory-overview-summary" || jobId === "zero-factory-session-analytics") {
+            if (
+              jobId === "zero-factory-overview-summary" ||
+              jobId === "zero-factory-session-analytics" ||
+              jobId.startsWith("zero-factory-session-analytics-")
+            ) {
               loadLatestOverviewSummary(selectedBoardRef.current);
               loadSummaries(selectedBoardRef.current);
+              loadTasksAndStats(selectedBoardRef.current);
             }
           }, 1500);
         } else {
@@ -1007,7 +1106,11 @@ export function ZeroFactoryKanbanApp() {
     const handleSaveCronJob = useCallback(async (jobId) => {
       const form = cronEditForms[jobId];
       if (!form) return;
-      const isSummaryJob = jobId === "zero-factory-overview-summary" || jobId === "zero-factory-session-analytics";
+      const isSummaryJob =
+        jobId === "zero-factory-overview-summary" ||
+        jobId === "zero-factory-session-analytics" ||
+        jobId.startsWith("zero-factory-session-analytics-") ||
+        form.category === "session_analytics";
       const isPoIdeation = form.category === "po_ideation" || jobId.startsWith("zero-factory-po-ideation-");
       const isScanner = form.category === "scanner" || jobId.startsWith("zero-factory-improvement-scanner-");
       try {
@@ -1375,6 +1478,17 @@ export function ZeroFactoryKanbanApp() {
         }
       }
     }, [activeView, isAgentsView, agentsSubTab, selectedBoard, loadAgents, loadSessions, loadActivities, loadSummaries, loadMemories, loadCronJobs]);
+
+    // Poll Summaries automatically while an AI Session Analytics task is active on the board
+    useEffect(() => {
+      if (!isAgentsView || agentsSubTab !== "summaries" || activeAnalyticsTasks.length === 0) {
+        return;
+      }
+      const timer = setInterval(() => {
+        loadSummaries(selectedBoardRef.current);
+      }, 5000);
+      return () => clearInterval(timer);
+    }, [isAgentsView, agentsSubTab, activeAnalyticsTasks.length, loadSummaries]);
 
     // Reload activities when actor, action, page, or search changes (debounced for search)
     const prevActivityFilters = useRef({
@@ -1904,6 +2018,7 @@ export function ZeroFactoryKanbanApp() {
             quality_mode: newBoardForm.quality_mode === "thorough" ? "thorough" : "default",
             auto_egm_enabled: Boolean(newBoardForm.auto_egm_enabled),
             auto_setup_precommit: Boolean(newBoardForm.auto_setup_precommit !== false),
+            auto_setup_prestart: Boolean(newBoardForm.auto_setup_prestart),
             repositories: formattedRepos.length > 0 ? formattedRepos : [{
               repo_alias: targetSlug,
               git_url: firstUrl,
@@ -1930,7 +2045,8 @@ export function ZeroFactoryKanbanApp() {
           quality_mode: "default",
           auto_egm_enabled: false,
           additional_reviewer_usernames: "",
-          auto_setup_precommit: true
+          auto_setup_precommit: true,
+          auto_setup_prestart: false
         });
         setCreateBoardError("");
         await loadBoards();
@@ -1995,10 +2111,12 @@ export function ZeroFactoryKanbanApp() {
         });
         (curr.repositories || []).forEach((r) => {
           loadPrecommitStatus(curr.slug, r.repo_alias);
+          loadPrestartStatus(curr.slug, r.repo_alias);
           loadOpenwikiStatus(curr.slug, r.repo_alias);
           loadGhIssuesStatus(curr.slug, r.repo_alias);
         });
         loadPrecommitStatus(curr.slug);
+        loadPrestartStatus(curr.slug);
         loadOpenwikiStatus(curr.slug);
         loadGhIssuesStatus(curr.slug);
         setShowEditBoardModal(true);
@@ -2399,12 +2517,15 @@ export function ZeroFactoryKanbanApp() {
                 setSummaryKindFilter,
                 isRunningOverview,
                 isRunningAnalytics,
+                activeAnalyticsTasks,
                 overviewSummaryEnabled: Boolean(savedSettings.overview_summary_enabled !== false),
                 sessionAnalyticsEnabled: Boolean(savedSettings.session_analytics_enabled),
+                autoCreateGithubIssues: Boolean(savedSettings.auto_create_github_issues),
                 loadSummaries,
                 handleRunOverviewSummary,
                 handleRunSessionAnalytics,
                 handleCreateTaskFromFinding,
+                handleRequestFeatureFromFinding,
                 autoRefresh,
                 setAutoRefresh,
                 loadTaskDetails,
@@ -2457,10 +2578,13 @@ export function ZeroFactoryKanbanApp() {
                     isSyncingProfiles,
                     handleSyncProfiles,
                     precommitStatus,
+                    prestartStatus,
                     openwikiStatus,
                     ghIssuesStatus,
                     isSettingUpPrecommit,
                     handleTriggerPrecommitSetup,
+                    isSettingUpPrestart,
+                    handleTriggerPrestartSetup,
                     isSettingUpOpenwiki,
                     handleTriggerOpenwikiSetup,
                     isSettingUpGhIssues,
@@ -2550,6 +2674,10 @@ export function ZeroFactoryKanbanApp() {
         precommitStatus,
         isSettingUpPrecommit,
         handleTriggerPrecommitSetup,
+        prestartStatuses,
+        prestartStatus,
+        isSettingUpPrestart,
+        handleTriggerPrestartSetup,
         openwikiStatuses,
         openwikiStatus,
         isSettingUpOpenwiki,

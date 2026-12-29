@@ -29,12 +29,15 @@ export function SummariesTab(props) {
     setSummaryKindFilter = () => {},
     isRunningOverview = false,
     isRunningAnalytics = false,
+    activeAnalyticsTasks = [],
     overviewSummaryEnabled = true,
     sessionAnalyticsEnabled = false,
+    autoCreateGithubIssues = false,
     onRunOverviewNow = () => {},
     onRunAnalyticsNow = () => {},
     onOpenTask = () => {},
-    onCreateTaskFromFinding = () => {}
+    onCreateTaskFromFinding = () => {},
+    onRequestFeatureFromFinding = () => {}
   } = props;
 
   const [scopeFilter, setScopeFilter] = useState("all"); // all | platform | board
@@ -117,7 +120,7 @@ export function SummariesTab(props) {
           React.createElement(
             "strong",
             { className: sessionAnalyticsEnabled ? "text-emerald-400" : "text-slate-400" },
-            sessionAnalyticsEnabled ? "ON" : "OFF"
+            sessionAnalyticsEnabled ? "ON (global default)" : "OFF (per-board opt-in)"
           )
         )
       ),
@@ -147,10 +150,58 @@ export function SummariesTab(props) {
               "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white border border-indigo-500/50 transition-colors cursor-pointer disabled:opacity-50"
           },
           isRunningAnalytics ? React.createElement("span", { className: "zfk-spinning inline-block" }, "⏳") : "🔬",
-          isRunningAnalytics ? "Analyzing Sessions..." : "Run AI Session Analytics"
+          isRunningAnalytics
+            ? "Queueing Task..."
+            : (selectedBoard && selectedBoard !== "all"
+                ? "Analyze " + selectedBoard
+                : "Queue Board Analytics")
         )
       )
     ),
+
+    // Active Analytics Tasks Banner (live zf-orchestrator runs)
+    Array.isArray(activeAnalyticsTasks) && activeAnalyticsTasks.length > 0 &&
+      React.createElement(
+        "div",
+        {
+          className:
+            "bg-indigo-950/35 border border-indigo-700/50 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+        },
+        React.createElement(
+          "div",
+          { className: "flex items-center gap-2 text-indigo-200 font-medium" },
+          React.createElement("span", { className: "zfk-spinning inline-block" }, "⏳"),
+          React.createElement(
+            "span",
+            null,
+            "Active AI Session Analytics " + (activeAnalyticsTasks.length === 1 ? "task" : "tasks") + " (zf-orchestrator):"
+          )
+        ),
+        React.createElement(
+          "div",
+          { className: "flex flex-wrap items-center gap-1.5" },
+          activeAnalyticsTasks.map((t) =>
+            React.createElement(
+              "button",
+              {
+                key: t.task_id,
+                type: "button",
+                onClick: () => onOpenTask(t.task_id),
+                className:
+                  "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900/90 hover:bg-indigo-900/50 border border-indigo-500/40 text-indigo-200 font-mono text-[11px] cursor-pointer transition-colors"
+              },
+              React.createElement("span", { className: "text-amber-300" }, t.board_slug || "board"),
+              React.createElement("span", { className: "text-slate-500" }, "·"),
+              React.createElement("span", null, t.task_id),
+              React.createElement(
+                "span",
+                { className: "px-1.5 py-0.2 rounded bg-indigo-500/20 text-indigo-300 text-[10px] uppercase" },
+                t.status
+              )
+            )
+          )
+        )
+      ),
 
     // Reports List
     summariesLoading && filteredReports.length === 0
@@ -231,6 +282,26 @@ export function SummariesTab(props) {
                       { className: "px-1.5 py-0.5 rounded text-[10px] font-mono bg-slate-950 text-slate-400 border border-slate-800 shrink-0" },
                       (rep.window_hours || 24) + "h"
                     ),
+                    !isOverview && (payload.board_slug || (payload.board_filter && payload.board_filter !== "all")) &&
+                      React.createElement(
+                        "span",
+                        { className: "px-1.5 py-0.5 rounded text-[10px] font-mono bg-amber-950/60 text-amber-300 border border-amber-800/50 shrink-0" },
+                        payload.board_slug || payload.board_filter
+                      ),
+                    !isOverview && payload.task_id &&
+                      React.createElement(
+                        "button",
+                        {
+                          type: "button",
+                          onClick: (e) => {
+                            e.stopPropagation();
+                            onOpenTask(payload.task_id);
+                          },
+                          className:
+                            "px-1.5 py-0.5 rounded text-[10px] font-mono bg-indigo-500/15 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/35 shrink-0 cursor-pointer"
+                        },
+                        payload.task_id
+                      ),
                     React.createElement(
                       "span",
                       { className: "text-xs font-semibold text-white truncate" },
@@ -377,14 +448,56 @@ export function SummariesTab(props) {
                                   )
                                 ),
                                 React.createElement(
-                                  "button",
-                                  {
-                                    type: "button",
-                                    onClick: () => onCreateTaskFromFinding(f),
-                                    className:
-                                      "inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-xs transition-colors cursor-pointer shrink-0"
-                                  },
-                                  "+ Create Task"
+                                  "div",
+                                  { className: "flex flex-wrap items-center gap-1.5 shrink-0" },
+                                  f.created_task_id &&
+                                    React.createElement(
+                                      "button",
+                                      {
+                                        type: "button",
+                                        onClick: () => onOpenTask(f.created_task_id),
+                                        className:
+                                          "inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-mono font-semibold bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/35 transition-colors cursor-pointer shrink-0"
+                                      },
+                                      "✓ " + f.created_task_id
+                                    ),
+                                  f.issue_url &&
+                                    React.createElement(
+                                      "a",
+                                      {
+                                        href: f.issue_url,
+                                        target: "_blank",
+                                        rel: "noopener noreferrer",
+                                        className:
+                                          "inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-sky-500/15 hover:bg-sky-500/30 text-sky-300 border border-sky-500/35 transition-colors shrink-0"
+                                      },
+                                      "🐙 Feature Issue"
+                                    ),
+                                  f.scope === "platform" && !f.issue_url &&
+                                    React.createElement(
+                                      "button",
+                                      {
+                                        type: "button",
+                                        onClick: () => onRequestFeatureFromFinding(f, payload.board_slug || selectedBoard),
+                                        title: autoCreateGithubIssues
+                                          ? "Publish sanitized feature request on hotcode-dev/zerofactory"
+                                          : "File feature request on hotcode-dev/zerofactory (auto-create is off; click to publish)",
+                                        className:
+                                          "inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/40 transition-colors cursor-pointer shrink-0"
+                                      },
+                                      "🐙 Request Feature"
+                                    ),
+                                  !f.created_task_id &&
+                                    React.createElement(
+                                      "button",
+                                      {
+                                        type: "button",
+                                        onClick: () => onCreateTaskFromFinding(f),
+                                        className:
+                                          "inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-xs transition-colors cursor-pointer shrink-0"
+                                      },
+                                      "+ Create Task"
+                                    )
                                 )
                               )
                             )

@@ -67,14 +67,29 @@ except (ImportError, ValueError):
     )
 
 try:
-    from .db import get_db_conn, init_db
+    from .db import generate_task_id, get_db_conn, get_db_path, init_db
 except (ImportError, ValueError):
-    from db import get_db_conn, init_db  # type: ignore
+    from db import generate_task_id, get_db_conn, get_db_path, init_db  # type: ignore
+
+# Keep module identity unified across `dashboard.summary_service` and `summary_service`
+# so in-process locks and state are never split across duplicate module loads.
+if __name__ == "summary_service" and "dashboard.summary_service" not in sys.modules:
+    sys.modules["dashboard.summary_service"] = sys.modules[__name__]
+elif __name__ == "dashboard.summary_service" and "summary_service" not in sys.modules:
+    sys.modules["summary_service"] = sys.modules[__name__]
 
 _log = logging.getLogger(__name__)
 
 OVERVIEW_SUMMARY_JOB_ID = "zero-factory-overview-summary"
 SESSION_ANALYTICS_JOB_ID = "zero-factory-session-analytics"
+SESSION_ANALYTICS_JOB_PREFIX = "zero-factory-session-analytics-"
+SESSION_ANALYTICS_TASK_SOURCE = "session_analytics"
+SESSION_ANALYTICS_FINDING_SOURCE = "session_analytics_finding"
+
+
+def session_analytics_job_id(board_slug: str) -> str:
+    return f"{SESSION_ANALYTICS_JOB_PREFIX}{board_slug}"
+
 
 MIN_SUMMARY_INTERVAL_HOURS = 1
 MAX_SUMMARY_INTERVAL_HOURS = 168
@@ -375,9 +390,175 @@ def evaluate_overview_summary_wake_gate(
     return True, None
 
 
-def _count_sessions_since(since_ts: int) -> int:
+def get_board_session_analytics_config(
+    board_slug: str,
+    cursor: sqlite3.Cursor | None = None,
+) -> dict[str, Any]:
+    """Return per-board AI Session Analytics config, inheriting shared global defaults."""
+    if cursor is None:
+        with get_db_conn() as conn:
+            return get_board_session_analytics_config(board_slug, conn.cursor())
+
+    global_cfg = get_session_analytics_config(cursor)
+    raw = _read_raw_settings(cursor)
+    job_id = session_analytics_job_id(board_slug)
+    enabled_key = f"cron_enabled_{job_id}"
+    interval_key = f"session_analytics_interval_hours_{board_slug}"
+    custom_config = enabled_key in raw or interval_key in raw
+
+    if enabled_key in raw:
+        enabled = _parse_bool_str(raw.get(enabled_key), global_cfg["enabled"])
+    else:
+        enabled = bool(global_cfg["enabled"])
+
+    if interval_key in raw:
+        interval_hours = _clamp_interval_hours(
+            raw.get(interval_key), global_cfg["interval_hours"]
+        )
+    else:
+        interval_hours = int(global_cfg["interval_hours"])
+
+    try:
+        last_run_at = max(
+            0, int(raw.get(f"session_analytics_last_run_at_{board_slug}", "0") or 0)
+        )
+    except (TypeError, ValueError):
+        last_run_at = 0
+    last_status = str(
+        raw.get(f"session_analytics_last_status_{board_slug}", "")
+    ).strip()
+    last_error = (
+        str(raw.get(f"session_analytics_last_error_{board_slug}", "")).strip() or None
+    )
+    return {
+        "board_slug": board_slug,
+        "enabled": enabled,
+        "interval_hours": interval_hours,
+        "last_run_at": last_run_at,
+        "last_status": last_status or ("ok" if last_run_at > 0 else "idle"),
+        "last_error": last_error,
+        "custom_config": custom_config,
+        "inherited_enabled": bool(global_cfg["enabled"]),
+        "inherited_interval_hours": int(global_cfg["interval_hours"]),
+    }
+
+
+def _get_analytics_task_ids(cursor: sqlite3.Cursor) -> set[str]:
+    """Return lowercase task IDs of session_analytics tasks so analytics never analyzes itself."""
+    out: set[str] = set()
+    try:
+        rows = cursor.execute(
+            """
+            SELECT id FROM tasks
+            WHERE COALESCE(metadata, '') LIKE '%"session_analytics"%'
+            """
+        ).fetchall()
+        for r in rows:
+            if r[0]:
+                out.add(str(r[0]).lower())
+    except Exception:
+        pass
+    return out
+
+
+def find_active_session_analytics_task(
+    cursor: sqlite3.Cursor,
+    board_slug: str,
+) -> dict[str, Any] | None:
+    """Return the active (non-done) session analytics task for ``board_slug``, if any."""
+    try:
+        row = cursor.execute(
+            """
+            SELECT id, board_slug, title, status, assignee, metadata, created_at, updated_at
+            FROM tasks
+            WHERE board_slug = ?
+              AND status IN ('triage', 'todo', 'running', 'blocked')
+              AND COALESCE(metadata, '') LIKE '%"session_analytics"%'
+            ORDER BY created_at DESC
+            LIMIT 1
+            """,
+            (board_slug,),
+        ).fetchone()
+        if not row:
+            return None
+        return {
+            "task_id": str(row[0]),
+            "board_slug": str(row[1] or board_slug),
+            "title": str(row[2] or ""),
+            "status": str(row[3] or ""),
+            "assignee": str(row[4] or ""),
+            "created_at": int(row[6] or 0),
+            "updated_at": int(row[7] or 0),
+        }
+    except Exception:
+        return None
+
+
+def list_active_session_analytics_tasks(
+    cursor: sqlite3.Cursor,
+    board_slug: str | None = None,
+) -> list[dict[str, Any]]:
+    """Return active (non-done) session analytics tasks across all boards or for ``board_slug``."""
+    out: list[dict[str, Any]] = []
+    try:
+        if board_slug and board_slug != "all":
+            rows = cursor.execute(
+                """
+                SELECT id, board_slug, title, status, assignee, created_at, updated_at
+                FROM tasks
+                WHERE board_slug = ?
+                  AND status IN ('triage', 'todo', 'running', 'blocked')
+                  AND COALESCE(metadata, '') LIKE '%"session_analytics"%'
+                ORDER BY updated_at DESC
+                """,
+                (board_slug,),
+            ).fetchall()
+        else:
+            rows = cursor.execute(
+                """
+                SELECT id, board_slug, title, status, assignee, created_at, updated_at
+                FROM tasks
+                WHERE status IN ('triage', 'todo', 'running', 'blocked')
+                  AND COALESCE(metadata, '') LIKE '%"session_analytics"%'
+                ORDER BY updated_at DESC
+                """
+            ).fetchall()
+        for r in rows:
+            out.append(
+                {
+                    "task_id": str(r[0]),
+                    "board_slug": str(r[1] or ""),
+                    "title": str(r[2] or ""),
+                    "status": str(r[3] or ""),
+                    "assignee": str(r[4] or ""),
+                    "created_at": int(r[5] or 0),
+                    "updated_at": int(r[6] or 0),
+                }
+            )
+    except Exception:
+        pass
+    return out
+
+
+def _count_sessions_since(
+    since_ts: int,
+    *,
+    board_slug: str | None = None,
+    task_board_map: dict[str, str] | None = None,
+    active_board_slugs: set[str] | None = None,
+    exclude_task_ids: set[str] | None = None,
+) -> int:
     """Fast read-only count of sessions with activity >= ``since_ts`` across zf-* profiles."""
     total = 0
+    needs_attribution = bool(
+        (board_slug and board_slug != "all")
+        or (exclude_task_ids and len(exclude_task_ids) > 0)
+    )
+    tmap = task_board_map or {}
+    bslugs = active_board_slugs or (
+        {board_slug} if board_slug and board_slug != "all" else set()
+    )
+    excl = exclude_task_ids or set()
     for prof in AGENT_ROLES:
         db_path = _resolve_profile_state_db_dyn(prof)
         if not db_path or not db_path.exists():
@@ -390,18 +571,127 @@ def _count_sessions_since(since_ts: int) -> int:
             except Exception:
                 s_conn = sqlite3.connect(str(resolved), timeout=2.0)
             with closing(s_conn) as conn:
-                row = conn.execute(
-                    """
-                    SELECT COUNT(*) FROM sessions
-                    WHERE COALESCE(last_activity_at, ended_at, started_at, 0) >= ?
-                    """,
-                    (float(since_ts),),
-                ).fetchone()
-                if row:
-                    total += int(row[0] or 0)
+                if not needs_attribution:
+                    row = conn.execute(
+                        """
+                        SELECT COUNT(*) FROM sessions
+                        WHERE COALESCE(last_activity_at, ended_at, started_at, 0) >= ?
+                        """,
+                        (float(since_ts),),
+                    ).fetchone()
+                    if row:
+                        total += int(row[0] or 0)
+                else:
+                    cols = {
+                        r[1]
+                        for r in conn.execute("PRAGMA table_info(sessions)").fetchall()
+                    }
+                    if not cols:
+                        continue
+                    cwd_col = "cwd" if "cwd" in cols else "'' AS cwd"
+                    title_col = "title" if "title" in cols else "'' AS title"
+                    time_expr = (
+                        "COALESCE(last_activity_at, ended_at, started_at, 0)"
+                        if "last_activity_at" in cols and "ended_at" in cols
+                        else "COALESCE(started_at, 0)"
+                    )
+                    rows = conn.execute(
+                        f"""
+                        SELECT {cwd_col}, {title_col} FROM sessions
+                        WHERE {time_expr} >= ?
+                        """,
+                        (float(since_ts),),
+                    ).fetchall()
+                    for r in rows:
+                        bs, tid = _attribute_session_to_board(
+                            str(r[0] or ""), str(r[1] or ""), tmap, bslugs
+                        )
+                        if tid and tid.lower() in excl:
+                            continue
+                        if board_slug and board_slug != "all" and bs != board_slug:
+                            continue
+                        total += 1
         except Exception:
             continue
     return total
+
+
+def evaluate_board_session_analytics_wake_gate(
+    cursor: sqlite3.Cursor,
+    board_slug: str,
+    now: int | None = None,
+    *,
+    manual: bool = False,
+    skip_session_probe: bool = False,
+) -> tuple[bool, str | None]:
+    """Zero-token SQLite wake-gate deciding whether ``board_slug`` should queue an AI Session Analytics task."""
+    now_ts = int(now if now is not None else time.time())
+    try:
+        b_row = cursor.execute(
+            "SELECT COALESCE(enabled, 1) FROM boards WHERE slug = ?",
+            (board_slug,),
+        ).fetchone()
+        if b_row is not None and not bool(b_row[0]):
+            return False, "board_disabled"
+    except Exception:
+        pass
+
+    if not manual:
+        try:
+            sched_row = cursor.execute(
+                "SELECT value FROM settings WHERE key = 'enable_cron_scheduler'"
+            ).fetchone()
+            if sched_row is not None and str(sched_row[0]).strip().lower() not in (
+                "1",
+                "true",
+                "yes",
+            ):
+                return False, "global_cron_paused"
+        except Exception:
+            pass
+
+    active = find_active_session_analytics_task(cursor, board_slug)
+    if active:
+        return False, f"active_task:{active['task_id']}:{active['status']}"
+
+    if manual:
+        return True, None
+
+    cfg = get_board_session_analytics_config(board_slug, cursor)
+    if not cfg["enabled"]:
+        return False, "disabled"
+
+    last_run_at = int(cfg["last_run_at"] or 0)
+    interval_secs = int(cfg["interval_hours"]) * 3600
+    if last_run_at > 0 and (now_ts - last_run_at) < interval_secs:
+        return False, "cadence_not_due"
+
+    if not skip_session_probe:
+        probe_since = max(last_run_at, now_ts - interval_secs)
+        task_board_map: dict[str, str] = {}
+        try:
+            for r in cursor.execute(
+                "SELECT id, board_slug FROM tasks WHERE board_slug = ? ORDER BY updated_at DESC LIMIT 300",
+                (board_slug,),
+            ).fetchall():
+                if r[0] and r[1]:
+                    task_board_map[str(r[0]).lower()] = str(r[1])
+        except Exception:
+            pass
+        excl = _get_analytics_task_ids(cursor)
+        if (
+            _count_sessions_since(
+                probe_since,
+                board_slug=board_slug,
+                task_board_map=task_board_map,
+                active_board_slugs={board_slug},
+                exclude_task_ids=excl,
+            )
+            <= 0
+        ):
+            return False, "no_new_sessions"
+
+    return True, None
 
 
 def evaluate_session_analytics_wake_gate(
@@ -411,7 +701,7 @@ def evaluate_session_analytics_wake_gate(
     manual: bool = False,
     skip_session_probe: bool = False,
 ) -> tuple[bool, str | None]:
-    """Zero-token wake-gate for ``zero-factory-session-analytics``."""
+    """Zero-token wake-gate for global ``zero-factory-session-analytics`` (backward-compatible helper)."""
     now_ts = int(now if now is not None else time.time())
     if is_session_analytics_running():
         return False, "already_running"
@@ -426,7 +716,8 @@ def evaluate_session_analytics_wake_gate(
         return False, "cadence_not_due"
     if not skip_session_probe:
         probe_since = max(last_run_at, now_ts - interval_secs)
-        if _count_sessions_since(probe_since) <= 0:
+        excl = _get_analytics_task_ids(cursor)
+        if _count_sessions_since(probe_since, exclude_task_ids=excl) <= 0:
             return False, "no_new_sessions"
     return True, None
 
@@ -1163,7 +1454,7 @@ def build_session_analytics_digest(
     # Task lookup
     task_rows = cursor.execute(
         """
-        SELECT id, title, board_slug, repo_alias, status, assignee, priority, blocked_reason, metadata, created_at, updated_at
+        SELECT id, title, board_slug, status, assignee, priority, metadata, created_at, updated_at
         FROM tasks
         ORDER BY updated_at DESC
         LIMIT 500
@@ -1171,12 +1462,16 @@ def build_session_analytics_digest(
     ).fetchall()
     task_map: dict[str, dict[str, Any]] = {}
     task_board_map: dict[str, str] = {}
+    analytics_task_ids: set[str] = set()
     for r in task_rows:
         tid = str(r["id"])
         bs = str(r["board_slug"] or "")
         task_map[tid.lower()] = dict(r)
         if bs:
             task_board_map[tid.lower()] = bs
+        raw_meta = str(r["metadata"] or "")
+        if f'"{SESSION_ANALYTICS_TASK_SOURCE}"' in raw_meta:
+            analytics_task_ids.add(tid.lower())
 
     # Activity friction signals in window
     friction_actions = (
@@ -1306,6 +1601,8 @@ def build_session_analytics_digest(
                     bs, tid = _attribute_session_to_board(
                         cwd, title, task_board_map, target_board_set
                     )
+                    if tid and tid.lower() in analytics_task_ids:
+                        continue
                     if board_slug and board_slug != "all" and bs != board_slug:
                         continue
                     inp = max(0, int(r["input_tokens"] or 0))
@@ -1533,21 +1830,26 @@ def _normalize_analytics_findings(
             for s in (item.get("session_ids") or [])
             if isinstance(s, str) and str(s).strip()
         ][:8]
-        out.append(
-            {
-                "id": f"finding-{idx}",
-                "title": title,
-                "scope": scope,
-                "board_slug": bs,
-                "category": cat,
-                "severity": sev,
-                "problem": str(item.get("problem") or "").strip()[:800],
-                "evidence": str(item.get("evidence") or "").strip()[:800],
-                "suggested_fix": str(item.get("suggested_fix") or "").strip()[:1000],
-                "task_ids": task_ids,
-                "session_ids": session_ids,
-            }
-        )
+        item_out: dict[str, Any] = {
+            "id": f"finding-{idx}",
+            "title": title,
+            "scope": scope,
+            "board_slug": bs,
+            "category": cat,
+            "severity": sev,
+            "problem": str(item.get("problem") or "").strip()[:800],
+            "evidence": str(item.get("evidence") or "").strip()[:800],
+            "suggested_fix": str(item.get("suggested_fix") or "").strip()[:1000],
+            "task_ids": task_ids,
+            "session_ids": session_ids,
+        }
+        created_tid = str(item.get("created_task_id") or "").strip()
+        if created_tid:
+            item_out["created_task_id"] = created_tid
+        issue_url = str(item.get("issue_url") or "").strip()
+        if issue_url:
+            item_out["issue_url"] = issue_url
+        out.append(item_out)
     return out
 
 
@@ -1665,9 +1967,9 @@ def _call_analytics_llm(digest: dict[str, Any]) -> tuple[dict[str, Any], str]:
             f"Session analytics LLM request failed (HTTP {e.code}): {err_body or e.reason}"
         )
 
-    content = (
-        body.get("choices", [{}])[0].get("message", {}).get("content", "") or ""
-    ).strip()
+    choices = body.get("choices") or [{}]
+    first_choice = choices[0] if isinstance(choices, list) and choices else {}
+    content = ((first_choice.get("message") or {}).get("content", "") or "").strip()
     parsed = _extract_json_object(content)
     if parsed is None:
         if not content:
@@ -1680,6 +1982,432 @@ def _call_analytics_llm(digest: dict[str, Any]) -> tuple[dict[str, Any], str]:
     return parsed, model
 
 
+def _run_with_sqlite_retry(fn, *, retries: int = 4, base_delay: float = 0.25):
+    """Run a short SQLite write callable with bounded backoff on transient lock contention."""
+    for attempt in range(retries):
+        try:
+            return fn()
+        except sqlite3.OperationalError as e:
+            if "locked" not in str(e).lower() or attempt >= retries - 1:
+                raise
+            time.sleep(base_delay * (attempt + 1))
+
+
+def create_session_analytics_task(
+    board_slug: str,
+    *,
+    window_hours: int | None = None,
+    db_path: str | Path | None = None,
+    now: int | None = None,
+    manual: bool = False,
+    actor: str = "cron",
+) -> dict[str, Any]:
+    """Queue a ``zf-orchestrator`` AI Session Analytics task for ``board_slug`` (idempotent)."""
+    now_ts = int(now if now is not None else time.time())
+    if not board_slug or board_slug == "all":
+        return {
+            "ok": False,
+            "created": False,
+            "error": "board_slug is required to create a board analytics task",
+        }
+
+    eff_db = (
+        Path(db_path)
+        if db_path is not None
+        else Path(os.environ.get("ZEROFACTORY_DB") or get_db_path())
+    )
+
+    def _op() -> dict[str, Any]:
+        if db_path is None:
+            init_db()
+        conn = sqlite3.connect(str(eff_db), timeout=30.0)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys=ON;")
+        conn.execute("PRAGMA busy_timeout=15000;")
+        try:
+            cursor = conn.cursor()
+            b_row = cursor.execute(
+                "SELECT slug, COALESCE(enabled, 1) AS enabled FROM boards WHERE slug = ?",
+                (board_slug,),
+            ).fetchone()
+            if not b_row:
+                return {
+                    "ok": False,
+                    "created": False,
+                    "error": f"Board '{board_slug}' not found",
+                }
+            if not bool(b_row["enabled"]):
+                return {
+                    "ok": True,
+                    "skipped": True,
+                    "created": False,
+                    "reason": "board_disabled",
+                    "message": f"Board '{board_slug}' is disabled",
+                }
+
+            active = find_active_session_analytics_task(cursor, board_slug)
+            if active:
+                return {
+                    "ok": True,
+                    "skipped": True,
+                    "created": False,
+                    "task_id": active["task_id"],
+                    "status": active["status"],
+                    "reason": f"active_task:{active['task_id']}:{active['status']}",
+                    "message": (
+                        f"AI Session Analytics task {active['task_id']} is already "
+                        f"{active['status']} for board '{board_slug}'."
+                    ),
+                }
+
+            cfg = get_board_session_analytics_config(board_slug, cursor)
+            hours = _clamp_interval_hours(
+                window_hours if window_hours is not None else cfg["interval_hours"],
+                DEFAULT_SESSION_ANALYTICS_INTERVAL_HOURS,
+            )
+
+            task_id = generate_task_id(board_slug)
+            title = (
+                f"chore(analytics): analyze AI sessions & workflow for "
+                f"{board_slug} ({hours}h)"
+            )
+            description = (
+                f"Periodic AI Session Analytics & Workflow Advisor pass for board `{board_slug}` "
+                f"(last {hours}h).\n\n"
+                "## Objective\n"
+                f"- Inspect local Hermes AI session telemetry, token hotspots, tool errors, and task friction for `{board_slug}`.\n"
+                "- Inspect repository workflow scripts (`.zerofactory/prestart.sh`, `.zerofactory/precommit.sh`, `AGENTS.md`, `openwiki/`).\n"
+                "- Persist a structured report in **Agents → Summaries** via `hermes zerofactory record-analytics`.\n"
+                "- Auto-create up to 3 high-ROI `P3` follow-up tasks in `Human: triage` for concrete board workflow improvements.\n"
+                "- When platform friction is observed and global `auto_create_github_issues` is enabled, file a sanitized feature request on `hotcode-dev/zerofactory` via `hermes zerofactory request-feature`.\n"
+                "- Close this analytics task (`hermes zerofactory move <task_id> done`) without creating a PR."
+            )
+            meta = {
+                "source": SESSION_ANALYTICS_TASK_SOURCE,
+                "analytics_only": True,
+                "window_hours": hours,
+                "board_slug": board_slug,
+                "triggered_by": actor,
+                "triggered_at": now_ts,
+                "manual": bool(manual),
+            }
+            cursor.execute(
+                """
+                INSERT INTO tasks (
+                    id, board_slug, title, description, status, assignee,
+                    priority, skills, tags, metadata, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, 'todo', 'zf-orchestrator', 'P3', '[]', ?, ?, ?, ?)
+                """,
+                (
+                    task_id,
+                    board_slug,
+                    title,
+                    description,
+                    json.dumps(["analytics"]),
+                    json.dumps(meta),
+                    now_ts,
+                    now_ts,
+                ),
+            )
+            cursor.execute(
+                """
+                INSERT INTO task_activity (task_id, actor, action, details, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    task_id,
+                    actor,
+                    "created",
+                    f"Queued AI Session Analytics task ({hours}h window) for board '{board_slug}'",
+                    now_ts,
+                ),
+            )
+            cursor.executemany(
+                "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
+                [
+                    (
+                        f"session_analytics_last_run_at_{board_slug}",
+                        str(now_ts),
+                        now_ts,
+                    ),
+                    (f"session_analytics_last_status_{board_slug}", "queued", now_ts),
+                    (f"session_analytics_last_error_{board_slug}", "", now_ts),
+                ],
+            )
+            record_cron_run(
+                cursor,
+                session_analytics_job_id(board_slug),
+                "session_analytics",
+                board_slug=board_slug,
+                status="queued",
+                details=f"Queued analytics task {task_id} ({hours}h)",
+                started_at=now_ts,
+                finished_at=now_ts,
+                now=now_ts,
+            )
+            conn.commit()
+            return {
+                "ok": True,
+                "created": True,
+                "skipped": False,
+                "task_id": task_id,
+                "board_slug": board_slug,
+                "window_hours": hours,
+                "status": "todo",
+                "assignee": "zf-orchestrator",
+                "message": (
+                    f"Queued AI Session Analytics task {task_id} for board '{board_slug}' ({hours}h)."
+                ),
+            }
+        finally:
+            conn.close()
+
+    return _run_with_sqlite_retry(_op)
+
+
+def record_session_analytics_report(
+    *,
+    board_slug: str | None = None,
+    task_id: str | None = None,
+    window_hours: int | None = None,
+    headline: str = "",
+    summary_markdown: str = "",
+    findings: list[dict[str, Any]] | None = None,
+    model: str | None = None,
+    actor: str = "zf-orchestrator",
+    db_path: str | Path | None = None,
+    now: int | None = None,
+) -> dict[str, Any]:
+    """Persist an agent-authored AI Session Analytics report into ``summary_reports``."""
+    now_ts = int(now if now is not None else time.time())
+    eff_board = (board_slug or "").strip() or None
+    if eff_board == "all":
+        eff_board = None
+    eff_db = (
+        Path(db_path)
+        if db_path is not None
+        else Path(os.environ.get("ZEROFACTORY_DB") or get_db_path())
+    )
+
+    def _op() -> dict[str, Any]:
+        if db_path is None:
+            init_db()
+        conn = sqlite3.connect(str(eff_db), timeout=30.0)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys=ON;")
+        conn.execute("PRAGMA busy_timeout=15000;")
+        try:
+            cursor = conn.cursor()
+            resolved_board = eff_board
+            resolved_hours = window_hours
+            if task_id and (not resolved_board or resolved_hours is None):
+                t_row = cursor.execute(
+                    "SELECT board_slug, metadata FROM tasks WHERE id = ?",
+                    (task_id,),
+                ).fetchone()
+                if t_row:
+                    if not resolved_board and t_row["board_slug"]:
+                        resolved_board = str(t_row["board_slug"])
+                    try:
+                        t_meta = json.loads(t_row["metadata"] or "{}")
+                        if resolved_hours is None and t_meta.get("window_hours"):
+                            resolved_hours = int(t_meta["window_hours"])
+                    except Exception:
+                        pass
+
+            cfg = (
+                get_board_session_analytics_config(resolved_board, cursor)
+                if resolved_board
+                else get_session_analytics_config(cursor)
+            )
+            hours = _clamp_interval_hours(
+                resolved_hours if resolved_hours is not None else cfg["interval_hours"],
+                DEFAULT_SESSION_ANALYTICS_INTERVAL_HOURS,
+            )
+            window_start = now_ts - hours * 3600
+
+            digest = build_session_analytics_digest(
+                conn, window_start, now_ts, board_slug=resolved_board
+            )
+            total_sessions = int(
+                (digest.get("overview") or {}).get("total_sessions") or 0
+            )
+            valid_boards = {
+                str(b.get("board_slug") or "")
+                for b in (digest.get("boards") or [])
+                if b.get("board_slug")
+            }
+            if resolved_board:
+                valid_boards.add(resolved_board)
+            norm_findings = _normalize_analytics_findings(findings or [], valid_boards)
+            # Fill board_slug on board-scoped findings if omitted
+            if resolved_board:
+                for f in norm_findings:
+                    if f["scope"] == "board" and not f.get("board_slug"):
+                        f["board_slug"] = resolved_board
+
+            eff_headline = str(headline or "").strip() or (
+                f"[{resolved_board or 'all'}] Analyzed {total_sessions} sessions ({hours}h): "
+                f"{len(norm_findings)} improvement opportunities"
+            )
+            eff_summary = str(summary_markdown or "").strip() or (
+                f"### AI Session Analytics ({resolved_board or 'all'}, {hours}h)\n- {eff_headline}"
+            )
+
+            stats = {
+                "window_hours": hours,
+                "overview": digest["overview"],
+                "by_profile": digest["by_profile"],
+                "friction_by_action": digest["friction_by_action"],
+                "tool_error_counts": digest["tool_error_counts"],
+                "findings_count": len(norm_findings),
+                "platform_findings_count": sum(
+                    1 for f in norm_findings if f["scope"] == "platform"
+                ),
+                "board_findings_count": sum(
+                    1 for f in norm_findings if f["scope"] == "board"
+                ),
+            }
+            payload = {
+                "findings": norm_findings,
+                "boards": digest["boards"],
+                "top_token_sessions": digest["top_token_sessions"][:10],
+                "board_filter": resolved_board or "all",
+                "board_slug": resolved_board,
+                "task_id": task_id,
+            }
+            cur = cursor.execute(
+                """
+                INSERT INTO summary_reports (
+                    kind, window_hours, window_start, window_end,
+                    headline, summary_markdown, stats_json, payload_json,
+                    model, status, error, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    "session_analytics",
+                    hours,
+                    window_start,
+                    now_ts,
+                    eff_headline,
+                    eff_summary,
+                    json.dumps(stats, ensure_ascii=False),
+                    json.dumps(payload, ensure_ascii=False),
+                    model or actor,
+                    "ok",
+                    None,
+                    now_ts,
+                ),
+            )
+            report_id = cur.lastrowid
+
+            kv_rows = [
+                ("session_analytics_last_run_at", str(now_ts), now_ts),
+                ("session_analytics_last_status", "ok", now_ts),
+                ("session_analytics_last_error", "", now_ts),
+            ]
+            if resolved_board:
+                kv_rows.extend(
+                    [
+                        (
+                            f"session_analytics_last_run_at_{resolved_board}",
+                            str(now_ts),
+                            now_ts,
+                        ),
+                        (
+                            f"session_analytics_last_status_{resolved_board}",
+                            "ok",
+                            now_ts,
+                        ),
+                        (
+                            f"session_analytics_last_error_{resolved_board}",
+                            "",
+                            now_ts,
+                        ),
+                    ]
+                )
+            cursor.executemany(
+                "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
+                kv_rows,
+            )
+            record_cron_run(
+                cursor,
+                session_analytics_job_id(resolved_board)
+                if resolved_board
+                else SESSION_ANALYTICS_JOB_ID,
+                "session_analytics",
+                board_slug=resolved_board or "",
+                status="ok",
+                details=f"{total_sessions} sessions, {len(norm_findings)} findings"
+                + (f" (task {task_id})" if task_id else ""),
+                started_at=now_ts,
+                finished_at=int(time.time()),
+                now=now_ts,
+            )
+
+            if task_id:
+                comment_lines = [
+                    f"🔬 **[AI Session Analytics Report #{report_id}]** {eff_headline}",
+                    "",
+                    eff_summary,
+                ]
+                if norm_findings:
+                    comment_lines.append("")
+                    comment_lines.append(f"#### Findings ({len(norm_findings)})")
+                    for f in norm_findings:
+                        scope_tag = (
+                            f"board:{f['board_slug']}"
+                            if f["scope"] == "board"
+                            else "platform"
+                        )
+                        extra = []
+                        if f.get("created_task_id"):
+                            extra.append(f"task `{f['created_task_id']}`")
+                        if f.get("issue_url"):
+                            extra.append(f"issue {f['issue_url']}")
+                        suffix = f" ({', '.join(extra)})" if extra else ""
+                        comment_lines.append(
+                            f"- **[{f['severity'].upper()} / {scope_tag}]** {f['title']}{suffix}"
+                        )
+                cursor.execute(
+                    "INSERT INTO task_comments (task_id, author, body, created_at) VALUES (?, ?, ?, ?)",
+                    (task_id, actor, "\n".join(comment_lines), now_ts),
+                )
+                cursor.execute(
+                    "INSERT INTO task_activity (task_id, actor, action, details, created_at) VALUES (?, ?, ?, ?, ?)",
+                    (
+                        task_id,
+                        actor,
+                        "analytics_recorded",
+                        f"Saved report #{report_id}: {total_sessions} sessions, {len(norm_findings)} findings",
+                        now_ts,
+                    ),
+                )
+            conn.commit()
+            return {
+                "ok": True,
+                "report": {
+                    "id": report_id,
+                    "kind": "session_analytics",
+                    "window_hours": hours,
+                    "window_start": window_start,
+                    "window_end": now_ts,
+                    "headline": eff_headline,
+                    "summary_markdown": eff_summary,
+                    "stats": stats,
+                    "payload": payload,
+                    "model": model or actor,
+                    "status": "ok",
+                    "error": None,
+                    "created_at": now_ts,
+                },
+            }
+        finally:
+            conn.close()
+
+    return _run_with_sqlite_retry(_op)
+
+
 def run_session_analytics(
     conn: sqlite3.Connection | None = None,
     *,
@@ -1689,7 +2417,7 @@ def run_session_analytics(
     now: int | None = None,
     persist: bool = True,
 ) -> dict[str, Any]:
-    """Run AI Session Analytics over Hermes ``state.db`` + ``zerofactory.db`` and persist the report."""
+    """Run inline single-call AI Session Analytics without holding SQLite locks across the LLM call."""
     global _analytics_running
     with _analytics_lock:
         if _analytics_running:
@@ -1702,27 +2430,246 @@ def run_session_analytics(
         _analytics_running = True
 
     try:
-        if conn is None:
-            init_db()
-            with get_db_conn() as c:
-                res = _run_session_analytics_inner(
-                    c,
-                    window_hours=window_hours,
-                    board_slug=board_slug,
-                    force=force,
-                    now=now,
-                    persist=persist,
-                )
-                c.commit()
-                return res
-        return _run_session_analytics_inner(
-            conn,
-            window_hours=window_hours,
-            board_slug=board_slug,
-            force=force,
-            now=now,
-            persist=persist,
-        )
+        if conn is not None:
+            return _run_session_analytics_inner(
+                conn,
+                window_hours=window_hours,
+                board_slug=board_slug,
+                force=force,
+                now=now,
+                persist=persist,
+            )
+
+        # Phase 1: short read-only snapshot (release DB connection BEFORE the LLM network call!)
+        init_db()
+        now_ts = int(now if now is not None else time.time())
+        with get_db_conn() as read_conn:
+            cfg = (
+                get_board_session_analytics_config(board_slug, read_conn.cursor())
+                if board_slug and board_slug != "all"
+                else get_session_analytics_config(read_conn.cursor())
+            )
+            hours = _clamp_interval_hours(
+                window_hours if window_hours is not None else cfg["interval_hours"],
+                DEFAULT_SESSION_ANALYTICS_INTERVAL_HOURS,
+            )
+            window_start = now_ts - hours * 3600
+            digest = build_session_analytics_digest(
+                read_conn, window_start, now_ts, board_slug=board_slug
+            )
+
+        total_sessions = int((digest.get("overview") or {}).get("total_sessions") or 0)
+        if not force and total_sessions == 0:
+            return {
+                "ok": True,
+                "skipped": True,
+                "reason": "no_new_sessions",
+                "message": f"No AI sessions recorded in the last {hours}h (0 tokens spent).",
+            }
+
+        valid_boards = {
+            str(b.get("board_slug") or "")
+            for b in (digest.get("boards") or [])
+            if b.get("board_slug")
+        }
+
+        # Phase 2: LLM call with NO open SQLite connection
+        try:
+            llm_res, model = _call_analytics_llm(digest)
+            findings = _normalize_analytics_findings(
+                llm_res.get("findings"), valid_boards
+            )
+            headline = str(llm_res.get("headline") or "").strip() or (
+                f"Analyzed {total_sessions} sessions ({hours}h): {len(findings)} improvement opportunities"
+            )
+            summary_md = str(llm_res.get("summary_markdown") or "").strip()
+            if not summary_md:
+                summary_md = f"### AI Session Analytics ({hours}h)\n- {headline}"
+
+            stats = {
+                "window_hours": hours,
+                "overview": digest["overview"],
+                "by_profile": digest["by_profile"],
+                "friction_by_action": digest["friction_by_action"],
+                "tool_error_counts": digest["tool_error_counts"],
+                "findings_count": len(findings),
+                "platform_findings_count": sum(
+                    1 for f in findings if f["scope"] == "platform"
+                ),
+                "board_findings_count": sum(
+                    1 for f in findings if f["scope"] == "board"
+                ),
+            }
+            payload = {
+                "findings": findings,
+                "boards": digest["boards"],
+                "top_token_sessions": digest["top_token_sessions"][:10],
+                "board_filter": board_slug or "all",
+                "board_slug": board_slug
+                if (board_slug and board_slug != "all")
+                else None,
+            }
+
+            # Phase 3: short write transaction with retry
+            report_id: int | None = None
+            if persist:
+
+                def _write_ok() -> int | None:
+                    with get_db_conn() as wconn:
+                        cur = wconn.cursor()
+                        c_ins = cur.execute(
+                            """
+                            INSERT INTO summary_reports (
+                                kind, window_hours, window_start, window_end,
+                                headline, summary_markdown, stats_json, payload_json,
+                                model, status, error, created_at
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            """,
+                            (
+                                "session_analytics",
+                                hours,
+                                window_start,
+                                now_ts,
+                                headline,
+                                summary_md,
+                                json.dumps(stats, ensure_ascii=False),
+                                json.dumps(payload, ensure_ascii=False),
+                                model,
+                                "ok",
+                                None,
+                                now_ts,
+                            ),
+                        )
+                        rid = c_ins.lastrowid
+                        kv = [
+                            ("session_analytics_last_run_at", str(now_ts), now_ts),
+                            ("session_analytics_last_status", "ok", now_ts),
+                            ("session_analytics_last_error", "", now_ts),
+                        ]
+                        if board_slug and board_slug != "all":
+                            kv.extend(
+                                [
+                                    (
+                                        f"session_analytics_last_run_at_{board_slug}",
+                                        str(now_ts),
+                                        now_ts,
+                                    ),
+                                    (
+                                        f"session_analytics_last_status_{board_slug}",
+                                        "ok",
+                                        now_ts,
+                                    ),
+                                    (
+                                        f"session_analytics_last_error_{board_slug}",
+                                        "",
+                                        now_ts,
+                                    ),
+                                ]
+                            )
+                        cur.executemany(
+                            "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
+                            kv,
+                        )
+                        record_cron_run(
+                            cur,
+                            session_analytics_job_id(board_slug)
+                            if (board_slug and board_slug != "all")
+                            else SESSION_ANALYTICS_JOB_ID,
+                            "session_analytics",
+                            board_slug=board_slug
+                            if (board_slug and board_slug != "all")
+                            else "",
+                            status="ok",
+                            details=f"{total_sessions} sessions, {len(findings)} findings",
+                            started_at=now_ts,
+                            finished_at=int(time.time()),
+                            now=now_ts,
+                        )
+                        wconn.commit()
+                        return rid
+
+                report_id = _run_with_sqlite_retry(_write_ok)
+
+            return {
+                "ok": True,
+                "report": {
+                    "id": report_id,
+                    "kind": "session_analytics",
+                    "window_hours": hours,
+                    "window_start": window_start,
+                    "window_end": now_ts,
+                    "headline": headline,
+                    "summary_markdown": summary_md,
+                    "stats": stats,
+                    "payload": payload,
+                    "model": model,
+                    "status": "ok",
+                    "error": None,
+                    "created_at": now_ts,
+                },
+            }
+        except Exception as e:
+            err_msg = str(e)[:400]
+            _log.warning("AI Session Analytics failed: %s", err_msg)
+            if persist:
+
+                def _write_err() -> None:
+                    with get_db_conn() as wconn:
+                        cur = wconn.cursor()
+                        kv = [
+                            ("session_analytics_last_run_at", str(now_ts), now_ts),
+                            ("session_analytics_last_status", "failed", now_ts),
+                            ("session_analytics_last_error", err_msg, now_ts),
+                        ]
+                        if board_slug and board_slug != "all":
+                            kv.extend(
+                                [
+                                    (
+                                        f"session_analytics_last_run_at_{board_slug}",
+                                        str(now_ts),
+                                        now_ts,
+                                    ),
+                                    (
+                                        f"session_analytics_last_status_{board_slug}",
+                                        "failed",
+                                        now_ts,
+                                    ),
+                                    (
+                                        f"session_analytics_last_error_{board_slug}",
+                                        err_msg,
+                                        now_ts,
+                                    ),
+                                ]
+                            )
+                        cur.executemany(
+                            "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
+                            kv,
+                        )
+                        record_cron_run(
+                            cur,
+                            session_analytics_job_id(board_slug)
+                            if (board_slug and board_slug != "all")
+                            else SESSION_ANALYTICS_JOB_ID,
+                            "session_analytics",
+                            board_slug=board_slug
+                            if (board_slug and board_slug != "all")
+                            else "",
+                            status="failed",
+                            details=err_msg[:200],
+                            started_at=now_ts,
+                            finished_at=int(time.time()),
+                            now=now_ts,
+                        )
+                        wconn.commit()
+
+                try:
+                    _run_with_sqlite_retry(_write_err)
+                except Exception:
+                    pass
+            return {
+                "ok": False,
+                "error": err_msg,
+            }
     finally:
         with _analytics_lock:
             _analytics_running = False
@@ -1746,25 +2693,25 @@ def _run_session_analytics_inner(
     )
     window_start = now_ts - hours * 3600
 
-    digest = build_session_analytics_digest(
-        conn, window_start, now_ts, board_slug=board_slug
-    )
-    total_sessions = int((digest.get("overview") or {}).get("total_sessions") or 0)
-    if not force and total_sessions == 0:
-        return {
-            "ok": True,
-            "skipped": True,
-            "reason": "no_new_sessions",
-            "message": f"No AI sessions recorded in the last {hours}h (0 tokens spent).",
+    try:
+        digest = build_session_analytics_digest(
+            conn, window_start, now_ts, board_slug=board_slug
+        )
+        total_sessions = int((digest.get("overview") or {}).get("total_sessions") or 0)
+        if not force and total_sessions == 0:
+            return {
+                "ok": True,
+                "skipped": True,
+                "reason": "no_new_sessions",
+                "message": f"No AI sessions recorded in the last {hours}h (0 tokens spent).",
+            }
+
+        valid_boards = {
+            str(b.get("board_slug") or "")
+            for b in (digest.get("boards") or [])
+            if b.get("board_slug")
         }
 
-    valid_boards = {
-        str(b.get("board_slug") or "")
-        for b in (digest.get("boards") or [])
-        if b.get("board_slug")
-    }
-
-    try:
         llm_res, model = _call_analytics_llm(digest)
         findings = _normalize_analytics_findings(llm_res.get("findings"), valid_boards)
         headline = str(llm_res.get("headline") or "").strip() or (

@@ -149,6 +149,10 @@ class BoardCreate(BaseModel):
         default=False,
         description="Automatically trigger setup task for .zerofactory/precommit.sh if missing",
     )
+    auto_setup_prestart: bool | None = Field(
+        default=False,
+        description="Automatically trigger setup task for .zerofactory/prestart.sh if missing",
+    )
     architecture: str | None = Field(
         default="",
         description="Inter-service architecture and dependency notes",
@@ -331,6 +335,28 @@ class TaskReportBugRequest(BaseModel):
     )
 
 
+class TaskRequestFeatureRequest(BaseModel):
+    title: str = Field(
+        ...,
+        min_length=5,
+        description="Feature request title for hotcode-dev/zerofactory",
+    )
+    body: str | None = Field(
+        default=None,
+        description="Detailed problem evidence and proposed Zero Factory improvement",
+    )
+    board_slug: str | None = Field(
+        default=None, description="Optional source board slug for telemetry context"
+    )
+    actor: str | None = Field(
+        default="user", description="Actor filing feature request"
+    )
+    create_issue: bool | None = Field(
+        default=None,
+        description="Whether to create a GitHub issue on hotcode-dev/zerofactory (defaults to global auto_create_github_issues if omitted)",
+    )
+
+
 class CommentCreate(BaseModel):
     author: str | None = Field(default=None, max_length=64)
     body: str = Field(..., min_length=1)
@@ -394,21 +420,9 @@ class SettingsUpdate(BaseModel):
         default=None,
         description="Enable deterministic Overview Summary cron and top-bar summary strip (default True)",
     )
-    overview_summary_interval_hours: int | None = Field(
-        default=None,
-        ge=1,
-        le=168,
-        description="Interval and stats window (hours) for the Overview Summary cron (default 24)",
-    )
     session_analytics_enabled: bool | None = Field(
         default=None,
         description="Enable opt-in AI Session Analytics cron over Hermes state.db (default False)",
-    )
-    session_analytics_interval_hours: int | None = Field(
-        default=None,
-        ge=1,
-        le=168,
-        description="Interval and analysis window (hours) for the AI Session Analytics cron (default 24)",
     )
     auto_record_memory: bool | None = Field(
         default=None,
@@ -416,7 +430,7 @@ class SettingsUpdate(BaseModel):
     )
     auto_create_github_issues: bool | None = Field(
         default=None,
-        description="Automatically file GitHub issues on hotcode-dev/zerofactory when internal platform defects are reported",
+        description="Automatically file GitHub issues on hotcode-dev/zerofactory for platform defects and AI Session Analytics feature requests",
     )
     allow_unattended_approvals: bool | None = Field(
         default=None,

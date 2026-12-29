@@ -32,6 +32,9 @@ Zero Factory is a native **Hermes Agent Plugin** (`requires_hermes: >=0.23.0`) i
 ## Validation & Build Commands
 
 ```bash
+# Opt-in deterministic worktree pre-start check (hydrates node_modules, checks toolchain & compileall)
+.zerofactory/prestart.sh
+
 # Full deterministic precommit gate (ruff check/format, compileall, conditional dashboard build, pytest)
 .zerofactory/precommit.sh
 

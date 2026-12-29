@@ -308,6 +308,7 @@ def test_cron_and_openwiki_gate_reject_disabled_board(
         f"zero-factory-po-ideation-{slug}",
         f"zero-factory-openwiki-update-{slug}",
         f"zero-factory-memory-reflect-{slug}",
+        f"zero-factory-session-analytics-{slug}",
     ):
         r = api_client.post(f"/api/plugins/zerofactory/cron/{job_id}/run")
         assert r.status_code == 409, f"{job_id}: {r.status_code} {r.text}"
@@ -327,7 +328,7 @@ def test_cron_and_openwiki_gate_reject_disabled_board(
         json={"enabled": True},
     )
     restored_jobs = api_client.get("/api/plugins/zerofactory/cron").json()["jobs"]
-    assert len([j for j in restored_jobs if j.get("workdir") == slug]) == 4
+    assert len([j for j in restored_jobs if j.get("workdir") == slug]) == 5
 
 
 def test_cli_board_disable_enable_and_list(api_client: TestClient, capsys):

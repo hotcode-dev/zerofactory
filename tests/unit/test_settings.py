@@ -135,7 +135,7 @@ class TestSettingsUnit(unittest.TestCase):
         conn.close()
 
     def test_load_settings_summary_and_analytics_fields(self):
-        """Overview summary & AI session analytics keys are loaded, clamped, and Langfuse keys are absent."""
+        """Overview summary & AI session analytics toggles load; cron-owned interval keys & Langfuse keys are absent."""
         conn = sqlite3.connect(":memory:")
         conn.execute("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)")
         conn.executemany(
@@ -152,9 +152,9 @@ class TestSettingsUnit(unittest.TestCase):
 
         res = S.load_settings(conn)
         self.assertFalse(res["overview_summary_enabled"])
-        self.assertEqual(res["overview_summary_interval_hours"], 12)
         self.assertTrue(res["session_analytics_enabled"])
-        self.assertEqual(res["session_analytics_interval_hours"], 168)
+        self.assertNotIn("overview_summary_interval_hours", res)
+        self.assertNotIn("session_analytics_interval_hours", res)
         self.assertNotIn("langfuse_enabled", res)
         conn.close()
 

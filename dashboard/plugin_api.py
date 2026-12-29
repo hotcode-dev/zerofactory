@@ -123,6 +123,7 @@ try:
         TaskRecoverRequest,
         TaskRejectRequest,
         TaskReportBugRequest,
+        TaskRequestFeatureRequest,
         TaskSplitRequest,
         TaskTriageRequest,
         TaskUpdate,
@@ -149,6 +150,7 @@ except (ImportError, ValueError):
         TaskRecoverRequest,
         TaskRejectRequest,
         TaskReportBugRequest,
+        TaskRequestFeatureRequest,
         TaskSplitRequest,
         TaskTriageRequest,
         TaskUpdate,
@@ -218,6 +220,26 @@ except (ImportError, ValueError):
         build_precommit_setup_task_prompt,
         check_board_precommit_status,
         create_precommit_setup_task,
+    )
+
+# --- Re-export Pre-Start Service ---------------------------------------------
+try:
+    from .prestart_service import (
+        PRESTART_RELATIVE_PATH,
+        SETUP_PRESTART_TASK_DEDUP_KEY,
+        SETUP_PRESTART_TASK_TITLE,
+        build_prestart_setup_task_prompt,
+        check_board_prestart_status,
+        create_prestart_setup_task,
+    )
+except (ImportError, ValueError):
+    from prestart_service import (  # type: ignore
+        PRESTART_RELATIVE_PATH,
+        SETUP_PRESTART_TASK_DEDUP_KEY,
+        SETUP_PRESTART_TASK_TITLE,
+        build_prestart_setup_task_prompt,
+        check_board_prestart_status,
+        create_prestart_setup_task,
     )
 
 # --- Re-export OpenWiki Service ----------------------------------------------
@@ -320,6 +342,8 @@ try:
     from .routes.summaries import (
         get_latest_overview_summary,
         get_summaries,
+        record_session_analytics_now,
+        request_analytics_feature_now,
         run_overview_summary_now,
         run_session_analytics_now,
     )
@@ -339,6 +363,7 @@ try:
         reject_task,
         remove_dependency,
         report_task_bug,
+        request_task_feature,
         split_task,
         triage_task,
         update_task,
@@ -402,6 +427,8 @@ except (ImportError, ValueError):
     from routes.summaries import (  # type: ignore
         get_latest_overview_summary,
         get_summaries,
+        record_session_analytics_now,
+        request_analytics_feature_now,
         run_overview_summary_now,
         run_session_analytics_now,
     )
@@ -421,6 +448,7 @@ except (ImportError, ValueError):
         reject_task,
         remove_dependency,
         report_task_bug,
+        request_task_feature,
         split_task,
         triage_task,
         update_task,
