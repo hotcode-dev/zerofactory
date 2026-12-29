@@ -120,7 +120,9 @@ export function SummariesTab(props) {
           React.createElement(
             "strong",
             { className: sessionAnalyticsEnabled ? "text-emerald-400" : "text-slate-400" },
-            sessionAnalyticsEnabled ? "ON (global default)" : "OFF (per-board opt-in)"
+            sessionAnalyticsEnabled
+              ? "ON"
+              : (selectedBoard && selectedBoard !== "all" ? "OFF (Cron)" : "Per-board (Cron)")
           )
         )
       ),

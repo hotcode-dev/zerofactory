@@ -97,26 +97,6 @@ def update_settings(req: SettingsUpdate):
                 "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('inactivity_timeout_seconds', ?, ?)",
                 (val, now),
             )
-        if req.overview_summary_enabled is not None:
-            val = "true" if req.overview_summary_enabled else "false"
-            cursor.execute(
-                "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('overview_summary_enabled', ?, ?)",
-                (val, now),
-            )
-            cursor.execute(
-                "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('cron_enabled_zero-factory-overview-summary', ?, ?)",
-                (val, now),
-            )
-        if req.session_analytics_enabled is not None:
-            val = "true" if req.session_analytics_enabled else "false"
-            cursor.execute(
-                "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('session_analytics_enabled', ?, ?)",
-                (val, now),
-            )
-            cursor.execute(
-                "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('cron_enabled_zero-factory-session-analytics', ?, ?)",
-                (val, now),
-            )
         if req.auto_record_memory is not None:
             val = "true" if req.auto_record_memory else "false"
             cursor.execute(

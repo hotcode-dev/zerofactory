@@ -416,14 +416,6 @@ class SettingsUpdate(BaseModel):
         ge=1,
         description="Global max turns limit applied uniformly across all spawned agent workers and background cron jobs (default 100)",
     )
-    overview_summary_enabled: bool | None = Field(
-        default=None,
-        description="Enable deterministic Overview Summary cron and top-bar summary strip (default True)",
-    )
-    session_analytics_enabled: bool | None = Field(
-        default=None,
-        description="Enable opt-in AI Session Analytics cron over Hermes state.db (default False)",
-    )
     auto_record_memory: bool | None = Field(
         default=None,
         description="Automatically record gotchas/conventions to board memory on reviewer feedback",

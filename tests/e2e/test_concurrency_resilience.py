@@ -141,19 +141,13 @@ class TestConcurrencyAndResilienceE2E(unittest.TestCase):
         )
 
     def test_20_summary_and_analytics_settings_replace_langfuse(self):
-        """Verify overview summary & session analytics settings replace removed Langfuse endpoints."""
-        # 1. Update summary & session analytics toggles (intervals are configured in Cron)
-        patch_res = self.client.patch(
-            "/api/plugins/zerofactory/settings",
-            json={
-                "overview_summary_enabled": False,
-                "session_analytics_enabled": True,
-            },
-        )
-        self.assertEqual(patch_res.status_code, 200)
-        st = patch_res.json()["settings"]
-        self.assertFalse(st["overview_summary_enabled"])
-        self.assertTrue(st["session_analytics_enabled"])
+        """Verify overview summary & session analytics are cron-owned and Langfuse endpoints are removed."""
+        # 1. Global /settings excludes cron-owned summary/analytics keys and removed Langfuse keys
+        get_res = self.client.get("/api/plugins/zerofactory/settings")
+        self.assertEqual(get_res.status_code, 200)
+        st = get_res.json()["settings"]
+        self.assertNotIn("overview_summary_enabled", st)
+        self.assertNotIn("session_analytics_enabled", st)
         self.assertNotIn("overview_summary_interval_hours", st)
         self.assertNotIn("session_analytics_interval_hours", st)
         self.assertNotIn("langfuse_enabled", st)
@@ -165,15 +159,20 @@ class TestConcurrencyAndResilienceE2E(unittest.TestCase):
         )
         self.assertIn(legacy_res.status_code, (404, 405))
 
-        # 3. Overview summary latest endpoint reflects disabled state
+        # 3. Pausing overview summary via Cron makes /summaries/latest reflect disabled state
+        tog_off = self.client.post(
+            "/api/plugins/zerofactory/cron/zero-factory-overview-summary/toggle",
+            json={"enabled": False},
+        )
+        self.assertEqual(tog_off.status_code, 200)
         latest_res = self.client.get("/api/plugins/zerofactory/summaries/latest")
         self.assertEqual(latest_res.status_code, 200)
         self.assertFalse(latest_res.json()["enabled"])
 
-        # Re-enable overview summary and verify run endpoint works with 0 tokens
-        self.client.patch(
-            "/api/plugins/zerofactory/settings",
-            json={"overview_summary_enabled": True},
+        # Re-enable overview summary via Cron and verify run endpoint works with 0 tokens
+        self.client.post(
+            "/api/plugins/zerofactory/cron/zero-factory-overview-summary/toggle",
+            json={"enabled": True},
         )
         run_res = self.client.post(
             "/api/plugins/zerofactory/summaries/overview/run",

@@ -89,20 +89,6 @@ export function SettingsView(props) {
 
   const automationToggles = [
     {
-      key: "overview_summary_enabled",
-      icon: "📝",
-      label: "Daily Overview Summary & Top-Bar Strip (0 LLM Tokens)",
-      checked: Boolean(settingsForm.overview_summary_enabled !== false),
-      desc: "Deterministically summarize tasks with clickable links plus scan, cron run, and token stats on the top bar and Agents -> Summaries. Disabling pauses the cron and hides the top bar strip."
-    },
-    {
-      key: "session_analytics_enabled",
-      icon: "🔬",
-      label: "AI Session Analytics & Workflow Advisor (Shared Global Default)",
-      checked: Boolean(settingsForm.session_analytics_enabled),
-      desc: "Shared default for per-board daily analytics tasks (override per board in Cron). Queues a read-only zf-orchestrator task per board to analyze sessions, save reports in Agents -> Summaries, and create P3 follow-up tasks in Human: triage."
-    },
-    {
       key: "auto_record_memory",
       icon: "🧠",
       label: "Auto-Record Repository Memory",

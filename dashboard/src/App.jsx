@@ -27,8 +27,6 @@ const DEFAULT_SETTINGS_FORM = {
   done_archive_days: 7,
   task_timeout_seconds: 3600,
   inactivity_timeout_seconds: 900,
-  overview_summary_enabled: true,
-  session_analytics_enabled: false,
   auto_record_memory: true,
   auto_create_github_issues: false,
   auto_start_dispatcher: false
@@ -42,8 +40,6 @@ function extractSettingsForm(src = {}) {
     done_archive_days: src.done_archive_days ?? 7,
     task_timeout_seconds: src.task_timeout_seconds ?? 3600,
     inactivity_timeout_seconds: src.inactivity_timeout_seconds ?? 900,
-    overview_summary_enabled: src.overview_summary_enabled ?? true,
-    session_analytics_enabled: Boolean(src.session_analytics_enabled),
     auto_record_memory: src.auto_record_memory ?? true,
     auto_create_github_issues: Boolean(src.auto_create_github_issues),
     auto_start_dispatcher: Boolean(src.auto_start_dispatcher)
@@ -60,8 +56,6 @@ function areSettingsEqual(a, b) {
     "inactivity_timeout_seconds"
   ];
   const boolKeys = [
-    "overview_summary_enabled",
-    "session_analytics_enabled",
     "auto_record_memory",
     "auto_create_github_issues",
     "auto_start_dispatcher"
@@ -111,7 +105,9 @@ export function ZeroFactoryKanbanApp() {
     const [isSyncingProfiles, setIsSyncingProfiles] = useState(false);
     const [syncProfilesResult, setSyncProfilesResult] = useState(null);
     const [syncForce, setSyncForce] = useState(false);
-    // Overview Summary & AI Session Analytics State
+    // Overview Summary & AI Session Analytics State (driven by Cron config)
+    const [overviewSummaryEnabled, setOverviewSummaryEnabled] = useState(true);
+    const [sessionAnalyticsEnabled, setSessionAnalyticsEnabled] = useState(false);
     const [latestOverviewSummary, setLatestOverviewSummary] = useState(null);
     const [overviewSummaryExpanded, setOverviewSummaryExpanded] = useState(false);
     const [analyticsImprovements, setAnalyticsImprovements] = useState(null);
@@ -377,8 +373,6 @@ export function ZeroFactoryKanbanApp() {
           done_archive_days: Math.max(0, Number.isNaN(parseInt(settingsForm.done_archive_days, 10)) ? 7 : parseInt(settingsForm.done_archive_days, 10)),
           task_timeout_seconds: Math.max(1, parseInt(settingsForm.task_timeout_seconds, 10) || 3600),
           inactivity_timeout_seconds: Math.max(1, parseInt(settingsForm.inactivity_timeout_seconds, 10) || 900),
-          overview_summary_enabled: Boolean(settingsForm.overview_summary_enabled !== false),
-          session_analytics_enabled: Boolean(settingsForm.session_analytics_enabled),
           auto_record_memory: Boolean(settingsForm.auto_record_memory !== false),
           auto_create_github_issues: Boolean(settingsForm.auto_create_github_issues),
           auto_start_dispatcher: Boolean(settingsForm.auto_start_dispatcher)
@@ -454,6 +448,7 @@ export function ZeroFactoryKanbanApp() {
         const q = board && board !== "all" ? "?board=" + encodeURIComponent(board) : "";
         const res = await fetchJSON(API_BASE + "/summaries/latest" + q);
         if (res && res.ok) {
+          setOverviewSummaryEnabled(res.enabled !== false);
           setLatestOverviewSummary(res.report || null);
           setAnalyticsImprovements(res.analytics_improvements || null);
         }
@@ -474,6 +469,12 @@ export function ZeroFactoryKanbanApp() {
           setActiveAnalyticsTasks(
             Array.isArray(res.active_analytics_tasks) ? res.active_analytics_tasks : []
           );
+          if (typeof res.overview_summary_enabled === "boolean") {
+            setOverviewSummaryEnabled(res.overview_summary_enabled);
+          }
+          if (typeof res.session_analytics_enabled === "boolean") {
+            setSessionAnalyticsEnabled(res.session_analytics_enabled);
+          }
           if (res.latest_overview) {
             setLatestOverviewSummary(res.latest_overview);
           }
@@ -1025,9 +1026,13 @@ export function ZeroFactoryKanbanApp() {
         if (res && res.ok) {
           showToast(nextEnabled ? "Cron job activated" : "Cron job paused", "success");
           await loadCronJobs();
-          if (jobId === "zero-factory-overview-summary" || jobId === "zero-factory-session-analytics") {
-            await loadSettings(true);
+          if (
+            jobId === "zero-factory-overview-summary" ||
+            jobId === "zero-factory-session-analytics" ||
+            jobId.startsWith("zero-factory-session-analytics-")
+          ) {
             await loadLatestOverviewSummary(selectedBoardRef.current);
+            await loadSummaries(selectedBoardRef.current);
           }
         } else {
           // Revert optimistic update
@@ -1168,6 +1173,14 @@ export function ZeroFactoryKanbanApp() {
           showToast("Cron schedule & configuration saved", "success");
           setEditingCronId(null);
           loadCronJobs();
+          if (
+            jobId === "zero-factory-overview-summary" ||
+            jobId === "zero-factory-session-analytics" ||
+            jobId.startsWith("zero-factory-session-analytics-")
+          ) {
+            loadLatestOverviewSummary(selectedBoardRef.current);
+            loadSummaries(selectedBoardRef.current);
+          }
           if (isSummaryJob) {
             loadSettings(true);
             loadLatestOverviewSummary(selectedBoardRef.current);
@@ -1196,6 +1209,14 @@ export function ZeroFactoryKanbanApp() {
           showToast("Job reset to default configuration", "success");
           setEditingCronId(null);
           loadCronJobs();
+          if (
+            jobId === "zero-factory-overview-summary" ||
+            jobId === "zero-factory-session-analytics" ||
+            jobId.startsWith("zero-factory-session-analytics-")
+          ) {
+            loadLatestOverviewSummary(selectedBoardRef.current);
+            loadSummaries(selectedBoardRef.current);
+          }
         } else {
           showToast("Failed to reset cron job: " + (res.error || "Unknown error"), "error");
         }
@@ -2405,7 +2426,7 @@ export function ZeroFactoryKanbanApp() {
         handleStopDispatcher,
         loadBoards,
         loadTasksAndStats,
-        overviewSummaryEnabled: Boolean(savedSettings.overview_summary_enabled !== false),
+        overviewSummaryEnabled,
         latestOverviewSummary,
         overviewSummaryExpanded,
         onToggleHeaderSummary: handleToggleHeaderSummary
@@ -2521,8 +2542,8 @@ export function ZeroFactoryKanbanApp() {
                 isRunningOverview,
                 isRunningAnalytics,
                 activeAnalyticsTasks,
-                overviewSummaryEnabled: Boolean(savedSettings.overview_summary_enabled !== false),
-                sessionAnalyticsEnabled: Boolean(savedSettings.session_analytics_enabled),
+                overviewSummaryEnabled,
+                sessionAnalyticsEnabled,
                 autoCreateGithubIssues: Boolean(savedSettings.auto_create_github_issues),
                 loadSummaries,
                 handleRunOverviewSummary,
@@ -2544,7 +2565,7 @@ export function ZeroFactoryKanbanApp() {
                   "div",
                   { className: "space-y-6" },
                   React.createElement(OverviewSummaryStrip, {
-                    enabled: Boolean(savedSettings.overview_summary_enabled !== false),
+                    enabled: overviewSummaryEnabled,
                     report: latestOverviewSummary,
                     expanded: overviewSummaryExpanded,
                     setExpanded: setOverviewSummaryExpanded,

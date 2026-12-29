@@ -1256,7 +1256,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
           title: "Daily Overview Summary (Top Bar + Summaries Log)",
           interval: "Every 24h (configurable 1–168h)",
           tokens: "0 LLM Tokens",
-          desc: "Enabled by default (disable in Settings to pause the cron and hide the top-bar strip). Deterministically summarizes Completed, Needs Human, Running, and Newly Created tasks with clickable in-app task links, plus windowed Scans, Cron Runs (excluding 30s watchdog ticks), and Token stats from Hermes profile state.db databases. Board-filterable on the Board Overview top bar and archived in Agents -> Summaries.",
+          desc: "Enabled by default (pause in Cron to stop the job and hide the top-bar strip). Deterministically summarizes Completed, Needs Human, Running, and Newly Created tasks with clickable in-app task links, plus windowed Scans, Cron Runs (excluding 30s watchdog ticks), and Token stats from Hermes profile state.db databases. Board-filterable on the Board Overview top bar and archived in Agents -> Summaries.",
           badge: "Core • Deterministic"
         },
         {
@@ -1264,7 +1264,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
           title: "AI Session Analytics & Workflow Advisor (Per-Board Task)",
           interval: "Every 24h (configurable 1–168h in Cron)",
           tokens: "0 Tokens when No New Sessions",
-          desc: "Per-board opt-in workflow analyst (inherits global enabled default; configure cadence per board in Cron). Queues a read-only zf-orchestrator task (no worktree/PR) with that board's pre-digested session telemetry, persists a structured report to Agents -> Summaries via record-analytics (surfaced on the Board Overview strip whenever improvements are available), auto-creates up to 3 deduped P3 follow-up tasks in Human: triage, optionally files a sanitized GitHub feature request on hotcode-dev/zerofactory when Auto-Create GitHub Issues is enabled, and closes itself as done.",
+          desc: "Per-board opt-in workflow analyst (toggle and configure cadence per board in Cron). Queues a read-only zf-orchestrator task (no worktree/PR) with that board's pre-digested session telemetry, persists a structured report to Agents -> Summaries via record-analytics (surfaced on the Board Overview strip whenever improvements are available), auto-creates up to 3 deduped P3 follow-up tasks in Human: triage, optionally files a sanitized GitHub feature request on hotcode-dev/zerofactory when Auto-Create GitHub Issues is enabled, and closes itself as done.",
           badge: "Per-Board • zf-orchestrator Task"
         },
         {

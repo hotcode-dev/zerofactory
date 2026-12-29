@@ -25,6 +25,7 @@ try:
         create_session_analytics_task,
         filter_overview_report_for_board,
         generate_overview_summary,
+        get_board_session_analytics_config,
         get_latest_analytics_improvements,
         get_latest_summary_report,
         get_overview_summary_config,
@@ -44,6 +45,7 @@ except (ImportError, ValueError):
         create_session_analytics_task,
         filter_overview_report_for_board,
         generate_overview_summary,
+        get_board_session_analytics_config,
         get_latest_analytics_improvements,
         get_latest_summary_report,
         get_overview_summary_config,
@@ -110,7 +112,11 @@ def get_summaries(
     with get_db_conn() as conn:
         cursor = conn.cursor()
         ov_cfg = get_overview_summary_config(cursor)
-        sa_cfg = get_session_analytics_config(cursor)
+        sa_cfg = (
+            get_board_session_analytics_config(board, cursor)
+            if (board and board != "all")
+            else get_session_analytics_config(cursor)
+        )
         reports, total = list_summary_reports(
             conn, kind=kind, limit=limit, offset=offset
         )

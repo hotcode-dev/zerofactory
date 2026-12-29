@@ -402,25 +402,23 @@ def test_summaries_and_cron_api_routes(tmp_path: Path):
         assert sa_job["board_slug"] == "alpha"
         assert sa_job["enabled"] is False
 
-        # 2. Update global shared analytics toggle -> inherited by alpha board with default 24h window
-        g_upd = client.patch(
-            "/api/plugins/zerofactory/settings",
-            json={
-                "session_analytics_enabled": True,
-            },
+        # 2. Toggle alpha board analytics on via /cron/{id}/toggle
+        t_on = client.post(
+            f"/api/plugins/zerofactory/cron/{SS.session_analytics_job_id('alpha')}/toggle",
+            json={"enabled": True},
         )
-        assert g_upd.status_code == 200
-        cron_after_global = client.get("/api/plugins/zerofactory/cron").json()["jobs"]
-        sa_inherited = next(
+        assert t_on.status_code == 200
+        cron_after_toggle = client.get("/api/plugins/zerofactory/cron").json()["jobs"]
+        sa_toggled = next(
             j
-            for j in cron_after_global
+            for j in cron_after_toggle
             if j["id"] == SS.session_analytics_job_id("alpha")
         )
-        assert sa_inherited["enabled"] is True
-        assert sa_inherited["interval_hours"] == 24
-        assert sa_inherited["custom_config"] is False
+        assert sa_toggled["enabled"] is True
+        assert sa_toggled["interval_hours"] == 24
+        assert sa_toggled["custom_config"] is True
 
-        # 3. Override alpha board interval via /cron/{id}, then reset back to default (24h)
+        # 3. Override alpha board interval via /cron/{id}, then reset back to default (disabled, 24h)
         b_upd = client.put(
             f"/api/plugins/zerofactory/cron/{SS.session_analytics_job_id('alpha')}",
             json={"enabled": True, "interval_hours": 48},
@@ -445,6 +443,7 @@ def test_summaries_and_cron_api_routes(tmp_path: Path):
             for j in cron_after_reset
             if j["id"] == SS.session_analytics_job_id("alpha")
         )
+        assert sa_reset["enabled"] is False
         assert sa_reset["interval_hours"] == 24
         assert sa_reset["custom_config"] is False
 
@@ -458,6 +457,8 @@ def test_summaries_and_cron_api_routes(tmp_path: Path):
         ov_job = next(j for j in cron_after_ov if j["id"] == SS.OVERVIEW_SUMMARY_JOB_ID)
         assert ov_job["interval_hours"] == 12
         st = client.get("/api/plugins/zerofactory/settings").json()["settings"]
+        assert "overview_summary_enabled" not in st
+        assert "session_analytics_enabled" not in st
         assert "overview_summary_interval_hours" not in st
         assert "session_analytics_interval_hours" not in st
 
@@ -474,10 +475,10 @@ def test_summaries_and_cron_api_routes(tmp_path: Path):
         assert data["total"] >= 1
         assert data["latest_overview"] is not None
 
-        # 6. Toggle overview summary off via /settings and verify /summaries/latest reports enabled=False
-        off_res = client.patch(
-            "/api/plugins/zerofactory/settings",
-            json={"overview_summary_enabled": False},
+        # 6. Pause overview summary via /cron/{id}/toggle and verify /summaries/latest reports enabled=False
+        off_res = client.post(
+            f"/api/plugins/zerofactory/cron/{SS.OVERVIEW_SUMMARY_JOB_ID}/toggle",
+            json={"enabled": False},
         )
         assert off_res.status_code == 200
         latest = client.get("/api/plugins/zerofactory/summaries/latest").json()

@@ -2077,7 +2077,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			className: "bg-slate-800 border border-slate-700 rounded-lg px-2.5 h-8 text-xs font-medium text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer",
 			value: scopeFilter,
 			onChange: (e) => setScopeFilter(e.target.value)
-		}, React.createElement("option", { value: "all" }, "All Finding Scopes"), React.createElement("option", { value: "platform" }, "Zero Factory Platform"), React.createElement("option", { value: "board" }, "Board / Repo Workflow")), React.createElement("span", { className: "text-[11px] text-slate-500 ml-1" }, "Overview cron: ", React.createElement("strong", { className: overviewSummaryEnabled ? "text-emerald-400" : "text-amber-400" }, overviewSummaryEnabled ? "ON" : "OFF"), " · AI Analytics cron: ", React.createElement("strong", { className: sessionAnalyticsEnabled ? "text-emerald-400" : "text-slate-400" }, sessionAnalyticsEnabled ? "ON (global default)" : "OFF (per-board opt-in)"))), React.createElement("div", { className: "flex flex-wrap items-center gap-2 shrink-0" }, React.createElement("button", {
+		}, React.createElement("option", { value: "all" }, "All Finding Scopes"), React.createElement("option", { value: "platform" }, "Zero Factory Platform"), React.createElement("option", { value: "board" }, "Board / Repo Workflow")), React.createElement("span", { className: "text-[11px] text-slate-500 ml-1" }, "Overview cron: ", React.createElement("strong", { className: overviewSummaryEnabled ? "text-emerald-400" : "text-amber-400" }, overviewSummaryEnabled ? "ON" : "OFF"), " · AI Analytics cron: ", React.createElement("strong", { className: sessionAnalyticsEnabled ? "text-emerald-400" : "text-slate-400" }, sessionAnalyticsEnabled ? "ON" : selectedBoard && selectedBoard !== "all" ? "OFF (Cron)" : "Per-board (Cron)"))), React.createElement("div", { className: "flex flex-wrap items-center gap-2 shrink-0" }, React.createElement("button", {
 			type: "button",
 			disabled: isRunningOverview,
 			onClick: onRunOverviewNow,
@@ -3643,7 +3643,7 @@ var ZeroFactoryDashboard = (function(exports) {
 					title: "Daily Overview Summary (Top Bar + Summaries Log)",
 					interval: "Every 24h (configurable 1–168h)",
 					tokens: "0 LLM Tokens",
-					desc: "Enabled by default (disable in Settings to pause the cron and hide the top-bar strip). Deterministically summarizes Completed, Needs Human, Running, and Newly Created tasks with clickable in-app task links, plus windowed Scans, Cron Runs (excluding 30s watchdog ticks), and Token stats from Hermes profile state.db databases. Board-filterable on the Board Overview top bar and archived in Agents -> Summaries.",
+					desc: "Enabled by default (pause in Cron to stop the job and hide the top-bar strip). Deterministically summarizes Completed, Needs Human, Running, and Newly Created tasks with clickable in-app task links, plus windowed Scans, Cron Runs (excluding 30s watchdog ticks), and Token stats from Hermes profile state.db databases. Board-filterable on the Board Overview top bar and archived in Agents -> Summaries.",
 					badge: "Core • Deterministic"
 				},
 				{
@@ -3651,7 +3651,7 @@ var ZeroFactoryDashboard = (function(exports) {
 					title: "AI Session Analytics & Workflow Advisor (Per-Board Task)",
 					interval: "Every 24h (configurable 1–168h in Cron)",
 					tokens: "0 Tokens when No New Sessions",
-					desc: "Per-board opt-in workflow analyst (inherits global enabled default; configure cadence per board in Cron). Queues a read-only zf-orchestrator task (no worktree/PR) with that board's pre-digested session telemetry, persists a structured report to Agents -> Summaries via record-analytics (surfaced on the Board Overview strip whenever improvements are available), auto-creates up to 3 deduped P3 follow-up tasks in Human: triage, optionally files a sanitized GitHub feature request on hotcode-dev/zerofactory when Auto-Create GitHub Issues is enabled, and closes itself as done.",
+					desc: "Per-board opt-in workflow analyst (toggle and configure cadence per board in Cron). Queues a read-only zf-orchestrator task (no worktree/PR) with that board's pre-digested session telemetry, persists a structured report to Agents -> Summaries via record-analytics (surfaced on the Board Overview strip whenever improvements are available), auto-creates up to 3 deduped P3 follow-up tasks in Human: triage, optionally files a sanitized GitHub feature request on hotcode-dev/zerofactory when Auto-Create GitHub Issues is enabled, and closes itself as done.",
 					badge: "Per-Board • zf-orchestrator Task"
 				},
 				{
@@ -5203,20 +5203,6 @@ var ZeroFactoryDashboard = (function(exports) {
 		];
 		const automationToggles = [
 			{
-				key: "overview_summary_enabled",
-				icon: "📝",
-				label: "Daily Overview Summary & Top-Bar Strip (0 LLM Tokens)",
-				checked: Boolean(settingsForm.overview_summary_enabled !== false),
-				desc: "Deterministically summarize tasks with clickable links plus scan, cron run, and token stats on the top bar and Agents -> Summaries. Disabling pauses the cron and hides the top bar strip."
-			},
-			{
-				key: "session_analytics_enabled",
-				icon: "🔬",
-				label: "AI Session Analytics & Workflow Advisor (Shared Global Default)",
-				checked: Boolean(settingsForm.session_analytics_enabled),
-				desc: "Shared default for per-board daily analytics tasks (override per board in Cron). Queues a read-only zf-orchestrator task per board to analyze sessions, save reports in Agents -> Summaries, and create P3 follow-up tasks in Human: triage."
-			},
-			{
 				key: "auto_record_memory",
 				icon: "🧠",
 				label: "Auto-Record Repository Memory",
@@ -5969,8 +5955,6 @@ var ZeroFactoryDashboard = (function(exports) {
 		done_archive_days: 7,
 		task_timeout_seconds: 3600,
 		inactivity_timeout_seconds: 900,
-		overview_summary_enabled: true,
-		session_analytics_enabled: false,
 		auto_record_memory: true,
 		auto_create_github_issues: false,
 		auto_start_dispatcher: false
@@ -5983,8 +5967,6 @@ var ZeroFactoryDashboard = (function(exports) {
 			done_archive_days: src.done_archive_days ?? 7,
 			task_timeout_seconds: src.task_timeout_seconds ?? 3600,
 			inactivity_timeout_seconds: src.inactivity_timeout_seconds ?? 900,
-			overview_summary_enabled: src.overview_summary_enabled ?? true,
-			session_analytics_enabled: Boolean(src.session_analytics_enabled),
 			auto_record_memory: src.auto_record_memory ?? true,
 			auto_create_github_issues: Boolean(src.auto_create_github_issues),
 			auto_start_dispatcher: Boolean(src.auto_start_dispatcher)
@@ -6000,8 +5982,6 @@ var ZeroFactoryDashboard = (function(exports) {
 			"inactivity_timeout_seconds"
 		];
 		const boolKeys = [
-			"overview_summary_enabled",
-			"session_analytics_enabled",
 			"auto_record_memory",
 			"auto_create_github_issues",
 			"auto_start_dispatcher"
@@ -6041,6 +6021,8 @@ var ZeroFactoryDashboard = (function(exports) {
 		const [isSyncingProfiles, setIsSyncingProfiles] = useState(false);
 		const [syncProfilesResult, setSyncProfilesResult] = useState(null);
 		const [syncForce, setSyncForce] = useState(false);
+		const [overviewSummaryEnabled, setOverviewSummaryEnabled] = useState(true);
+		const [sessionAnalyticsEnabled, setSessionAnalyticsEnabled] = useState(false);
 		const [latestOverviewSummary, setLatestOverviewSummary] = useState(null);
 		const [overviewSummaryExpanded, setOverviewSummaryExpanded] = useState(false);
 		const [analyticsImprovements, setAnalyticsImprovements] = useState(null);
@@ -6289,8 +6271,6 @@ var ZeroFactoryDashboard = (function(exports) {
 					done_archive_days: Math.max(0, Number.isNaN(parseInt(settingsForm.done_archive_days, 10)) ? 7 : parseInt(settingsForm.done_archive_days, 10)),
 					task_timeout_seconds: Math.max(1, parseInt(settingsForm.task_timeout_seconds, 10) || 3600),
 					inactivity_timeout_seconds: Math.max(1, parseInt(settingsForm.inactivity_timeout_seconds, 10) || 900),
-					overview_summary_enabled: Boolean(settingsForm.overview_summary_enabled !== false),
-					session_analytics_enabled: Boolean(settingsForm.session_analytics_enabled),
 					auto_record_memory: Boolean(settingsForm.auto_record_memory !== false),
 					auto_create_github_issues: Boolean(settingsForm.auto_create_github_issues),
 					auto_start_dispatcher: Boolean(settingsForm.auto_start_dispatcher)
@@ -6373,6 +6353,7 @@ var ZeroFactoryDashboard = (function(exports) {
 				const q = board && board !== "all" ? "?board=" + encodeURIComponent(board) : "";
 				const res = await fetchJSON(API_BASE + "/summaries/latest" + q);
 				if (res && res.ok) {
+					setOverviewSummaryEnabled(res.enabled !== false);
 					setLatestOverviewSummary(res.report || null);
 					setAnalyticsImprovements(res.analytics_improvements || null);
 				}
@@ -6394,6 +6375,8 @@ var ZeroFactoryDashboard = (function(exports) {
 					setSummaries(Array.isArray(res.reports) ? res.reports : []);
 					setSummariesTotal(typeof res.total === "number" ? res.total : 0);
 					setActiveAnalyticsTasks(Array.isArray(res.active_analytics_tasks) ? res.active_analytics_tasks : []);
+					if (typeof res.overview_summary_enabled === "boolean") setOverviewSummaryEnabled(res.overview_summary_enabled);
+					if (typeof res.session_analytics_enabled === "boolean") setSessionAnalyticsEnabled(res.session_analytics_enabled);
 					if (res.latest_overview) setLatestOverviewSummary(res.latest_overview);
 				}
 			} catch (e) {
@@ -6841,9 +6824,9 @@ var ZeroFactoryDashboard = (function(exports) {
 				if (res && res.ok) {
 					showToast(nextEnabled ? "Cron job activated" : "Cron job paused", "success");
 					await loadCronJobs();
-					if (jobId === "zero-factory-overview-summary" || jobId === "zero-factory-session-analytics") {
-						await loadSettings(true);
+					if (jobId === "zero-factory-overview-summary" || jobId === "zero-factory-session-analytics" || jobId.startsWith("zero-factory-session-analytics-")) {
 						await loadLatestOverviewSummary(selectedBoardRef.current);
+						await loadSummaries(selectedBoardRef.current);
 					}
 				} else {
 					setCronJobs((prev) => prev.map((job) => job.id === jobId ? {
@@ -6950,6 +6933,10 @@ var ZeroFactoryDashboard = (function(exports) {
 					showToast("Cron schedule & configuration saved", "success");
 					setEditingCronId(null);
 					loadCronJobs();
+					if (jobId === "zero-factory-overview-summary" || jobId === "zero-factory-session-analytics" || jobId.startsWith("zero-factory-session-analytics-")) {
+						loadLatestOverviewSummary(selectedBoardRef.current);
+						loadSummaries(selectedBoardRef.current);
+					}
 					if (isSummaryJob) {
 						loadSettings(true);
 						loadLatestOverviewSummary(selectedBoardRef.current);
@@ -6976,6 +6963,10 @@ var ZeroFactoryDashboard = (function(exports) {
 					showToast("Job reset to default configuration", "success");
 					setEditingCronId(null);
 					loadCronJobs();
+					if (jobId === "zero-factory-overview-summary" || jobId === "zero-factory-session-analytics" || jobId.startsWith("zero-factory-session-analytics-")) {
+						loadLatestOverviewSummary(selectedBoardRef.current);
+						loadSummaries(selectedBoardRef.current);
+					}
 				} else showToast("Failed to reset cron job: " + (res.error || "Unknown error"), "error");
 			} catch (err) {
 				showToast("Error resetting cron job: " + err.message, "error");
@@ -8122,7 +8113,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			handleStopDispatcher,
 			loadBoards,
 			loadTasksAndStats,
-			overviewSummaryEnabled: Boolean(savedSettings.overview_summary_enabled !== false),
+			overviewSummaryEnabled,
 			latestOverviewSummary,
 			overviewSummaryExpanded,
 			onToggleHeaderSummary: handleToggleHeaderSummary
@@ -8230,8 +8221,8 @@ var ZeroFactoryDashboard = (function(exports) {
 			isRunningOverview,
 			isRunningAnalytics,
 			activeAnalyticsTasks,
-			overviewSummaryEnabled: Boolean(savedSettings.overview_summary_enabled !== false),
-			sessionAnalyticsEnabled: Boolean(savedSettings.session_analytics_enabled),
+			overviewSummaryEnabled,
+			sessionAnalyticsEnabled,
 			autoCreateGithubIssues: Boolean(savedSettings.auto_create_github_issues),
 			loadSummaries,
 			handleRunOverviewSummary,
@@ -8247,7 +8238,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			onNewBoard: () => setShowNewBoardModal(true),
 			onInstructions: () => setActiveView("instructions")
 		}) : React.createElement("div", { className: "space-y-6" }, React.createElement(OverviewSummaryStrip, {
-			enabled: Boolean(savedSettings.overview_summary_enabled !== false),
+			enabled: overviewSummaryEnabled,
 			report: latestOverviewSummary,
 			expanded: overviewSummaryExpanded,
 			setExpanded: setOverviewSummaryExpanded,
