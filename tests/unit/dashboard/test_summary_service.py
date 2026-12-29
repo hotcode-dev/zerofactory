@@ -861,3 +861,127 @@ def test_session_analytics_digest_excludes_orphan_and_other_board_activity(
         "prestart_failed": 1,
     }
     assert all(s["task_id"] != "zf-bld-1" for s in digest_all["friction_samples"])
+
+
+def test_latest_summary_surfaces_analytics_only_when_improvements_available(
+    tmp_path: Path,
+):
+    """GET /summaries/latest returns analytics_improvements iff the latest report has findings."""
+    db_file = _init_temp_db(tmp_path)
+    app = FastAPI()
+    app.include_router(zf_router, prefix="/api/plugins/zerofactory")
+    client = TestClient(app)
+    now = int(time.time())
+
+    with (
+        patch.dict("os.environ", {"ZEROFACTORY_DB": str(db_file)}),
+        patch.object(SS, "_resolve_profile_state_db_dyn", return_value=None),
+    ):
+        # 1. No analytics reports yet -> analytics_improvements is None
+        res0 = client.get("/api/plugins/zerofactory/summaries/latest")
+        assert res0.status_code == 200
+        assert res0.json()["analytics_improvements"] is None
+
+        with sqlite3.connect(str(db_file)) as conn:
+            # Board A has an older report with 1 finding, then a newer report with 0 findings
+            conn.execute(
+                """
+                INSERT INTO summary_reports
+                    (kind, window_start, window_end, window_hours, headline, summary_markdown, stats_json, payload_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    "session_analytics",
+                    now - 7200,
+                    now - 3600,
+                    24,
+                    "Old A finding",
+                    "Old",
+                    "{}",
+                    json.dumps(
+                        {
+                            "board_slug": "board-a",
+                            "findings": [
+                                {
+                                    "title": "Old A fix",
+                                    "scope": "board",
+                                    "severity": "medium",
+                                }
+                            ],
+                        }
+                    ),
+                    now - 3600,
+                ),
+            )
+            conn.execute(
+                """
+                INSERT INTO summary_reports
+                    (kind, window_start, window_end, window_hours, headline, summary_markdown, stats_json, payload_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    "session_analytics",
+                    now - 3600,
+                    now,
+                    24,
+                    "Board A clean",
+                    "Clean",
+                    "{}",
+                    json.dumps({"board_slug": "board-a", "findings": []}),
+                    now - 10,
+                ),
+            )
+            # Board B has a latest report with 1 actionable finding
+            conn.execute(
+                """
+                INSERT INTO summary_reports
+                    (kind, window_start, window_end, window_hours, headline, summary_markdown, stats_json, payload_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    "session_analytics",
+                    now - 3600,
+                    now,
+                    24,
+                    "Board B improvement",
+                    "Details",
+                    "{}",
+                    json.dumps(
+                        {
+                            "board_slug": "board-b",
+                            "findings": [
+                                {
+                                    "title": "Add prestart hydration",
+                                    "scope": "board",
+                                    "board_slug": "board-b",
+                                    "severity": "high",
+                                }
+                            ],
+                        }
+                    ),
+                    now - 5,
+                ),
+            )
+            conn.commit()
+
+        # 2. Board A latest has 0 findings -> hidden (None)
+        res_a = client.get("/api/plugins/zerofactory/summaries/latest?board=board-a")
+        assert res_a.status_code == 200
+        assert res_a.json()["analytics_improvements"] is None
+
+        # 3. Board B latest has 1 finding -> surfaced
+        res_b = client.get("/api/plugins/zerofactory/summaries/latest?board=board-b")
+        assert res_b.status_code == 200
+        imp_b = res_b.json()["analytics_improvements"]
+        assert imp_b is not None
+        assert imp_b["board_slug"] == "board-b"
+        assert len(imp_b["findings"]) == 1
+        assert imp_b["findings"][0]["title"] == "Add prestart hydration"
+
+        # 4. Global ("all") view surfaces Board B's finding and drops Board A's superseded old finding
+        res_all = client.get("/api/plugins/zerofactory/summaries/latest?board=all")
+        assert res_all.status_code == 200
+        imp_all = res_all.json()["analytics_improvements"]
+        assert imp_all is not None
+        assert [f["title"] for f in imp_all["findings"]] == ["Add prestart hydration"]
+        assert imp_all["boards_with_improvements"] == ["board-b"]

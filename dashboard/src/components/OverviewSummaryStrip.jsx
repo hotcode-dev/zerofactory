@@ -16,6 +16,12 @@ const BUCKET_META = [
   { key: "created", label: "New Tasks", icon: "✨", badgeCls: "bg-indigo-500/15 text-indigo-300 border-indigo-500/30" }
 ];
 
+function analyticsSeverityCls(sev) {
+  if (sev === "high") return "bg-rose-500/15 text-rose-300 border-rose-500/35";
+  if (sev === "low") return "bg-slate-700/40 text-slate-300 border-slate-600/40";
+  return "bg-amber-500/15 text-amber-300 border-amber-500/35";
+}
+
 export function OverviewSummaryStrip(props) {
   const {
     enabled = true,
@@ -25,10 +31,23 @@ export function OverviewSummaryStrip(props) {
     isRunning = false,
     onRunNow = () => {},
     onOpenSummariesTab = () => {},
-    onOpenTask = () => {}
+    onOpenTask = () => {},
+    analyticsImprovements = null,
+    analyticsExpanded = false,
+    setAnalyticsExpanded = () => {},
+    onOpenAnalyticsTab = () => {},
+    onCreateTaskFromFinding = () => {},
+    onRequestFeatureFromFinding = () => {}
   } = props;
 
-  if (!enabled) return null;
+  const improvementFindings =
+    analyticsImprovements && Array.isArray(analyticsImprovements.findings)
+      ? analyticsImprovements.findings
+      : [];
+  const hasImprovements = improvementFindings.length > 0;
+  const hasHighSeverity = improvementFindings.some((f) => f && f.severity === "high");
+
+  if (!enabled && !hasImprovements) return null;
 
   const stats = (report && report.stats) || {};
   const tokens = stats.tokens || {};
@@ -57,8 +76,9 @@ export function OverviewSummaryStrip(props) {
       className:
         "bg-slate-900/70 backdrop-blur-md border border-slate-800/90 rounded-2xl overflow-hidden shadow-sm transition-all"
     },
-    // Compact Top Row
-    React.createElement(
+    // Compact Top Row (Overview Summary)
+    enabled &&
+      React.createElement(
       "div",
       {
         className:
@@ -177,7 +197,7 @@ export function OverviewSummaryStrip(props) {
     ),
 
     // Expanded Body: Task Links Grouped by Bucket + Token Breakdown
-    expanded &&
+    enabled && expanded &&
       React.createElement(
         "div",
         { className: "px-4 pb-4 pt-3 border-t border-slate-800/80 bg-slate-950/40 space-y-3.5" },
@@ -292,6 +312,214 @@ export function OverviewSummaryStrip(props) {
             );
           })
         )
+      ),
+
+    // AI Session Analytics Strip (only shown when improvements are available)
+    hasImprovements &&
+      React.createElement(
+        "div",
+        {
+          id: "zf-ai-analytics-strip",
+          className:
+            (enabled ? "border-t border-indigo-500/25 " : "") +
+            "bg-indigo-950/20"
+        },
+        React.createElement(
+          "div",
+          {
+            className:
+              "px-3.5 sm:px-4 py-2 flex flex-col lg:flex-row lg:items-center justify-between gap-2"
+          },
+          React.createElement(
+            "div",
+            { className: "flex flex-wrap items-center gap-2 min-w-0 flex-1" },
+            React.createElement(
+              "button",
+              {
+                type: "button",
+                onClick: () => setAnalyticsExpanded(!analyticsExpanded),
+                className:
+                  "inline-flex items-center gap-1.5 text-xs font-bold text-indigo-200 hover:text-white transition-colors cursor-pointer shrink-0",
+                title: analyticsExpanded
+                  ? "Collapse AI Analytics improvements"
+                  : "Expand AI Analytics improvements"
+              },
+              React.createElement("span", null, "🔬"),
+              "AI Analytics"
+            ),
+            React.createElement(
+              "span",
+              {
+                className:
+                  "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border tabular-nums shrink-0 " +
+                  (hasHighSeverity
+                    ? "bg-amber-500/15 text-amber-200 border-amber-500/40"
+                    : "bg-indigo-500/15 text-indigo-200 border-indigo-500/40")
+              },
+              "💡 " +
+                improvementFindings.length +
+                (improvementFindings.length === 1 ? " improvement" : " improvements")
+            ),
+            improvementFindings[0] && improvementFindings[0].title &&
+              React.createElement(
+                "span",
+                { className: "text-xs text-slate-300 truncate min-w-0 hidden md:inline" },
+                improvementFindings[0].title
+              )
+          ),
+          React.createElement(
+            "div",
+            { className: "flex items-center gap-1.5 shrink-0 flex-wrap justify-end" },
+            analyticsImprovements && analyticsImprovements.created_at &&
+              React.createElement(
+                "span",
+                { className: "text-[11px] text-slate-500 mr-1 hidden sm:inline" },
+                "Updated " + timeAgo(analyticsImprovements.created_at)
+              ),
+            React.createElement(
+              "button",
+              {
+                type: "button",
+                onClick: onOpenAnalyticsTab,
+                className:
+                  "inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800/80 hover:bg-slate-700 text-indigo-300 border border-slate-700/80 transition-colors cursor-pointer",
+                title: "Open Agents -> Summaries (AI Analytics)"
+              },
+              "AI Logs →"
+            ),
+            React.createElement(
+              "button",
+              {
+                type: "button",
+                "aria-expanded": analyticsExpanded,
+                onClick: () => setAnalyticsExpanded(!analyticsExpanded),
+                className:
+                  "inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-600/25 hover:bg-indigo-600/40 text-indigo-100 border border-indigo-500/40 transition-colors cursor-pointer"
+              },
+              analyticsExpanded ? "Hide ▲" : "Review ▼"
+            )
+          )
+        ),
+
+        analyticsExpanded &&
+          React.createElement(
+            "div",
+            { className: "px-4 pb-4 pt-3 border-t border-indigo-500/20 bg-slate-950/45 space-y-2.5" },
+            React.createElement(
+              "div",
+              { className: "grid grid-cols-1 lg:grid-cols-2 gap-2.5" },
+              improvementFindings.slice(0, 6).map((f, fIdx) =>
+                React.createElement(
+                  "div",
+                  {
+                    key: f.id || fIdx,
+                    className: "bg-slate-900/80 border border-slate-800 rounded-xl p-3 flex flex-col justify-between gap-2.5"
+                  },
+                  React.createElement(
+                    "div",
+                    { className: "space-y-1.5" },
+                    React.createElement(
+                      "div",
+                      { className: "flex flex-wrap items-center gap-1.5" },
+                      React.createElement(
+                        "span",
+                        {
+                          className:
+                            "px-1.5 py-0.5 rounded-full text-[10px] font-bold uppercase border " +
+                            analyticsSeverityCls(f.severity)
+                        },
+                        f.severity || "medium"
+                      ),
+                      React.createElement(
+                        "span",
+                        {
+                          className:
+                            "px-1.5 py-0.5 rounded-full text-[10px] font-semibold border " +
+                            (f.scope === "board"
+                              ? "bg-purple-500/15 text-purple-300 border-purple-500/35"
+                              : "bg-sky-500/15 text-sky-300 border-sky-500/35")
+                        },
+                        f.scope === "board"
+                          ? "Board: " + (f.board_slug || f.report_board || "repo")
+                          : "Platform"
+                      )
+                    ),
+                    React.createElement("div", { className: "text-xs font-semibold text-white leading-snug" }, f.title),
+                    f.suggested_fix &&
+                      React.createElement(
+                        "p",
+                        { className: "text-[11px] text-emerald-300/90 m-0 leading-relaxed line-clamp-2" },
+                        f.suggested_fix
+                      )
+                  ),
+                  React.createElement(
+                    "div",
+                    { className: "flex flex-wrap items-center justify-end gap-1.5 pt-2 border-t border-slate-800/80" },
+                    f.created_task_id &&
+                      React.createElement(
+                        "button",
+                        {
+                          type: "button",
+                          onClick: () => onOpenTask(f.created_task_id),
+                          className:
+                            "inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/35 cursor-pointer"
+                        },
+                        "✓ " + f.created_task_id
+                      ),
+                    f.issue_url &&
+                      React.createElement(
+                        "a",
+                        {
+                          href: f.issue_url,
+                          target: "_blank",
+                          rel: "noopener noreferrer",
+                          className:
+                            "inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-sky-500/15 hover:bg-sky-500/30 text-sky-300 border border-sky-500/35"
+                        },
+                        "🐙 Issue"
+                      ),
+                    f.scope === "platform" && !f.issue_url &&
+                      React.createElement(
+                        "button",
+                        {
+                          type: "button",
+                          onClick: () => onRequestFeatureFromFinding(f, f.report_board || f.board_slug || null),
+                          className:
+                            "inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/40 cursor-pointer"
+                        },
+                        "🐙 Request Feature"
+                      ),
+                    !f.created_task_id &&
+                      React.createElement(
+                        "button",
+                        {
+                          type: "button",
+                          onClick: () => onCreateTaskFromFinding(f),
+                          className:
+                            "inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer"
+                        },
+                        "+ Create Task"
+                      )
+                  )
+                )
+              )
+            ),
+            improvementFindings.length > 6 &&
+              React.createElement(
+                "div",
+                { className: "text-[11px] text-slate-400 text-right" },
+                "+" + (improvementFindings.length - 6) + " more — ",
+                React.createElement(
+                  "button",
+                  {
+                    type: "button",
+                    onClick: onOpenAnalyticsTab,
+                    className: "text-indigo-400 hover:underline cursor-pointer"
+                  },
+                  "view all in AI Analytics"
+                )
+              )
+          )
       )
   );
 }

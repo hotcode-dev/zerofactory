@@ -1006,6 +1006,12 @@
 .border-indigo-500 {
   border-color: var(--color-indigo-500);
 }
+.border-indigo-500\/20 {
+  border-color: color-mix(in srgb, oklch(58.5% 0.233 277.117) 20%, transparent);
+  @supports (color: color-mix(in lab, red, red)) {
+    border-color: color-mix(in oklab, var(--color-indigo-500) 20%, transparent);
+  }
+}
 .border-indigo-500\/25 {
   border-color: color-mix(in srgb, oklch(58.5% 0.233 277.117) 25%, transparent);
   @supports (color: color-mix(in lab, red, red)) {
@@ -1114,6 +1120,12 @@
     border-color: color-mix(in oklab, var(--color-purple-500) 30%, transparent);
   }
 }
+.border-purple-500\/35 {
+  border-color: color-mix(in srgb, oklch(62.7% 0.265 303.9) 35%, transparent);
+  @supports (color: color-mix(in lab, red, red)) {
+    border-color: color-mix(in oklab, var(--color-purple-500) 35%, transparent);
+  }
+}
 .border-purple-500\/40 {
   border-color: color-mix(in srgb, oklch(62.7% 0.265 303.9) 40%, transparent);
   @supports (color: color-mix(in lab, red, red)) {
@@ -1181,6 +1193,12 @@
   border-color: color-mix(in srgb, oklch(64.5% 0.246 16.439) 30%, transparent);
   @supports (color: color-mix(in lab, red, red)) {
     border-color: color-mix(in oklab, var(--color-rose-500) 30%, transparent);
+  }
+}
+.border-rose-500\/35 {
+  border-color: color-mix(in srgb, oklch(64.5% 0.246 16.439) 35%, transparent);
+  @supports (color: color-mix(in lab, red, red)) {
+    border-color: color-mix(in oklab, var(--color-rose-500) 35%, transparent);
   }
 }
 .border-rose-500\/40 {
@@ -2123,6 +2141,12 @@
   background-color: color-mix(in srgb, oklch(12.9% 0.042 264.695) 40%, transparent);
   @supports (color: color-mix(in lab, red, red)) {
     background-color: color-mix(in oklab, var(--color-slate-950) 40%, transparent);
+  }
+}
+.bg-slate-950\/45 {
+  background-color: color-mix(in srgb, oklch(12.9% 0.042 264.695) 45%, transparent);
+  @supports (color: color-mix(in lab, red, red)) {
+    background-color: color-mix(in oklab, var(--color-slate-950) 45%, transparent);
   }
 }
 .bg-slate-950\/50 {
@@ -3191,6 +3215,14 @@
       background-color: color-mix(in oklab, var(--color-indigo-600) 35%, transparent);
     }
   }
+  .hover\:bg-indigo-600\/40:hover {
+    background-color: color-mix(in srgb, oklch(51.1% 0.262 276.966) 40%, transparent);
+  }
+  @supports (color: color-mix(in lab, red, red)) {
+    .hover\:bg-indigo-600\/40:hover {
+      background-color: color-mix(in oklab, var(--color-indigo-600) 40%, transparent);
+    }
+  }
   .hover\:bg-indigo-900:hover {
     background-color: var(--color-indigo-900);
   }
@@ -3620,6 +3652,9 @@
   }
   .md\:hidden {
     display: none;
+  }
+  .md\:inline {
+    display: inline;
   }
   .md\:inline-flex {
     display: inline-flex;

@@ -2894,6 +2894,99 @@ def get_latest_summary_report(
         return None
 
 
+def get_latest_analytics_improvements(
+    conn: sqlite3.Connection,
+    board: str | None = None,
+) -> dict[str, Any] | None:
+    """Return latest AI Session Analytics improvements for ``board`` (or latest per board for ``all``).
+
+    Returns ``None`` when no actionable findings are available so the Board Overview
+    only surfaces AI Analytics when there is an improvement to review.
+    """
+    reports, _ = list_summary_reports(
+        conn, kind="session_analytics", limit=50, offset=0
+    )
+    if not reports:
+        return None
+
+    def _rep_board(rep: dict[str, Any]) -> str:
+        payload = rep.get("payload") or {}
+        b = str(payload.get("board_slug") or payload.get("board_filter") or "").strip()
+        return "" if b == "all" else b
+
+    if board and board != "all":
+        target = next((r for r in reports if _rep_board(r) == board), None)
+        if not target:
+            return None
+        payload = target.get("payload") or {}
+        findings = [
+            dict(f, report_board=board)
+            for f in (payload.get("findings") or [])
+            if isinstance(f, dict)
+            and not (
+                f.get("scope") == "board"
+                and f.get("board_slug")
+                and f.get("board_slug") != board
+            )
+        ]
+        if not findings:
+            return None
+        return {
+            "report_id": target.get("id"),
+            "board_slug": board,
+            "headline": target.get("headline") or "",
+            "created_at": target.get("created_at"),
+            "window_hours": target.get("window_hours") or 24,
+            "task_id": payload.get("task_id"),
+            "findings": findings,
+        }
+
+    # Global ("all") view: keep only the latest report per board so resolved boards clear automatically.
+    latest_by_board: dict[str, dict[str, Any]] = {}
+    for rep in reports:
+        b = _rep_board(rep)
+        if b not in latest_by_board:
+            latest_by_board[b] = rep
+
+    # Prefer per-board reports when present so legacy unscoped reports don't linger.
+    per_board = {k: v for k, v in latest_by_board.items() if k}
+    selected = list(per_board.values()) if per_board else list(latest_by_board.values())
+
+    findings: list[dict[str, Any]] = []
+    boards_with_findings: list[str] = []
+    newest_rep: dict[str, Any] | None = None
+    for rep in selected:
+        payload = rep.get("payload") or {}
+        rb = _rep_board(rep)
+        rep_findings = [
+            dict(f, report_board=rb or f.get("board_slug") or "")
+            for f in (payload.get("findings") or [])
+            if isinstance(f, dict)
+        ]
+        if not rep_findings:
+            continue
+        if newest_rep is None:
+            newest_rep = rep
+        if rb and rb not in boards_with_findings:
+            boards_with_findings.append(rb)
+        findings.extend(rep_findings)
+
+    if not findings or newest_rep is None:
+        return None
+
+    newest_payload = newest_rep.get("payload") or {}
+    return {
+        "report_id": newest_rep.get("id"),
+        "board_slug": "all",
+        "boards_with_improvements": boards_with_findings,
+        "headline": newest_rep.get("headline") or "",
+        "created_at": newest_rep.get("created_at"),
+        "window_hours": newest_rep.get("window_hours") or 24,
+        "task_id": newest_payload.get("task_id"),
+        "findings": findings,
+    }
+
+
 def list_summary_reports(
     conn: sqlite3.Connection,
     *,

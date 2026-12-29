@@ -25,6 +25,7 @@ try:
         create_session_analytics_task,
         filter_overview_report_for_board,
         generate_overview_summary,
+        get_latest_analytics_improvements,
         get_latest_summary_report,
         get_overview_summary_config,
         get_session_analytics_config,
@@ -43,6 +44,7 @@ except (ImportError, ValueError):
         create_session_analytics_task,
         filter_overview_report_for_board,
         generate_overview_summary,
+        get_latest_analytics_improvements,
         get_latest_summary_report,
         get_overview_summary_config,
         get_session_analytics_config,
@@ -165,6 +167,7 @@ def get_latest_overview_summary(board: str | None = None):
                 persist=False,
                 record_run=False,
             )
+        analytics_improvements = get_latest_analytics_improvements(conn, board=board)
 
     projected = filter_overview_report_for_board(latest, board) if latest else None
     return {
@@ -172,6 +175,7 @@ def get_latest_overview_summary(board: str | None = None):
         "enabled": ov_cfg["enabled"],
         "interval_hours": ov_cfg["interval_hours"],
         "report": projected,
+        "analytics_improvements": analytics_improvements,
     }
 
 

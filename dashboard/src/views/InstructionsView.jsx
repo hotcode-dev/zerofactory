@@ -1264,7 +1264,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
           title: "AI Session Analytics & Workflow Advisor (Per-Board Task)",
           interval: "Every 24h (configurable 1–168h in Cron)",
           tokens: "0 Tokens when No New Sessions",
-          desc: "Per-board opt-in workflow analyst (inherits global enabled default; configure cadence per board in Cron). Queues a read-only zf-orchestrator task (no worktree/PR) with that board's pre-digested session telemetry, persists a structured report to Agents -> Summaries via record-analytics, auto-creates up to 3 deduped P3 follow-up tasks in Human: triage, optionally files a sanitized GitHub feature request on hotcode-dev/zerofactory when Auto-Create GitHub Issues is enabled, and closes itself as done.",
+          desc: "Per-board opt-in workflow analyst (inherits global enabled default; configure cadence per board in Cron). Queues a read-only zf-orchestrator task (no worktree/PR) with that board's pre-digested session telemetry, persists a structured report to Agents -> Summaries via record-analytics (surfaced on the Board Overview strip whenever improvements are available), auto-creates up to 3 deduped P3 follow-up tasks in Human: triage, optionally files a sanitized GitHub feature request on hotcode-dev/zerofactory when Auto-Create GitHub Issues is enabled, and closes itself as done.",
           badge: "Per-Board • zf-orchestrator Task"
         },
         {

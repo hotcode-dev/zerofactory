@@ -114,6 +114,8 @@ export function ZeroFactoryKanbanApp() {
     // Overview Summary & AI Session Analytics State
     const [latestOverviewSummary, setLatestOverviewSummary] = useState(null);
     const [overviewSummaryExpanded, setOverviewSummaryExpanded] = useState(false);
+    const [analyticsImprovements, setAnalyticsImprovements] = useState(null);
+    const [analyticsExpanded, setAnalyticsExpanded] = useState(false);
     const [summaries, setSummaries] = useState([]);
     const [summariesTotal, setSummariesTotal] = useState(0);
     const [summariesLoading, setSummariesLoading] = useState(false);
@@ -453,6 +455,7 @@ export function ZeroFactoryKanbanApp() {
         const res = await fetchJSON(API_BASE + "/summaries/latest" + q);
         if (res && res.ok) {
           setLatestOverviewSummary(res.report || null);
+          setAnalyticsImprovements(res.analytics_improvements || null);
         }
       } catch (e) {
         console.error("Failed to load latest overview summary", e);
@@ -2550,9 +2553,21 @@ export function ZeroFactoryKanbanApp() {
                     onOpenSummariesTab: () => {
                       setActiveView("agents");
                       setAgentsSubTab("summaries");
+                      setSummaryKindFilter("all");
                       loadSummaries(selectedBoard);
                     },
-                    onOpenTask: loadTaskDetails
+                    onOpenTask: loadTaskDetails,
+                    analyticsImprovements,
+                    analyticsExpanded,
+                    setAnalyticsExpanded,
+                    onOpenAnalyticsTab: () => {
+                      setActiveView("agents");
+                      setAgentsSubTab("summaries");
+                      setSummaryKindFilter("session_analytics");
+                      loadSummaries(selectedBoard);
+                    },
+                    onCreateTaskFromFinding: handleCreateTaskFromFinding,
+                    onRequestFeatureFromFinding: handleRequestFeatureFromFinding
                   }),
                   React.createElement(StatsBar, { stats, prFilter, setPrFilter }),
                   React.createElement(FilterBar, {
