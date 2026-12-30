@@ -364,6 +364,16 @@ def get_dispatcher_lock_path() -> Path:
     return get_hermes_home() / "zerofactory_dispatcher.lock"
 
 
+def get_dispatcher_pid_path() -> Path:
+    """Path to the PID file written by ``hermes zerofactory start``."""
+    env_pid = os.environ.get("ZEROFACTORY_PID_PATH")
+    if env_pid:
+        return Path(env_pid)
+    from paths import get_hermes_home
+
+    return get_hermes_home() / "zerofactory_dispatcher.pid"
+
+
 def is_worker_or_child_process() -> bool:
     """Return True if current process is a worker, cron runner, or child CLI process."""
     if (

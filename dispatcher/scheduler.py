@@ -2913,3 +2913,217 @@ def stop_background_dispatcher(timeout: float = 2.0) -> bool:
             _dispatcher_thread = None
     _log.info("Zero Factory Kanban background dispatcher stopped")
     return True
+
+
+def stop_standalone_dispatcher(timeout: float = 5.0) -> dict[str, Any]:
+    """Stop a standalone ``hermes zerofactory start`` process tracked via its PID file."""
+    import signal
+
+    from .config import get_dispatcher_pid_path
+    from .process_manager import is_pid_alive
+
+    pid_path = get_dispatcher_pid_path()
+    if not pid_path.exists():
+        return {
+            "stopped": False,
+            "pid": None,
+            "stale_cleaned": False,
+            "escalated": False,
+        }
+
+    try:
+        pid = int(pid_path.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        pid_path.unlink(missing_ok=True)
+        return {
+            "stopped": False,
+            "pid": None,
+            "stale_cleaned": True,
+            "escalated": False,
+        }
+
+    if pid <= 0 or pid == os.getpid() or not is_pid_alive(pid):
+        if pid != os.getpid():
+            pid_path.unlink(missing_ok=True)
+        return {
+            "stopped": False,
+            "pid": None,
+            "stale_cleaned": pid != os.getpid(),
+            "escalated": False,
+        }
+
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pid_path.unlink(missing_ok=True)
+        return {
+            "stopped": False,
+            "pid": None,
+            "stale_cleaned": True,
+            "escalated": False,
+        }
+
+    deadline = time.monotonic() + max(0.0, timeout)
+    while time.monotonic() < deadline and is_pid_alive(pid):
+        time.sleep(0.1)
+
+    escalated = False
+    if is_pid_alive(pid):
+        escalated = True
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        kill_deadline = time.monotonic() + 2.0
+        while time.monotonic() < kill_deadline and is_pid_alive(pid):
+            time.sleep(0.05)
+
+    try:
+        if pid_path.exists() and pid_path.read_text(encoding="utf-8").strip() == str(
+            pid
+        ):
+            pid_path.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+    return {"stopped": True, "pid": pid, "stale_cleaned": False, "escalated": escalated}
+
+
+def stop_all_active_workers(db_path: Path | str | None = None) -> dict[str, list[str]]:
+    """Stop all running task workers, scanners, PO ideation runs, and custom crons.
+
+    Running tasks are cleanly returned to ``triage`` (non-recovery ``zf-orchestrator``) or
+    ``todo`` (all other active tasks), matching ``board disable`` semantics.
+    """
+    from .scanner import (
+        get_active_po_ideation_pids,
+        get_active_scanner_pids,
+        kill_board_po_ideation,
+        kill_board_scanner,
+    )
+
+    stopped_tasks: list[str] = []
+    stopped_scanners: list[str] = []
+    stopped_pos: list[str] = []
+    stopped_custom_crons: list[str] = []
+
+    import dispatcher as _disp
+
+    resolved_db = Path(db_path) if db_path is not None else _disp.get_db_path()
+    running_to_stop: list[tuple[str, str]] = []
+    if resolved_db.exists():
+        try:
+            conn = sqlite3.connect(str(resolved_db), timeout=5.0)
+            conn.row_factory = sqlite3.Row
+            try:
+                rows = conn.execute(
+                    "SELECT id, assignee, metadata FROM tasks WHERE status = 'running'"
+                ).fetchall()
+                for row in rows:
+                    asgn = (row["assignee"] or "").strip()
+                    try:
+                        meta = json.loads(row["metadata"] or "{}")
+                        if not isinstance(meta, dict):
+                            meta = {}
+                    except Exception:
+                        meta = {}
+                    target_status = (
+                        "triage"
+                        if asgn == "zf-orchestrator"
+                        and meta.get("triage_phase") != "recovery"
+                        else "todo"
+                    )
+                    running_to_stop.append((str(row["id"]), target_status))
+            finally:
+                conn.close()
+        except Exception as exc:
+            _log.warning(
+                "Failed querying running tasks during stop_all_active_workers: %s", exc
+            )
+
+    if running_to_stop:
+        stop_task_session = None
+        try:
+            from dashboard.routes.tasks import stop_task_session as _sts
+
+            stop_task_session = _sts
+        except Exception:
+            try:
+                from routes.tasks import stop_task_session as _sts  # type: ignore
+
+                stop_task_session = _sts
+            except Exception:
+                pass
+
+        if stop_task_session is not None and db_path is None:
+            for tid, target_st in running_to_stop:
+                try:
+                    stop_task_session(
+                        tid,
+                        to_status=target_st,
+                        trigger_dispatch=False,
+                        comment="⏹ Stopped via 'hermes zerofactory stop --workers'.",
+                    )
+                    stopped_tasks.append(tid)
+                except Exception as exc:
+                    _log.warning("Failed stopping task %s: %s", tid, exc)
+        else:
+            from .process_manager import stop_task_worker
+
+            now = int(time.time())
+            conn = sqlite3.connect(str(resolved_db), timeout=5.0)
+            conn.row_factory = sqlite3.Row
+            try:
+                cur = conn.cursor()
+                for tid, target_st in running_to_stop:
+                    try:
+                        stop_task_worker(tid, cur)
+                        cur.execute(
+                            "UPDATE tasks SET status = ?, worker_pid = NULL, updated_at = ? WHERE id = ?",
+                            (target_st, now, tid),
+                        )
+                        stopped_tasks.append(tid)
+                    except Exception as exc:
+                        _log.warning("Failed stopping task %s: %s", tid, exc)
+                conn.commit()
+            finally:
+                conn.close()
+
+    for slug in list(get_active_scanner_pids()):
+        if kill_board_scanner(slug):
+            stopped_scanners.append(slug)
+
+    for slug in list(get_active_po_ideation_pids()):
+        if kill_board_po_ideation(slug):
+            stopped_pos.append(slug)
+
+    try:
+        try:
+            from dashboard.custom_cron_service import (
+                get_active_custom_cron_llm_pids,
+                get_active_custom_cron_script_pids,
+                kill_custom_cron,
+            )
+        except ImportError:
+            from custom_cron_service import (  # type: ignore
+                get_active_custom_cron_llm_pids,
+                get_active_custom_cron_script_pids,
+                kill_custom_cron,
+            )
+
+        active_cron_ids = sorted(
+            set(get_active_custom_cron_script_pids())
+            | set(get_active_custom_cron_llm_pids())
+        )
+        for jid in active_cron_ids:
+            if kill_custom_cron(jid):
+                stopped_custom_crons.append(jid)
+    except Exception as exc:
+        _log.debug("Skipping custom cron stop: %s", exc)
+
+    return {
+        "tasks": stopped_tasks,
+        "scanners": stopped_scanners,
+        "po_ideations": stopped_pos,
+        "custom_crons": stopped_custom_crons,
+    }

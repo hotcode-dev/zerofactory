@@ -97,6 +97,7 @@ from .config import (
     get_board_auto_egm_enabled,
     get_db_path,
     get_dispatcher_lock_path,
+    get_dispatcher_pid_path,
     get_global_max_turns,
     get_inactivity_timeout_seconds,
     get_max_worker_retries,
@@ -187,7 +188,9 @@ from .scheduler import (
     _dispatcher_loop,
     run_dispatch_cycle,
     start_background_dispatcher,
+    stop_all_active_workers,
     stop_background_dispatcher,
+    stop_standalone_dispatcher,
 )
 from .slop_gate import (
     DiffHygieneReport,
@@ -251,6 +254,7 @@ __all__ = [
     "_log",
     "get_board_auto_egm_enabled",
     "get_dispatcher_lock_path",
+    "get_dispatcher_pid_path",
     "is_board_enabled",
     "is_worker_or_child_process",
     "get_max_worker_retries",
@@ -355,5 +359,7 @@ __all__ = [
     "run_dispatch_cycle",
     "_dispatcher_loop",
     "start_background_dispatcher",
+    "stop_all_active_workers",
     "stop_background_dispatcher",
+    "stop_standalone_dispatcher",
 ]

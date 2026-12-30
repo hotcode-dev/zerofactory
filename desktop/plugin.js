@@ -3453,6 +3453,10 @@ function InstructionsView({ instructionTab, setInstructionTab, setActiveView, pr
 					{
 						cmd: "hermes zerofactory start",
 						desc: "Start the foreground dispatcher loop (requires setup)"
+					},
+					{
+						cmd: "hermes zerofactory stop [--workers]",
+						desc: "Stop the standalone dispatcher (add --workers to also terminate active task workers, scanners, PO runs, and custom crons)"
 					}
 				]
 			},

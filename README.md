@@ -114,6 +114,7 @@ hermes zerofactory setup [--unattended] [--force]   # Provision zf-* profiles an
 hermes zerofactory doctor                           # Check git, gh auth, profiles, LLM sync drift & settings
 hermes zerofactory sync-profiles                    # Sync SOUL.md prompts, root LLM config, and disable auto skill updates
 hermes zerofactory start                            # Start foreground dispatcher loop
+hermes zerofactory stop [--workers]                 # Stop standalone dispatcher (and active workers/crons with --workers)
 
 # Boards & Tooling
 hermes zerofactory board list

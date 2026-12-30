@@ -214,11 +214,22 @@ except ImportError:
     )
 
 try:
-    from .dispatcher import run_dispatch_cycle, start_background_dispatcher
-except ImportError:
-    from dispatcher import (  # type: ignore
+    from .dispatcher import (
+        get_dispatcher_pid_path,
         run_dispatch_cycle,
         start_background_dispatcher,
+        stop_all_active_workers,
+        stop_background_dispatcher,
+        stop_standalone_dispatcher,
+    )
+except ImportError:
+    from dispatcher import (  # type: ignore
+        get_dispatcher_pid_path,
+        run_dispatch_cycle,
+        start_background_dispatcher,
+        stop_all_active_workers,
+        stop_background_dispatcher,
+        stop_standalone_dispatcher,
     )
 
 try:
@@ -385,6 +396,13 @@ def register(ctx: Any):
     except Exception as e:
         print(f"[zerofactory] Initialization error: {e}")
 
+    # Register graceful unload teardown if supported by Hermes (stops in-process dispatcher on reload/gateway stop)
+    if hasattr(ctx, "on_unload") and callable(ctx.on_unload):
+        try:
+            ctx.on_unload(stop_background_dispatcher)
+        except Exception:
+            pass
+
     # Register lifecycle hooks if supported by Hermes
     if hasattr(ctx, "register_hook"):
         try:
@@ -445,6 +463,17 @@ def register(ctx: Any):
         subparsers.add_parser(
             "start",
             help="Start the Zero Factory dispatcher loop (requires 'hermes zerofactory setup')",
+        )
+
+        # stop dispatcher (and optionally detached workers/scanners/custom crons)
+        p_stop = subparsers.add_parser(
+            "stop",
+            help="Stop the standalone Zero Factory dispatcher (pass --workers to also stop running agents, scanners, and custom crons)",
+        )
+        p_stop.add_argument(
+            "--workers",
+            action="store_true",
+            help="Also terminate running task workers (returning tasks to todo/triage), scanners, PO runs, and custom crons",
         )
 
         # sync-profiles
@@ -1617,6 +1646,14 @@ def register(ctx: Any):
             import signal
             import time
 
+            pid_path = get_dispatcher_pid_path()
+            my_pid = str(os.getpid())
+            try:
+                pid_path.parent.mkdir(parents=True, exist_ok=True)
+                pid_path.write_text(my_pid, encoding="utf-8")
+            except OSError:
+                pass
+
             start_background_dispatcher()
             stop_requested = False
 
@@ -1627,9 +1664,72 @@ def register(ctx: Any):
             signal.signal(signal.SIGINT, _handle_stop)
             signal.signal(signal.SIGTERM, _handle_stop)
             print("Zero Factory dispatcher started (foreground). Press Ctrl+C to stop.")
-            while not stop_requested:
-                time.sleep(1.0)
+            try:
+                while not stop_requested:
+                    time.sleep(1.0)
+            finally:
+                stop_background_dispatcher()
+                try:
+                    if (
+                        pid_path.exists()
+                        and pid_path.read_text(encoding="utf-8").strip() == my_pid
+                    ):
+                        pid_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
             print("Zero Factory dispatcher stopped.")
+
+        elif action == "stop":
+            in_proc_stopped = bool(stop_background_dispatcher())
+            standalone = stop_standalone_dispatcher()
+            if standalone.get("stopped"):
+                suffix = " (SIGKILL)" if standalone.get("escalated") else ""
+                print(
+                    f"✓ Stopped standalone Zero Factory dispatcher (PID {standalone['pid']}){suffix}."
+                )
+            elif in_proc_stopped:
+                print("✓ Stopped in-process Zero Factory dispatcher.")
+            else:
+                if standalone.get("stale_cleaned"):
+                    print("Cleaned up stale dispatcher PID file.")
+                print(
+                    "No standalone Zero Factory dispatcher is running "
+                    "(if running inside the gateway, use Dashboard Stop or 'hermes gateway restart')."
+                )
+
+            if getattr(args, "workers", False):
+                res = stop_all_active_workers()
+                tasks_stopped = res.get("tasks", [])
+                scanners_stopped = res.get("scanners", [])
+                pos_stopped = res.get("po_ideations", [])
+                crons_stopped = res.get("custom_crons", [])
+                total = (
+                    len(tasks_stopped)
+                    + len(scanners_stopped)
+                    + len(pos_stopped)
+                    + len(crons_stopped)
+                )
+                if total == 0:
+                    print(
+                        "No active workers, scanners, PO runs, or custom crons were running."
+                    )
+                else:
+                    if tasks_stopped:
+                        print(
+                            f"✓ Stopped {len(tasks_stopped)} running task worker(s): {', '.join(tasks_stopped)}"
+                        )
+                    if scanners_stopped:
+                        print(
+                            f"✓ Stopped {len(scanners_stopped)} scanner(s): {', '.join(scanners_stopped)}"
+                        )
+                    if pos_stopped:
+                        print(
+                            f"✓ Stopped {len(pos_stopped)} PO ideation run(s): {', '.join(pos_stopped)}"
+                        )
+                    if crons_stopped:
+                        print(
+                            f"✓ Stopped {len(crons_stopped)} custom cron(s): {', '.join(crons_stopped)}"
+                        )
 
         elif action == "sync-profiles":
             force = getattr(args, "force", False)

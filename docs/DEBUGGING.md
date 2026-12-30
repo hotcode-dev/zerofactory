@@ -224,6 +224,7 @@ gh pr view task/<task_id> --json state,reviewDecision,mergeable
 |---|---|
 | `hermes zerofactory list --status blocked` | what needs human attention now |
 | `hermes zerofactory check-stuck` | audit long-running / hung workers |
+| `hermes zerofactory stop [--workers]` | stop standalone `hermes zerofactory start` dispatcher (add `--workers` to also stop detached task workers, scanners, PO runs, and custom crons) |
 | `hermes zerofactory comment <id> "…"` | leave findings on the card for the next agent |
 | `hermes zerofactory move <id> todo` | revive a task (resets worker failure bookkeeping) |
 | `hermes zerofactory dismiss <id> [--reason "…"]` | dismiss a pre-approval task/PO proposal and record a SQLite-only `rejected_proposal` memory |
