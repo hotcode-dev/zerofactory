@@ -53,11 +53,11 @@ SCRIPT_SKIP_EXIT_CODE = 75
 SCRIPT_OUTPUT_MAX_BYTES = 32768
 LAST_OUTPUT_MAX_CHARS = 4000
 DEFAULT_SCRIPT_TIMEOUT_SECONDS = 120
-DEFAULT_LLM_TIMEOUT_SECONDS = 600
+DEFAULT_LLM_TIMEOUT_SECONDS = 3600
 MIN_SCRIPT_TIMEOUT_SECONDS = 5
 MAX_SCRIPT_TIMEOUT_SECONDS = 1800
 MIN_LLM_TIMEOUT_SECONDS = 30
-MAX_LLM_TIMEOUT_SECONDS = 3600
+MAX_LLM_TIMEOUT_SECONDS = 86400
 MIN_INTERVAL_MINUTES = 1
 MAX_INTERVAL_MINUTES = 43200  # 30 days
 
@@ -1358,33 +1358,51 @@ def _run_llm_phase(
     prompt: str,
     log_path: Path,
     db_path: str | Path | None = None,
-) -> tuple[int, str, bool]:
+) -> tuple[int, str, bool, str | None]:
     """Execute the LLM phase via a direct ``hermes`` subprocess.
 
-    Returns ``(returncode, output_tail, timed_out)``.
+    Enforces the global ``task_timeout_seconds`` (wall-clock cap) and
+    ``inactivity_timeout_seconds`` (log mtime idle limit) settings shared across
+    all Zero Factory LLM workers and crons.
+
+    Returns ``(returncode, output_tail, timed_out, timeout_reason)``.
     """
     job_id = str(job["id"])
     if os.environ.get("ZEROFACTORY_SKIP_WORKER_SPAWN"):
         with open(log_path, "a", encoding="utf-8") as lf:
             lf.write("[llm] skipped via ZEROFACTORY_SKIP_WORKER_SPAWN\n")
-        return 0, "LLM spawn skipped via ZEROFACTORY_SKIP_WORKER_SPAWN", False
+        return 0, "LLM spawn skipped via ZEROFACTORY_SKIP_WORKER_SPAWN", False, None
 
     profile = str(job.get("profile") or "zf-orchestrator")
-    timeout = max(
-        MIN_LLM_TIMEOUT_SECONDS,
-        min(
-            MAX_LLM_TIMEOUT_SECONDS,
-            int(job.get("llm_timeout_seconds") or DEFAULT_LLM_TIMEOUT_SECONDS),
-        ),
-    )
+    eff_db = Path(db_path) if db_path is not None else None
+    try:
+        from dispatcher.config import (
+            evaluate_llm_timeout,
+            get_global_max_turns,
+            get_inactivity_timeout_seconds,
+            get_task_timeout_seconds,
+        )
+
+        task_timeout = get_task_timeout_seconds(db_path=eff_db)
+        inactivity_timeout = get_inactivity_timeout_seconds(db_path=eff_db)
+    except Exception:
+        from settings import (
+            DEFAULT_INACTIVITY_TIMEOUT_SECONDS,
+            DEFAULT_TASK_TIMEOUT_SECONDS,
+        )
+
+        task_timeout = DEFAULT_TASK_TIMEOUT_SECONDS
+        inactivity_timeout = DEFAULT_INACTIVITY_TIMEOUT_SECONDS
+        evaluate_llm_timeout = None
+        get_global_max_turns = None
 
     max_turns = job.get("max_turns")
     if max_turns is None:
         try:
-            from dispatcher.config import get_global_max_turns
-
-            eff_db = Path(db_path) if db_path is not None else None
-            max_turns = get_global_max_turns(db_path=eff_db)
+            if get_global_max_turns is not None:
+                max_turns = get_global_max_turns(db_path=eff_db)
+            else:
+                max_turns = 100
         except Exception:
             max_turns = 100
     max_turns = max(1, int(max_turns))
@@ -1397,12 +1415,15 @@ def _run_llm_phase(
     )
 
     unattended = False
+    _sanitize_query = lambda s: s  # noqa: E731
     try:
         from dispatcher.worker_spawner import (
             build_minimal_child_env,
             is_unattended_approvals_enabled,
+            sanitize_hermes_query,
         )
 
+        _sanitize_query = sanitize_hermes_query
         unattended = is_unattended_approvals_enabled()
         env = build_minimal_child_env(
             {
@@ -1432,18 +1453,23 @@ def _run_llm_phase(
     cmd = [hermes_bin, "-p", profile]
     if unattended:
         cmd.extend(["--yolo", "--accept-hooks"])
-    cmd.extend(["--cli", "chat", "--max-turns", str(max_turns), "-q", prompt])
+    cmd.extend(
+        ["--cli", "chat", "--max-turns", str(max_turns), "-q", _sanitize_query(prompt)]
+    )
 
     pf = _pid_file(job_id, "llm")
     proc: subprocess.Popen | None = None
     timed_out = False
+    timeout_reason: str | None = None
     start_offset = log_path.stat().st_size if log_path.exists() else 0
     try:
+        started_at = int(time.time())
         with open(log_path, "ab") as lf:
             lf.write(
-                f"[llm] spawning profile={profile} max_turns={max_turns} timeout={timeout}s\n".encode(
-                    "utf-8"
-                )
+                (
+                    f"[llm] spawning profile={profile} max_turns={max_turns} "
+                    f"task_timeout={task_timeout}s inactivity_timeout={inactivity_timeout}s\n"
+                ).encode("utf-8")
             )
             lf.flush()
             proc = subprocess.Popen(
@@ -1461,23 +1487,47 @@ def _run_llm_phase(
             pf.write_text(str(proc.pid), encoding="utf-8")
         except Exception:
             pass
-        try:
-            rc = int(proc.wait(timeout=timeout))
-        except subprocess.TimeoutExpired:
-            timed_out = True
-            _terminate_pg(proc, proc.pid)
+        poll_interval = min(1.0, max(0.05, min(task_timeout, inactivity_timeout) / 4.0))
+        while True:
             try:
-                proc.wait(timeout=5)
-            except Exception:
-                pass
-            rc = 124
+                rc = int(proc.wait(timeout=poll_interval))
+                break
+            except subprocess.TimeoutExpired:
+                now_ts = int(time.time())
+                if evaluate_llm_timeout is not None:
+                    is_to, to_reason, _ = evaluate_llm_timeout(
+                        now=now_ts,
+                        started_at=started_at,
+                        log_path=log_path,
+                        task_timeout=task_timeout,
+                        inactivity_timeout=inactivity_timeout,
+                        label="LLM",
+                    )
+                else:
+                    running_s = max(0, now_ts - started_at)
+                    is_to = running_s > task_timeout
+                    to_reason = (
+                        f"LLM exceeded running timeout ({running_s}s > {task_timeout}s)"
+                        if is_to
+                        else None
+                    )
+                if is_to:
+                    timed_out = True
+                    timeout_reason = to_reason
+                    _terminate_pg(proc, proc.pid)
+                    try:
+                        proc.wait(timeout=5)
+                    except Exception:
+                        pass
+                    rc = 124
+                    break
     except Exception as exc:
         try:
             with open(log_path, "a", encoding="utf-8", errors="replace") as lf:
                 lf.write(f"[llm] spawn failed: {exc}\n")
         except Exception:
             pass
-        return 1, f"LLM spawn failed: {exc}", False
+        return 1, f"LLM spawn failed: {exc}", False, None
     finally:
         with _lock:
             _active_custom_llm_procs.pop(job_id, None)
@@ -1491,7 +1541,7 @@ def _run_llm_phase(
             output_tail = chunk[-LAST_OUTPUT_MAX_CHARS:]
     except Exception:
         pass
-    return rc, output_tail, timed_out
+    return rc, output_tail, timed_out, timeout_reason
 
 
 def _execute_custom_cron_worker(
@@ -1623,21 +1673,27 @@ def _execute_custom_cron_worker(
         llm_prompt = _build_custom_llm_prompt(
             job, workdir=workdir, script_output=script_output
         )
-        rc, out_tail, timed_out = _run_llm_phase(
+        llm_res = _run_llm_phase(
             job,
             workdir=workdir,
             prompt=llm_prompt,
             log_path=log_path,
             db_path=db_path,
         )
+        if len(llm_res) == 4:
+            rc, out_tail, timed_out, timeout_reason = llm_res
+        else:
+            rc, out_tail, timed_out = llm_res
+            timeout_reason = None
         if timed_out:
+            err_detail = timeout_reason or "LLM subprocess timed out"
             _record_custom_cron_result(
                 job_id,
                 board_slug=board_slug,
                 status="timed_out",
-                error=f"LLM timed out after {job.get('llm_timeout_seconds', DEFAULT_LLM_TIMEOUT_SECONDS)}s",
+                error=err_detail[:1000],
                 output=out_tail,
-                details="LLM subprocess timed out",
+                details=err_detail[:300],
                 started_at=started_at,
                 db_path=db_path,
             )

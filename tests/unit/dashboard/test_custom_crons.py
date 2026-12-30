@@ -472,3 +472,50 @@ def test_cron_cli_crud_roundtrip(
     # Deleting built-in cron fails with non-zero exit
     rc, out, err = _run_cli("cron", "delete", "zero-factory-task-queue-check", "--json")
     assert rc != 0
+
+
+def test_custom_cron_llm_uses_global_inactivity_and_task_timeouts(
+    api_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+):
+    """Custom cron LLM runs enforce global inactivity_timeout_seconds and task_timeout_seconds."""
+    from dashboard.db import get_db_conn
+
+    fake_hermes = tmp_path / "fake_hermes.sh"
+    fake_hermes.write_text("#!/bin/sh\nsleep 15\n", encoding="utf-8")
+    fake_hermes.chmod(0o755)
+
+    monkeypatch.setenv("HERMES_BIN", str(fake_hermes))
+    monkeypatch.delenv("ZEROFACTORY_SKIP_WORKER_SPAWN", raising=False)
+    monkeypatch.delenv("ZEROFACTORY_INACTIVITY_TIMEOUT_SECONDS", raising=False)
+    monkeypatch.delenv("ZEROFACTORY_TASK_TIMEOUT_SECONDS", raising=False)
+
+    now_ts = int(time.time())
+    with get_db_conn() as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('inactivity_timeout_seconds', '1', ?)",
+            (now_ts,),
+        )
+        conn.execute(
+            "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('task_timeout_seconds', '60', ?)",
+            (now_ts,),
+        )
+        conn.commit()
+
+    job = ccs.create_custom_cron(
+        {
+            "name": "Silent LLM Timeout Check",
+            "kind": "llm",
+            "schedule_kind": "interval",
+            "interval_minutes": 60,
+            "prompt": "Do nothing",
+            "llm_timeout_seconds": 600,
+            "workdir": str(tmp_path),
+        }
+    )
+
+    res = ccs.trigger_custom_cron(job["id"], manual=True, wait=True)
+    assert res["status"] == "timed_out"
+    assert "inactive with no updates" in (res["last_error"] or "").lower()
+    assert "(limit 1s)" in (res["last_error"] or "")

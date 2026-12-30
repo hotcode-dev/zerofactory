@@ -643,3 +643,126 @@ def test_spawn_recovery_orchestrator_profile_isolation_and_setup_skip_untested(
             metadata=json.dumps({"source": "setup"}),
         )
         assert mock_rev_ctx.call_args.kwargs["skip_untested_check"] is True
+
+
+def test_sanitize_hermes_query_escapes_rich_closing_tags():
+    """Unescaped Rich closing tags (e.g. oklch(L C H [/ a]) or regex [/\\\\]) must be escaped."""
+    from dispatcher.worker_spawner import sanitize_hermes_query
+
+    assert sanitize_hermes_query("oklch(L C H [/ a])") == r"oklch(L C H \[/ a])"
+    assert sanitize_hermes_query("[/]") == r"\[/]"
+    assert sanitize_hermes_query("[/bold]") == r"\[/bold]"
+    assert sanitize_hermes_query("[/a\nb]") == "\\[/a\nb]"
+    assert sanitize_hermes_query("const re = /[/\\\\]/g;") == "const re = /\\[/\\\\]/g;"
+    # Already-escaped odd backslash runs stay untouched; even backslash runs get escaped.
+    assert sanitize_hermes_query(r"\[/ a]") == r"\[/ a]"
+    assert sanitize_hermes_query(r"\\[/ a]") == r"\\\[/ a]"
+    # Normal brackets, AI attribution tags, and markdown links are untouched.
+    plain = "[AI:zf-reviewer] see [docs](https://example.com) and [1, 2]"
+    assert sanitize_hermes_query(plain) == plain
+
+
+def test_spawn_agent_worker_sanitizes_rich_closing_tags_in_reviewer_diff(
+    tmp_path, monkeypatch
+):
+    """Reviewer prompts embedding diffs with [/ a] pass escaped -q prompt to hermes CLI."""
+    import dispatcher
+
+    monkeypatch.delenv("ZEROFACTORY_SKIP_WORKER_SPAWN", raising=False)
+    ws = tmp_path / "ws_rich_tag"
+    ws.mkdir()
+
+    mock_proc = MagicMock(pid=9393)
+    mock_proc.poll.return_value = None
+
+    diff_with_oklch = (
+        "+// oklch(...) format: oklch(L C H [/ a])\n+const re = /[/\\\\]/;"
+    )
+    with (
+        patch("subprocess.Popen", return_value=mock_proc) as mock_popen,
+        patch.object(dispatcher, "digest_board_memories_context", return_value=""),
+        patch.object(dispatcher, "digest_board_architecture_context", return_value=""),
+        patch.object(
+            dispatcher, "digest_parent_and_peer_tasks_context", return_value=""
+        ),
+        patch.object(
+            dispatcher, "digest_reviewer_git_context", return_value=diff_with_oklch
+        ),
+    ):
+        spawn_agent_worker(
+            task_id="zf-rich-01",
+            title="fix(core): oklch parser",
+            description="Handle oklch(L C H [/ a])",
+            priority="P2",
+            assignee="zf-reviewer",
+            workspace_path=str(ws),
+            branch_name="task/zf-rich-01",
+            board_slug="demo",
+        )
+        wrapped_cmd = mock_popen.call_args[0][0]
+        # Wrapped command is ["bash", "-c", "<shlex joined cmd>", ...]; inspect the shell command string.
+        joined = " ".join(wrapped_cmd)
+        assert r"\[/ a]" in joined
+        assert "oklch(L C H [/ a])" not in joined
+
+
+def test_spawn_agent_worker_includes_recovery_guidance_during_conflict(
+    tmp_path, monkeypatch
+):
+    """Conflict-resolution builder prompts must still surface task_comments (recovery guidance & precommit errors)."""
+    import json
+    import sqlite3
+
+    import dispatcher
+
+    db_path = tmp_path / "zf.db"
+    with sqlite3.connect(str(db_path)) as conn:
+        conn.execute(
+            "CREATE TABLE task_comments (id INTEGER PRIMARY KEY, task_id TEXT, author TEXT, body TEXT, created_at INTEGER)"
+        )
+        conn.execute(
+            "INSERT INTO task_comments (task_id, author, body, created_at) VALUES (?, ?, ?, ?)",
+            (
+                "zf-conf-guid",
+                "zf-orchestrator",
+                "🔄 **[Task Recovery]** Guidance: split expect line so slop gate passes.",
+                1000,
+            ),
+        )
+        conn.commit()
+
+    monkeypatch.setenv("ZEROFACTORY_DB", str(db_path))
+    monkeypatch.delenv("ZEROFACTORY_SKIP_WORKER_SPAWN", raising=False)
+    ws = tmp_path / "ws_conf_guid"
+    ws.mkdir()
+
+    mock_proc = MagicMock(pid=9494)
+    mock_proc.poll.return_value = None
+
+    with (
+        patch("subprocess.Popen", return_value=mock_proc) as mock_popen,
+        patch.object(dispatcher, "digest_board_memories_context", return_value=""),
+        patch.object(dispatcher, "digest_board_architecture_context", return_value=""),
+        patch.object(
+            dispatcher, "digest_parent_and_peer_tasks_context", return_value=""
+        ),
+        patch.object(
+            dispatcher,
+            "check_unresolved_conflicts_safe",
+            return_value=(True, [], ""),
+        ),
+    ):
+        spawn_agent_worker(
+            task_id="zf-conf-guid",
+            title="fix(core): conflict plus recovery",
+            description="Fix bug",
+            priority="P2",
+            assignee="zf-builder",
+            workspace_path=str(ws),
+            branch_name="task/zf-conf-guid",
+            board_slug="demo",
+            metadata=json.dumps({"conflict_retries": 1}),
+        )
+        joined = " ".join(mock_popen.call_args[0][0])
+        assert "MERGE CONFLICT DETECTED WITH MAIN BRANCH" in joined
+        assert "split expect line so slop gate passes" in joined

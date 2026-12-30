@@ -974,7 +974,6 @@ export function ZeroFactoryKanbanApp() {
                 model: j.model || "",
                 workdir: j.workdir || "",
                 script_timeout_seconds: j.script_timeout_seconds || 120,
-                llm_timeout_seconds: j.llm_timeout_seconds || 600,
                 max_turns: j.max_turns !== undefined && j.max_turns !== null ? j.max_turns : "",
                 created_by: j.created_by || "user",
                 name: j.name || "",
@@ -1154,7 +1153,6 @@ export function ZeroFactoryKanbanApp() {
               profile: form.profile || "zf-orchestrator",
               workdir: (form.workdir || "").trim(),
               script_timeout_seconds: Math.max(5, Math.min(1800, parseInt(form.script_timeout_seconds, 10) || 120)),
-              llm_timeout_seconds: Math.max(30, Math.min(3600, parseInt(form.llm_timeout_seconds, 10) || 600)),
               max_turns: form.max_turns !== "" && form.max_turns !== null && form.max_turns !== undefined ? parseInt(form.max_turns, 10) : null,
               clear_max_turns: form.max_turns === "" || form.max_turns === null || form.max_turns === undefined,
               enabled: form.enabled !== false

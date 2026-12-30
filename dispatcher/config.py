@@ -122,14 +122,14 @@ AUTO_EGM_BOARD_WIP_CAP = 2
 # Idle improvement scanner operational bounds.
 IDLE_SCAN_MAX_BACKOFF_SECONDS = 86400
 IDLE_SCAN_MAX_TURNS = DEFAULT_MAX_TURNS
-IDLE_SCAN_TIMEOUT_SECONDS = 600
+IDLE_SCAN_TIMEOUT_SECONDS = DEFAULT_TASK_TIMEOUT_SECONDS
 
 # Scheduled PO Ideation bounds and defaults.
 PO_IDEATION_DEFAULT_INTERVAL_HOURS = 24
 PO_IDEATION_MIN_INTERVAL_HOURS = 6
 PO_IDEATION_MAX_INTERVAL_HOURS = 168
 PO_IDEATION_MAX_TURNS = DEFAULT_MAX_TURNS
-PO_IDEATION_TIMEOUT_SECONDS = 600
+PO_IDEATION_TIMEOUT_SECONDS = DEFAULT_TASK_TIMEOUT_SECONDS
 PO_IDEATION_MAX_DIGEST_BYTES = 32768
 
 # Per-board quality_mode dispatch policy constants.
@@ -406,7 +406,11 @@ def get_spawn_grace_seconds() -> int:
 
 
 def _resolve_timeout_seconds(
-    env_var: str, settings_key: str, default: int, conn_or_cursor: Any = None
+    env_var: str,
+    settings_key: str,
+    default: int,
+    conn_or_cursor: Any = None,
+    db_path: Path | None = None,
 ) -> int:
     """Shared resolver: env override -> settings value -> default, clamp >= 1."""
     env_val = os.environ.get(env_var)
@@ -419,37 +423,94 @@ def _resolve_timeout_seconds(
         if conn_or_cursor is not None:
             settings = load_settings(conn_or_cursor)
         else:
-            db_p = get_db_path()
+            db_p = db_path or get_db_path()
             if not db_p.exists():
                 return default
             import sqlite3
 
             with sqlite3.connect(str(db_p), timeout=2.0) as conn:
                 settings = load_settings(conn)
-        return int(settings.get(settings_key, default))
+        return max(1, int(settings.get(settings_key, default)))
     except Exception:
         pass
     return default
 
 
-def get_task_timeout_seconds(conn_or_cursor: Any = None) -> int:
-    """Return maximum allowed running duration before worker is considered stuck."""
+def get_task_timeout_seconds(
+    conn_or_cursor: Any = None, db_path: Path | None = None
+) -> int:
+    """Return maximum allowed running duration before an LLM worker or cron is considered stuck."""
     return _resolve_timeout_seconds(
         "ZEROFACTORY_TASK_TIMEOUT_SECONDS",
         "task_timeout_seconds",
         DEFAULT_TASK_TIMEOUT_SECONDS,
         conn_or_cursor,
+        db_path=db_path,
     )
 
 
-def get_inactivity_timeout_seconds(conn_or_cursor: Any = None) -> int:
-    """Return maximum allowed inactivity before worker is considered hung."""
+def get_inactivity_timeout_seconds(
+    conn_or_cursor: Any = None, db_path: Path | None = None
+) -> int:
+    """Return maximum allowed inactivity before an LLM worker or cron is considered hung."""
     return _resolve_timeout_seconds(
         "ZEROFACTORY_INACTIVITY_TIMEOUT_SECONDS",
         "inactivity_timeout_seconds",
         DEFAULT_INACTIVITY_TIMEOUT_SECONDS,
         conn_or_cursor,
+        db_path=db_path,
     )
+
+
+def evaluate_llm_timeout(
+    *,
+    now: int,
+    started_at: int,
+    log_path: Path | None,
+    task_timeout: int,
+    inactivity_timeout: int,
+    label: str = "Worker",
+) -> tuple[bool, str | None, int]:
+    """Evaluate wall-clock + log-inactivity timeout for any LLM worker or cron run.
+
+    Returns ``(timed_out, reason, reported_idle_seconds)``.
+    Logs whose mtime predates ``started_at`` are treated as stale (no inactivity
+    evidence), so only logs created or touched at/after ``started_at`` can trigger
+    inactivity reaping.
+    """
+    running_seconds = max(0, int(now) - int(started_at))
+
+    idle_seconds: int | None = None
+    if log_path is not None and log_path.exists():
+        try:
+            mtime = int(log_path.stat().st_mtime)
+            if mtime >= int(started_at):
+                idle_seconds = max(0, int(now) - mtime)
+        except Exception:
+            idle_seconds = None
+
+    reported_idle = running_seconds if idle_seconds is None else idle_seconds
+
+    if running_seconds > task_timeout:
+        reason = (
+            f"Exceeded running timeout ({running_seconds}s > {task_timeout}s)"
+            if label == "Worker"
+            else f"{label} exceeded running timeout ({running_seconds}s > {task_timeout}s)"
+        )
+        return True, reason, reported_idle
+
+    if (
+        running_seconds > inactivity_timeout
+        and idle_seconds is not None
+        and idle_seconds > inactivity_timeout
+    ):
+        reason = (
+            f"{label} inactive with no updates for {idle_seconds}s "
+            f"(limit {inactivity_timeout}s)"
+        )
+        return True, reason, idle_seconds
+
+    return False, None, reported_idle
 
 
 def get_db_path() -> Path:

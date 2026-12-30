@@ -31,8 +31,11 @@ from .config import (
     _last_idle_scan_times,
     _last_idle_sha_check_times,
     _log,
+    evaluate_llm_timeout,
     get_db_path,
     get_global_max_turns,
+    get_inactivity_timeout_seconds,
+    get_task_timeout_seconds,
     is_board_enabled,
     load_settings,
 )
@@ -45,7 +48,11 @@ from .process_manager import (
     is_pid_alive,
     terminate_process_group,
 )
-from .worker_spawner import build_minimal_child_env, is_unattended_approvals_enabled
+from .worker_spawner import (
+    build_minimal_child_env,
+    is_unattended_approvals_enabled,
+    sanitize_hermes_query,
+)
 
 # Registry tracking active PO ideation worker subprocesses per board slug.
 _active_po_ideations: dict[str, subprocess.Popen] = {}
@@ -256,6 +263,7 @@ def _record_po_ideation_outcome(
     now: int,
     log_path: Path | None = None,
     db_path: Path | None = None,
+    timeout_reason: str | None = None,
 ) -> str:
     """Sole writer of PO ideation run outcome ('filed' | 'no_proposal' | 'failed' | 'timed_out')."""
     eff_db = db_path or get_db_path()
@@ -264,7 +272,10 @@ def _record_po_ideation_outcome(
 
     if timed_out:
         status = "timed_out"
-        error_msg = f"PO ideation timed out after {PO_IDEATION_TIMEOUT_SECONDS}s"
+        error_msg = (
+            timeout_reason
+            or f"PO ideation timed out after {PO_IDEATION_TIMEOUT_SECONDS}s"
+        )[:500]
     else:
         # Check for a filed proposal even on non-zero exit: Hermes exits 1 when the
         # --max-turns budget is exhausted, often after the proposal was already filed.
@@ -345,6 +356,7 @@ def _record_idle_scan_outcome(
     now: int,
     log_path: Path | None = None,
     db_path: Path | None = None,
+    timeout_reason: str | None = None,
 ) -> str:
     """Record idle-scanner outcome ('filed' | 'no_finding' | 'failed' | 'timed_out') and update noop_streak."""
     eff_db = db_path or get_db_path()
@@ -353,7 +365,10 @@ def _record_idle_scan_outcome(
 
     if timed_out:
         status = "timed_out"
-        error_msg = f"Idle scanner timed out after {IDLE_SCAN_TIMEOUT_SECONDS}s"
+        error_msg = (
+            timeout_reason
+            or f"Idle scanner timed out after {IDLE_SCAN_TIMEOUT_SECONDS}s"
+        )[:500]
     elif exit_code is not None and exit_code != 0:
         status = "failed"
         tail = _read_log_tail(log_path, max_chars=420)
@@ -439,13 +454,14 @@ def _reap_background_workers(
     kv_prefix: str,
     label: str,
     active_map: dict[str, subprocess.Popen],
-    timeout_seconds: int,
+    task_timeout: int,
+    inactivity_timeout: int,
     record_outcome: Any,
     eff_now: int,
     logs_dir: Path,
     db_path: Path | None = None,
 ) -> int:
-    """Shared in-memory + cross-process timeout reaper for background board workers."""
+    """Shared in-memory + cross-process timeout/inactivity reaper for background board workers."""
     reaped = 0
     slugs: set[str] = set(active_map.keys())
     if logs_dir.exists():
@@ -487,14 +503,18 @@ def _reap_background_workers(
         proc_done = proc is not None and proc.poll() is not None
         pid_dead = proc is None and pid is not None and not is_pid_alive(pid)
 
-        # Enforce wall-clock timeout via pid_file.stat().st_mtime
-        timed_out = (
-            not proc_done
-            and exit_code is None
-            and not pid_dead
-            and pid_mtime > 0
-            and (eff_now - pid_mtime) >= timeout_seconds
-        )
+        # Enforce global task_timeout_seconds (wall-clock) + inactivity_timeout_seconds (log mtime)
+        timed_out = False
+        timeout_reason: str | None = None
+        if not proc_done and exit_code is None and not pid_dead and pid_mtime > 0:
+            timed_out, timeout_reason, _ = evaluate_llm_timeout(
+                now=eff_now,
+                started_at=pid_mtime,
+                log_path=log_file,
+                task_timeout=task_timeout,
+                inactivity_timeout=inactivity_timeout,
+                label=label,
+            )
 
         if timed_out:
             active_map.pop(slug, None)
@@ -521,12 +541,13 @@ def _reap_background_workers(
                 now=eff_now,
                 log_path=log_file,
                 db_path=db_path,
+                timeout_reason=timeout_reason,
             )
             _log.warning(
-                "%s worker for board '%s' exceeded %ds timeout; terminated",
+                "%s worker for board '%s' terminated: %s",
                 label,
                 slug,
-                timeout_seconds,
+                timeout_reason,
             )
             reaped += 1
         elif (
@@ -568,13 +589,16 @@ def reap_active_scanners(now: int | None = None, db_path: Path | None = None) ->
     """Clean up finished, exited, or timed-out scanner and PO ideation worker processes."""
     eff_now = int(now if now is not None else time.time())
     logs_dir = get_hermes_home() / "logs"
+    task_timeout = get_task_timeout_seconds(db_path=db_path)
+    inactivity_timeout = get_inactivity_timeout_seconds(db_path=db_path)
 
     reaped = _reap_background_workers(
         prefix="scanner_",
         kv_prefix="idle_scan",
         label="Idle scanner",
         active_map=_active_scanners,
-        timeout_seconds=IDLE_SCAN_TIMEOUT_SECONDS,
+        task_timeout=task_timeout,
+        inactivity_timeout=inactivity_timeout,
         record_outcome=_record_idle_scan_outcome,
         eff_now=eff_now,
         logs_dir=logs_dir,
@@ -585,7 +609,8 @@ def reap_active_scanners(now: int | None = None, db_path: Path | None = None) ->
         kv_prefix="po_ideation",
         label="PO ideation",
         active_map=_active_po_ideations,
-        timeout_seconds=PO_IDEATION_TIMEOUT_SECONDS,
+        task_timeout=task_timeout,
+        inactivity_timeout=inactivity_timeout,
         record_outcome=_record_po_ideation_outcome,
         eff_now=eff_now,
         logs_dir=logs_dir,
@@ -1149,7 +1174,16 @@ def spawn_board_scanner(
     cmd = [hermes_bin, "-p", "zf-orchestrator"]
     if is_unattended_approvals_enabled():
         cmd.extend(["--yolo", "--accept-hooks"])
-    cmd.extend(["--cli", "chat", "--max-turns", str(max_turns), "-q", prompt])
+    cmd.extend(
+        [
+            "--cli",
+            "chat",
+            "--max-turns",
+            str(max_turns),
+            "-q",
+            sanitize_hermes_query(prompt),
+        ]
+    )
 
     log_dir = get_hermes_home() / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -1183,6 +1217,10 @@ def spawn_board_scanner(
     try:
         _rotate_log_if_large(log_file_path)
         log_f = open(log_file_path, "ab")
+        try:
+            os.utime(log_file_path, None)
+        except OSError:
+            pass
         proc = subprocess.Popen(
             wrapped_cmd,
             cwd=workdir,
@@ -1392,7 +1430,16 @@ def spawn_board_po_ideation(
     cmd = [hermes_bin, "-p", "zf-orchestrator"]
     if is_unattended_approvals_enabled():
         cmd.extend(["--yolo", "--accept-hooks"])
-    cmd.extend(["--cli", "chat", "--max-turns", str(max_turns), "-q", prompt])
+    cmd.extend(
+        [
+            "--cli",
+            "chat",
+            "--max-turns",
+            str(max_turns),
+            "-q",
+            sanitize_hermes_query(prompt),
+        ]
+    )
 
     task_ref = f"po_ideation_{board_slug}"
     cleanup_process_artifacts(task_ref)
@@ -1412,6 +1459,10 @@ def spawn_board_po_ideation(
 
     try:
         log_f = open(log_file_path, "wb")
+        try:
+            os.utime(log_file_path, None)
+        except OSError:
+            pass
         proc = subprocess.Popen(
             wrapped_cmd,
             cwd=workdir,

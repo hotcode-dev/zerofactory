@@ -291,10 +291,77 @@ def _resolve_merge_base(workspace_path: Path, target_branch: str | None = None) 
     return base_ref
 
 
+def _load_new_file_lines(
+    workspace_path: Path | None,
+    rel_path: str,
+    include_working_tree: bool,
+) -> list[str] | None:
+    """Load the new-side lines of ``rel_path`` for full-body verification."""
+    if workspace_path is None:
+        return None
+    if include_working_tree:
+        fp = workspace_path / rel_path
+        if not fp.is_file():
+            return None
+        try:
+            return fp.read_text(encoding="utf-8", errors="replace").splitlines()
+        except Exception:
+            return None
+    try:
+        res = subprocess.run(
+            ["git", "show", f"HEAD:{rel_path}"],
+            cwd=str(workspace_path),
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        if res.returncode == 0:
+            return res.stdout.splitlines()
+    except Exception:
+        pass
+    return None
+
+
+def _test_body_has_assertion(
+    file_lines: list[str] | None,
+    start_line: int,
+    base_indent: int,
+    *,
+    is_python: bool,
+    is_js_ts: bool,
+) -> bool:
+    """Check whether the full test body starting at 1-based ``start_line`` contains an assertion."""
+    if not file_lines or start_line < 1 or start_line > len(file_lines):
+        return False
+    header = file_lines[start_line - 1]
+    if is_js_ts and _RE_ASSERTION.search(header):
+        return True
+    for line in file_lines[start_line:]:
+        stripped = line.strip()
+        if not stripped or stripped.startswith(("#", "//", "/*", "*")):
+            continue
+        curr_indent = len(line) - len(line.lstrip())
+        if is_python:
+            if curr_indent <= base_indent and not stripped.startswith((")", "]", "}")):
+                break
+        elif is_js_ts:
+            boundary_m = _RE_JS_BLOCK_BOUNDARY.match(line)
+            if (boundary_m and len(boundary_m.group(1)) <= base_indent) or (
+                stripped.startswith("}") and curr_indent <= base_indent
+            ):
+                break
+        if _RE_ASSERTION.search(line):
+            return True
+    return False
+
+
 def _scan_added_lines(
     rel_path: str,
     lines_with_nums: list[tuple[int, str]],
     report: DiffHygieneReport,
+    *,
+    workspace_path: Path | None = None,
+    include_working_tree: bool = True,
 ) -> None:
     if not _is_code_file(rel_path):
         return
@@ -316,20 +383,37 @@ def _scan_added_lines(
         active_test_snippet = ""
         active_has_body = False
         active_has_assert = False
+        cached_file_lines: list[str] | None = None
+        file_lines_loaded = False
 
         def _finalize_active_test() -> None:
             nonlocal active_test_line, active_has_body, active_has_assert
+            nonlocal cached_file_lines, file_lines_loaded
             if active_test_line > 0 and active_has_body and not active_has_assert:
-                report.errors.append(
-                    SlopFinding(
-                        rule="assertion_free_test",
-                        severity="error",
-                        file=rel_path,
-                        line=active_test_line,
-                        snippet=active_test_snippet[:120],
-                        message="Newly added test function contains no assertions; add behavioural assertions.",
+                # A modified test whose existing assertion stays as unchanged context
+                # does not appear in `+` lines; verify against the full test body.
+                if not file_lines_loaded:
+                    cached_file_lines = _load_new_file_lines(
+                        workspace_path, rel_path, include_working_tree
                     )
-                )
+                    file_lines_loaded = True
+                if not _test_body_has_assertion(
+                    cached_file_lines,
+                    active_test_line,
+                    active_test_indent,
+                    is_python=is_python,
+                    is_js_ts=is_js_ts,
+                ):
+                    report.errors.append(
+                        SlopFinding(
+                            rule="assertion_free_test",
+                            severity="error",
+                            file=rel_path,
+                            line=active_test_line,
+                            snippet=active_test_snippet[:120],
+                            message="Newly added test function contains no assertions; add behavioural assertions.",
+                        )
+                    )
             active_test_line = 0
             active_has_body = False
             active_has_assert = False
@@ -638,7 +722,13 @@ def analyze_workspace_diff(
     report.dependency_files_touched = sorted(dep_files_seen)
 
     for rel_path, lines_with_nums in added_by_file.items():
-        _scan_added_lines(rel_path, lines_with_nums, report)
+        _scan_added_lines(
+            rel_path,
+            lines_with_nums,
+            report,
+            workspace_path=workspace_path,
+            include_working_tree=include_working_tree,
+        )
 
     # Spec "Do Not Touch" file boundary enforcement (including paths filtered by EXCLUDED_DIFF_PATHSPECS)
     dnt_patterns = extract_do_not_touch_patterns(spec_text)

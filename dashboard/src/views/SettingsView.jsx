@@ -75,7 +75,7 @@ export function SettingsView(props) {
       min: 60,
       step: 60,
       fallback: 3600,
-      help: "Max running time before an active task worker is considered stuck and reaped. Increase if tasks run long test suites. Default: 3600 (1 hour)."
+      help: "Max wall-clock runtime across all agent workers, sessions, and LLM cron jobs (idle scanner, PO ideation, custom LLM crons) before reaping. Default: 3600 (1 hour)."
     },
     {
       key: "inactivity_timeout_seconds",
@@ -83,7 +83,7 @@ export function SettingsView(props) {
       min: 60,
       step: 60,
       fallback: 900,
-      help: "Max idle time with no log output or session update before a worker is reaped. Default: 900 (15 minutes)."
+      help: "Max idle time with no log output or session update across all agent workers, sessions, and LLM cron jobs before reaping. Default: 900 (15 minutes)."
     }
   ];
 

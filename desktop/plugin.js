@@ -3691,7 +3691,7 @@ function InstructionsView({ instructionTab, setInstructionTab, setActiveView, pr
 				title: "Improvement Scanner (Tech Debt -> Todo)",
 				interval: "On Idle (60m base, up to 24h backoff)",
 				tokens: "0 Tokens when Busy / Backoff",
-				desc: "Opt-in per board (DEFAULT_SCAN_ON_IDLE = false). Strictly focused on technical debt & internal code health (dead code, real bugs, duplicate logic, dependency bloat, net-LOC simplifications — never new product features). Evaluated deterministically in dispatcher Step 4a (evaluate_idle_scan_wake_gate) with a global 1-scanner cap, durable SQLite KV state, composite remote HEAD-SHA reset, and capped exponential no-op backoff up to 24h. Manual Run Now works even while scan_on_idle is off (still enforcing mutual exclusion and global LLM capacity). Wakes zf-orchestrator (using Global Max Turns, default 100, 600s timeout) to file up to remaining max_todo slots or exit cleanly with 0 tasks.",
+				desc: "Opt-in per board (DEFAULT_SCAN_ON_IDLE = false). Strictly focused on technical debt & internal code health (dead code, real bugs, duplicate logic, dependency bloat, net-LOC simplifications — never new product features). Evaluated deterministically in dispatcher Step 4a (evaluate_idle_scan_wake_gate) with a global 1-scanner cap, durable SQLite KV state, composite remote HEAD-SHA reset, and capped exponential no-op backoff up to 24h. Manual Run Now works even while scan_on_idle is off (still enforcing mutual exclusion and global LLM capacity). Wakes zf-orchestrator (using Global Max Turns, default 100, and global Task & Inactivity Timeouts) to file up to remaining max_todo slots or exit cleanly with 0 tasks.",
 				badge: "Wake-Gate • zf-orchestrator"
 			},
 			{
@@ -3699,7 +3699,7 @@ function InstructionsView({ instructionTab, setInstructionTab, setActiveView, pr
 				title: "PO Ideation (Big Features -> Human: triage)",
 				interval: "Every 24h (Opt-In, 6–168h)",
 				tokens: "0 Tokens when Suppressed",
-				desc: "Off by default; opt in per board in Cron Automation. Strictly focused on major user-facing product features (never tech debt or minor polish), framed with the full Big Feature Vision and scoped to a single shippable ~300–600 net LOC vertical slice (with depth-first Planned Follow-up Increments continuity across runs). Evaluates a 6-gate zero-token wake-gate (enabled, no active PO/scanner worker, no unapproved PO proposal pending, cadence elapsed, no queued P0–P2 triage/recovery work, global LLM capacity). Builds a synchronous <= 32 KB pre-digest (board description, ROADMAP.md, openwiki/quickstart.md, recent PO increment plans, recent tasks, and rejected_proposal memories) and wakes zf-orchestrator (using Global Max Turns, default 100, 600s timeout) to file at most 1 P3 proposal in Human: triage (or route into Auto EGM if enabled, preserving Increment scope). Dismissing a proposal records a SQLite-only rejected_proposal memory to prevent repeat ideas.",
+				desc: "Off by default; opt in per board in Cron Automation. Strictly focused on major user-facing product features (never tech debt or minor polish), framed with the full Big Feature Vision and scoped to a single shippable ~300–600 net LOC vertical slice (with depth-first Planned Follow-up Increments continuity across runs). Evaluates a 6-gate zero-token wake-gate (enabled, no active PO/scanner worker, no unapproved PO proposal pending, cadence elapsed, no queued P0–P2 triage/recovery work, global LLM capacity). Builds a synchronous <= 32 KB pre-digest (board description, ROADMAP.md, openwiki/quickstart.md, recent PO increment plans, recent tasks, and rejected_proposal memories) and wakes zf-orchestrator (using Global Max Turns, default 100, and global Task & Inactivity Timeouts) to file at most 1 P3 proposal in Human: triage (or route into Auto EGM if enabled, preserving Increment scope). Dismissing a proposal records a SQLite-only rejected_proposal memory to prevent repeat ideas.",
 				badge: "Opt-In • zf-orchestrator"
 			},
 			{
@@ -5230,7 +5230,7 @@ function SettingsView(props) {
 			min: 60,
 			step: 60,
 			fallback: 3600,
-			help: "Max running time before an active task worker is considered stuck and reaped. Increase if tasks run long test suites. Default: 3600 (1 hour)."
+			help: "Max wall-clock runtime across all agent workers, sessions, and LLM cron jobs (idle scanner, PO ideation, custom LLM crons) before reaping. Default: 3600 (1 hour)."
 		},
 		{
 			key: "inactivity_timeout_seconds",
@@ -5238,7 +5238,7 @@ function SettingsView(props) {
 			min: 60,
 			step: 60,
 			fallback: 900,
-			help: "Max idle time with no log output or session update before a worker is reaped. Default: 900 (15 minutes)."
+			help: "Max idle time with no log output or session update across all agent workers, sessions, and LLM cron jobs before reaping. Default: 900 (15 minutes)."
 		}
 	];
 	const automationToggles = [
@@ -5334,7 +5334,6 @@ function CronView(props) {
 		profile: "zf-orchestrator",
 		workdir: "",
 		script_timeout_seconds: 120,
-		llm_timeout_seconds: 600,
 		max_turns: "",
 		enabled: true
 	};
@@ -5387,7 +5386,6 @@ function CronView(props) {
 				profile: createForm.profile || "zf-orchestrator",
 				workdir: (createForm.workdir || "").trim(),
 				script_timeout_seconds: Math.max(5, Math.min(1800, parseInt(createForm.script_timeout_seconds, 10) || 120)),
-				llm_timeout_seconds: Math.max(30, Math.min(3600, parseInt(createForm.llm_timeout_seconds, 10) || 600)),
 				max_turns: createForm.max_turns !== "" && createForm.max_turns !== null ? parseInt(createForm.max_turns, 10) : null,
 				enabled: Boolean(createForm.enabled),
 				created_by: "user"
@@ -5876,7 +5874,7 @@ function CronView(props) {
 					prompt: e.target.value
 				}
 			})
-		})), React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-3" }, React.createElement("div", { className: "space-y-1" }, React.createElement("label", { className: "block text-xs font-medium text-slate-400" }, "Agent Profile"), React.createElement("select", {
+		})), React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" }, React.createElement("div", { className: "space-y-1" }, React.createElement("label", { className: "block text-xs font-medium text-slate-400" }, "Agent Profile"), React.createElement("select", {
 			className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-indigo-500",
 			value: form.profile || "zf-orchestrator",
 			onChange: (e) => setCronEditForms({
@@ -5894,20 +5892,7 @@ function CronView(props) {
 		].map((p) => React.createElement("option", {
 			key: p,
 			value: p
-		}, p)))), React.createElement("div", { className: "space-y-1" }, React.createElement("label", { className: "block text-xs font-medium text-slate-400" }, "LLM Timeout (sec)"), React.createElement("input", {
-			type: "number",
-			min: 30,
-			max: 3600,
-			className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-indigo-500",
-			value: form.llm_timeout_seconds ?? 600,
-			onChange: (e) => setCronEditForms({
-				...cronEditForms,
-				[job.id]: {
-					...form,
-					llm_timeout_seconds: e.target.value
-				}
-			})
-		})), React.createElement("div", { className: "space-y-1" }, React.createElement("label", { className: "block text-xs font-medium text-slate-400" }, "Max Turns (optional)"), React.createElement("input", {
+		}, p)))), React.createElement("div", { className: "space-y-1" }, React.createElement("label", { className: "block text-xs font-medium text-slate-400" }, "Max Turns (optional)"), React.createElement("input", {
 			type: "number",
 			min: 1,
 			max: 500,
@@ -5921,7 +5906,7 @@ function CronView(props) {
 					max_turns: e.target.value
 				}
 			})
-		})))), React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" }, React.createElement("div", { className: "space-y-1" }, React.createElement("label", { className: "block text-xs font-medium text-slate-400" }, "Working Directory Override (optional)"), React.createElement("input", {
+		}))), React.createElement("p", { className: "text-[11px] text-slate-500" }, "LLM timeouts use the global Task Timeout & Inactivity Timeout settings.")), React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" }, React.createElement("div", { className: "space-y-1" }, React.createElement("label", { className: "block text-xs font-medium text-slate-400" }, "Working Directory Override (optional)"), React.createElement("input", {
 			type: "text",
 			placeholder: "Defaults to board repo or ~/.zerofactory",
 			className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs font-mono text-slate-200 outline-none focus:border-indigo-500",
@@ -6457,7 +6442,7 @@ function CronView(props) {
 			...createForm,
 			prompt: e.target.value
 		})
-	})), React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-3" }, React.createElement("div", { className: "space-y-1" }, React.createElement("label", { className: "block text-xs font-medium text-slate-400" }, "Agent Profile"), React.createElement("select", {
+	})), React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" }, React.createElement("div", { className: "space-y-1" }, React.createElement("label", { className: "block text-xs font-medium text-slate-400" }, "Agent Profile"), React.createElement("select", {
 		className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-indigo-500",
 		value: createForm.profile,
 		onChange: (e) => setCreateForm({
@@ -6472,17 +6457,7 @@ function CronView(props) {
 	].map((p) => React.createElement("option", {
 		key: p,
 		value: p
-	}, p)))), React.createElement("div", { className: "space-y-1" }, React.createElement("label", { className: "block text-xs font-medium text-slate-400" }, "LLM Timeout (sec)"), React.createElement("input", {
-		type: "number",
-		min: 30,
-		max: 3600,
-		className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-indigo-500",
-		value: createForm.llm_timeout_seconds,
-		onChange: (e) => setCreateForm({
-			...createForm,
-			llm_timeout_seconds: e.target.value
-		})
-	})), React.createElement("div", { className: "space-y-1" }, React.createElement("label", { className: "block text-xs font-medium text-slate-400" }, "Max Turns (optional)"), React.createElement("input", {
+	}, p)))), React.createElement("div", { className: "space-y-1" }, React.createElement("label", { className: "block text-xs font-medium text-slate-400" }, "Max Turns (optional)"), React.createElement("input", {
 		type: "number",
 		min: 1,
 		max: 500,
@@ -6493,7 +6468,7 @@ function CronView(props) {
 			...createForm,
 			max_turns: e.target.value
 		})
-	})))), React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" }, React.createElement("div", { className: "space-y-1" }, React.createElement("label", { className: "block text-xs font-medium text-slate-400" }, "Working Directory (optional)"), React.createElement("input", {
+	}))), React.createElement("p", { className: "text-[11px] text-slate-500" }, "LLM timeouts use the global Task Timeout & Inactivity Timeout settings.")), React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" }, React.createElement("div", { className: "space-y-1" }, React.createElement("label", { className: "block text-xs font-medium text-slate-400" }, "Working Directory (optional)"), React.createElement("input", {
 		type: "text",
 		placeholder: "Defaults to board repo or ~/.zerofactory",
 		className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs font-mono text-slate-200 outline-none focus:border-indigo-500",
@@ -7440,7 +7415,6 @@ function ZeroFactoryKanbanApp() {
 							model: j.model || "",
 							workdir: j.workdir || "",
 							script_timeout_seconds: j.script_timeout_seconds || 120,
-							llm_timeout_seconds: j.llm_timeout_seconds || 600,
 							max_turns: j.max_turns !== void 0 && j.max_turns !== null ? j.max_turns : "",
 							created_by: j.created_by || "user",
 							name: j.name || "",
@@ -7586,7 +7560,6 @@ function ZeroFactoryKanbanApp() {
 				profile: form.profile || "zf-orchestrator",
 				workdir: (form.workdir || "").trim(),
 				script_timeout_seconds: Math.max(5, Math.min(1800, parseInt(form.script_timeout_seconds, 10) || 120)),
-				llm_timeout_seconds: Math.max(30, Math.min(3600, parseInt(form.llm_timeout_seconds, 10) || 600)),
 				max_turns: form.max_turns !== "" && form.max_turns !== null && form.max_turns !== void 0 ? parseInt(form.max_turns, 10) : null,
 				clear_max_turns: form.max_turns === "" || form.max_turns === null || form.max_turns === void 0,
 				enabled: form.enabled !== false

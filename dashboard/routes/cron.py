@@ -1464,7 +1464,16 @@ def summarize_builtin_cron_jobs():
             if not scoped_openai_key or api_key != scoped_openai_key:
                 headers["Authorization"] = f"Bearer {api_key}"
 
-    timeout = float(os.environ.get("ZEROFACTORY_CRON_SUMMARY_TIMEOUT_SECONDS", "60"))
+    env_timeout = os.environ.get("ZEROFACTORY_CRON_SUMMARY_TIMEOUT_SECONDS")
+    if env_timeout is not None:
+        timeout = float(env_timeout)
+    else:
+        try:
+            from dispatcher.config import get_inactivity_timeout_seconds
+
+            timeout = float(get_inactivity_timeout_seconds())
+        except Exception:
+            timeout = 900.0
     req = urllib.request.Request(endpoint, data=payload, headers=headers, method="POST")
     opener = urllib.request.build_opener(_SameOriginRedirectHandler())
     try:

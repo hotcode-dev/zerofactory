@@ -1080,8 +1080,8 @@ def register(ctx: Any):
         p_cron_create.add_argument(
             "--llm-timeout",
             type=int,
-            default=600,
-            help="LLM timeout in seconds (30-3600, default 600)",
+            default=3600,
+            help="Deprecated; LLM crons use global task_timeout_seconds & inactivity_timeout_seconds",
         )
         p_cron_create.add_argument(
             "--max-turns",
@@ -2091,53 +2091,65 @@ def register(ctx: Any):
             except Exception:
                 from dispatcher import check_stuck_tasks, reap_stuck_tasks
 
-            if getattr(args, "timeout", None):
-                os.environ["ZEROFACTORY_TASK_TIMEOUT_SECONDS"] = str(args.timeout)
-            if getattr(args, "inactivity", None):
-                os.environ["ZEROFACTORY_INACTIVITY_TIMEOUT_SECONDS"] = str(
-                    args.inactivity
-                )
-
-            tasks = check_stuck_tasks()
-            target_task = getattr(args, "task", None)
-            if target_task:
-                tasks = [t for t in tasks if t["id"] == target_task]
-
-            print(f"\nZero Factory Running Tasks ({len(tasks)} running):")
-            if not tasks:
-                print("  No tasks currently in 'running' state.\n")
-            else:
-                print(
-                    f"{'ID':<14} {'PID':<8} {'ALIVE':<6} {'RUNNING':<10} {'IDLE':<10} {'STATUS':<10} {'TITLE'}"
-                )
-                print("-" * 85)
-                for t in tasks:
-                    t_id = t["id"]
-                    pid = str(t.get("worker_pid") or "-")
-                    alive = "yes" if t.get("is_alive") else "NO"
-                    run_str = f"{t.get('running_seconds', 0)}s"
-                    idle_str = f"{t.get('idle_seconds', 0)}s"
-                    stuck_str = "STUCK ⚠️" if t.get("is_stuck") else "OK ✓"
-                    title = t.get("title", "")
-                    if len(title) > 32:
-                        title = title[:29] + "..."
-                    print(
-                        f"{t_id:<14} {pid:<8} {alive:<6} {run_str:<10} {idle_str:<10} {stuck_str:<10} {title}"
+            prev_task_to = os.environ.get("ZEROFACTORY_TASK_TIMEOUT_SECONDS")
+            prev_inact_to = os.environ.get("ZEROFACTORY_INACTIVITY_TIMEOUT_SECONDS")
+            try:
+                if getattr(args, "timeout", None):
+                    os.environ["ZEROFACTORY_TASK_TIMEOUT_SECONDS"] = str(args.timeout)
+                if getattr(args, "inactivity", None):
+                    os.environ["ZEROFACTORY_INACTIVITY_TIMEOUT_SECONDS"] = str(
+                        args.inactivity
                     )
-                    if t.get("is_stuck") and t.get("stuck_reason"):
-                        print(f"   ↳ Reason: {t['stuck_reason']}")
-                print()
 
-            if getattr(args, "reap", False):
-                reap_res = reap_stuck_tasks(task_id=target_task)
-                reaped = reap_res.get("reaped_tasks", [])
-                if reaped:
-                    print(f"✓ Reaped {len(reaped)} stuck task(s):")
-                    for rt in reaped:
-                        print(f"  - {rt['id']} ({rt['title']}): {rt['reason']}")
+                tasks = check_stuck_tasks()
+                target_task = getattr(args, "task", None)
+                if target_task:
+                    tasks = [t for t in tasks if t["id"] == target_task]
+
+                print(f"\nZero Factory Running Tasks ({len(tasks)} running):")
+                if not tasks:
+                    print("  No tasks currently in 'running' state.\n")
                 else:
-                    print("✓ No stuck tasks needed reaping.")
-                print()
+                    print(
+                        f"{'ID':<14} {'PID':<8} {'ALIVE':<6} {'RUNNING':<10} {'IDLE':<10} {'STATUS':<10} {'TITLE'}"
+                    )
+                    print("-" * 85)
+                    for t in tasks:
+                        t_id = t["id"]
+                        pid = str(t.get("worker_pid") or "-")
+                        alive = "yes" if t.get("is_alive") else "NO"
+                        run_str = f"{t.get('running_seconds', 0)}s"
+                        idle_str = f"{t.get('idle_seconds', 0)}s"
+                        stuck_str = "STUCK ⚠️" if t.get("is_stuck") else "OK ✓"
+                        title = t.get("title", "")
+                        if len(title) > 32:
+                            title = title[:29] + "..."
+                        print(
+                            f"{t_id:<14} {pid:<8} {alive:<6} {run_str:<10} {idle_str:<10} {stuck_str:<10} {title}"
+                        )
+                        if t.get("is_stuck") and t.get("stuck_reason"):
+                            print(f"   ↳ Reason: {t['stuck_reason']}")
+                    print()
+
+                if getattr(args, "reap", False):
+                    reap_res = reap_stuck_tasks(task_id=target_task)
+                    reaped = reap_res.get("reaped_tasks", [])
+                    if reaped:
+                        print(f"✓ Reaped {len(reaped)} stuck task(s):")
+                        for rt in reaped:
+                            print(f"  - {rt['id']} ({rt['title']}): {rt['reason']}")
+                    else:
+                        print("✓ No stuck tasks needed reaping.")
+                    print()
+            finally:
+                if prev_task_to is None:
+                    os.environ.pop("ZEROFACTORY_TASK_TIMEOUT_SECONDS", None)
+                else:
+                    os.environ["ZEROFACTORY_TASK_TIMEOUT_SECONDS"] = prev_task_to
+                if prev_inact_to is None:
+                    os.environ.pop("ZEROFACTORY_INACTIVITY_TIMEOUT_SECONDS", None)
+                else:
+                    os.environ["ZEROFACTORY_INACTIVITY_TIMEOUT_SECONDS"] = prev_inact_to
 
         elif action == "recover":
             task_id = args.task_id
@@ -2473,7 +2485,7 @@ def register(ctx: Any):
                         "profile": getattr(args, "profile", "zf-orchestrator"),
                         "workdir": getattr(args, "workdir", "") or "",
                         "script_timeout_seconds": getattr(args, "script_timeout", 120),
-                        "llm_timeout_seconds": getattr(args, "llm_timeout", 600),
+                        "llm_timeout_seconds": getattr(args, "llm_timeout", 3600),
                         "max_turns": getattr(args, "max_turns", None),
                         "enabled": not bool(getattr(args, "disabled", False)),
                         "created_by": actor,

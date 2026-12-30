@@ -493,7 +493,7 @@ flowchart TD
     W2 -->|"busy / cooldown / pending PO /<br/>cadence not elapsed"| SUP2["suppressed (0 tokens)"]
     W2 -->|"scanner idle + capacity"| WAKE2["spawn_board_scanner<br/>zf-orchestrator (global max_turns, 600s)"]
     WAKE2 --> ORCH1["files ≤1 Todo task for zf-builder"]
-    W2 -->|"PO opt-in + 6 gates pass"| WAKEPO["build_po_ideation_digest (≤32 KB)<br/>spawn_board_po_ideation (global max_turns, 600s)"]
+    W2 -->|"PO opt-in + 6 gates pass"| WAKEPO["build_po_ideation_digest (≤32 KB)<br/>spawn_board_po_ideation (global max_turns & timeouts)"]
     WAKEPO --> ORCH2["files ≤1 P3 proposal in Human: triage<br/>(or Auto EGM if board opted in)"]
     W3 -->|"cooldown / below threshold / docs fresh"| SUP3["suppressed (0 tokens)"]
     W3 -->|"stale docs / memories due"| WAKE3["openwiki task / background reflect"]
@@ -502,7 +502,7 @@ flowchart TD
 | Job | Cadence | Mode | Suppression conditions | Action when awake |
 |---|---|---|---|---|
 | `zero-factory-task-queue-check` | Every 30s | **in-process** (0 tokens, `dispatcher/scheduler.py`) | paused (`cron_enabled_zero-factory-task-queue-check=false` on scheduled ticks) or concurrent lock held | unblocks dependencies, reaps stuck workers/scanners/custom crons, dispatches queued tasks, packages/polls PRs, evaluates all Step 4a–4g wake-gates, and persists durable `last_run_at`/`last_status`/`last_error` |
-| `zero-factory-improvement-scanner-{slug}` | on-idle (60m base, exponential backoff up to 24h) | agent (`zf-orchestrator`, `dispatcher/scanner.py`) | `enable_cron_scheduler=false`, `scan_on_idle=false` (bypassed on manual `Run Now`), `running >= board_mcr`, `todo >= max_todo`, global 1-scanner cap, active PO ideation on board, base cooldown / `noop_backoff` (reset on remote SHA change), global LLM cap | evaluates board repos strictly for technical debt (`--max-turns <global max_turns>`, default `100`, 600s timeout; never new features) and files at most remaining `idle_scan_max_todo` `Todo` task(s) or exits cleanly with 0 tasks; reports `last_status`/`last_error`/`suppression_reason` in Cron UI |
+| `zero-factory-improvement-scanner-{slug}` | on-idle (60m base, exponential backoff up to 24h) | agent (`zf-orchestrator`, `dispatcher/scanner.py`) | `enable_cron_scheduler=false`, `scan_on_idle=false` (bypassed on manual `Run Now`), `running >= board_mcr`, `todo >= max_todo`, global 1-scanner cap, active PO ideation on board, base cooldown / `noop_backoff` (reset on remote SHA change), global LLM cap | evaluates board repos strictly for technical debt (`--max-turns <global max_turns>`, default `100`, global `task_timeout_seconds` & `inactivity_timeout_seconds`; never new features) and files at most remaining `idle_scan_max_todo` `Todo` task(s) or exits cleanly with 0 tasks; reports `last_status`/`last_error`/`suppression_reason` in Cron UI |
 | `zero-factory-po-ideation-{slug}` | 24h (opt-in, `6–168h`) | agent (`zf-orchestrator`, `dispatcher/scanner.py`, `ZEROFACTORY_PO_IDEATION=1`) | disabled (default), `enable_cron_scheduler=false`, active PO/scanner on board or another global PO run, unapproved PO proposal exists, cadence not elapsed, queued `P0–P2` triage/recovery work, global LLM cap | builds synchronous `<= 32 KB` multi-repo pre-digest (goals, recent PO follow-up increment plans, architecture, `ROADMAP.md`, `openwiki/quickstart.md`, recent titles, `rejected_proposal` memories) and files **≤ 1** `P3` big-feature vertical-slice proposal (~300–600 net LOC) in `Human: triage` (deduped under `BEGIN IMMEDIATE`) |
 | `zero-factory-openwiki-update-{slug}` | configurable `1–168h` cooldown (default 24h, wake-gated) | **in-process** (0 tokens, dispatcher Step 4d / `dashboard/openwiki_service.py`) | board disabled, job paused, `enable_cron_scheduler=false`, cooldown active, active OpenWiki task already queued, or docs fresh across all repos | syncs base repo `main`, updates OpenWiki workspace (`~/.openwiki/wiki-workspaces.json`), evaluates all repositories on board via `scripts/zf_openwiki_gate.py`, skips missing checkouts without starving other boards, and files targeted `docs_only` OpenWiki refresh task |
 | `zero-factory-memory-reflect-{slug}` | configurable `1–168h` cooldown (default 24h, wake-gated) | background thread (`dashboard/memory_service.py`) | board disabled, job paused, `enable_cron_scheduler=false`, cooldown active, `< 2` memories, or below threshold (`< 40` active and `< 10` new since last run) | runs Git `evidence_sha` staleness check, deterministic dedup/junk archival, and LLM consolidation (`merge`/`supersede`/`archive`), recording durable success/error status in SQLite `settings` |
@@ -582,8 +582,8 @@ All spawned task workers, improvement scanners, and PO ideation runs uniformly u
 | `ZEROFACTORY_MAX_PRECOMMIT_RETRIES` | `3` | self-heal retries before blocking |
 | `ZEROFACTORY_MAX_REVIEW_ROUNDS` | board policy (`2` default / `3` thorough) | overrides cumulative per-PR review rounds before human escalation (integer >= 1) |
 | `ZEROFACTORY_MAX_CONFLICT_RETRIES` | `3` | merge-conflict resolution attempts |
-| `ZEROFACTORY_TASK_TIMEOUT_SECONDS` | `3600` | max worker runtime |
-| (inactivity) | `900` | max silence before stuck |
+| `ZEROFACTORY_TASK_TIMEOUT_SECONDS` | `3600` | max wall-clock runtime across all LLM workers, sessions, and LLM crons (overrides `task_timeout_seconds`) |
+| `ZEROFACTORY_INACTIVITY_TIMEOUT_SECONDS` | `900` | max log/session silence across all LLM workers, sessions, and LLM crons (overrides `inactivity_timeout_seconds`) |
 | `ZEROFACTORY_MAX_WORKER_RETRIES` | `3` | crash/timeout attempts before `permanently_blocked` |
 | `ZEROFACTORY_SKIP_PRECOMMIT_SETUP` | unset | skip auto precommit-setup task on board create |
 | `ZEROFACTORY_SKIP_GH_API` | unset | skip GitHub API calls |

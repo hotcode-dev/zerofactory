@@ -50,7 +50,6 @@ export function CronView(props) {
     profile: "zf-orchestrator",
     workdir: "",
     script_timeout_seconds: 120,
-    llm_timeout_seconds: 600,
     max_turns: "",
     enabled: true
   };
@@ -106,7 +105,6 @@ export function CronView(props) {
         profile: createForm.profile || "zf-orchestrator",
         workdir: (createForm.workdir || "").trim(),
         script_timeout_seconds: Math.max(5, Math.min(1800, parseInt(createForm.script_timeout_seconds, 10) || 120)),
-        llm_timeout_seconds: Math.max(30, Math.min(3600, parseInt(createForm.llm_timeout_seconds, 10) || 600)),
         max_turns: createForm.max_turns !== "" && createForm.max_turns !== null ? parseInt(createForm.max_turns, 10) : null,
         enabled: Boolean(createForm.enabled),
         created_by: "user"
@@ -1154,7 +1152,7 @@ export function CronView(props) {
                               ),
                               React.createElement(
                                 "div",
-                                { className: "grid grid-cols-1 sm:grid-cols-3 gap-3" },
+                                { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" },
                                 React.createElement(
                                   "div",
                                   { className: "space-y-1" },
@@ -1174,19 +1172,6 @@ export function CronView(props) {
                                 React.createElement(
                                   "div",
                                   { className: "space-y-1" },
-                                  React.createElement("label", { className: "block text-xs font-medium text-slate-400" }, "LLM Timeout (sec)"),
-                                  React.createElement("input", {
-                                    type: "number",
-                                    min: 30,
-                                    max: 3600,
-                                    className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-indigo-500",
-                                    value: form.llm_timeout_seconds ?? 600,
-                                    onChange: (e) => setCronEditForms({ ...cronEditForms, [job.id]: { ...form, llm_timeout_seconds: e.target.value } })
-                                  })
-                                ),
-                                React.createElement(
-                                  "div",
-                                  { className: "space-y-1" },
                                   React.createElement("label", { className: "block text-xs font-medium text-slate-400" }, "Max Turns (optional)"),
                                   React.createElement("input", {
                                     type: "number",
@@ -1198,6 +1183,11 @@ export function CronView(props) {
                                     onChange: (e) => setCronEditForms({ ...cronEditForms, [job.id]: { ...form, max_turns: e.target.value } })
                                   })
                                 )
+                              ),
+                              React.createElement(
+                                "p",
+                                { className: "text-[11px] text-slate-500" },
+                                "LLM timeouts use the global Task Timeout & Inactivity Timeout settings."
                               )
                             ),
                             React.createElement(
@@ -1913,7 +1903,7 @@ export function CronView(props) {
             ),
             React.createElement(
               "div",
-              { className: "grid grid-cols-1 sm:grid-cols-3 gap-3" },
+              { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" },
               React.createElement(
                 "div",
                 { className: "space-y-1" },
@@ -1933,19 +1923,6 @@ export function CronView(props) {
               React.createElement(
                 "div",
                 { className: "space-y-1" },
-                React.createElement("label", { className: "block text-xs font-medium text-slate-400" }, "LLM Timeout (sec)"),
-                React.createElement("input", {
-                  type: "number",
-                  min: 30,
-                  max: 3600,
-                  className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-indigo-500",
-                  value: createForm.llm_timeout_seconds,
-                  onChange: (e) => setCreateForm({ ...createForm, llm_timeout_seconds: e.target.value })
-                })
-              ),
-              React.createElement(
-                "div",
-                { className: "space-y-1" },
                 React.createElement("label", { className: "block text-xs font-medium text-slate-400" }, "Max Turns (optional)"),
                 React.createElement("input", {
                   type: "number",
@@ -1957,6 +1934,11 @@ export function CronView(props) {
                   onChange: (e) => setCreateForm({ ...createForm, max_turns: e.target.value })
                 })
               )
+            ),
+            React.createElement(
+              "p",
+              { className: "text-[11px] text-slate-500" },
+              "LLM timeouts use the global Task Timeout & Inactivity Timeout settings."
             )
           ),
           React.createElement(

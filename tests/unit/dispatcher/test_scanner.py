@@ -466,8 +466,12 @@ def test_spawn_board_po_ideation_env_guards_and_cli_flags(tmp_path):
         scanner._active_po_ideations.clear()
 
 
-def test_reap_active_scanners_records_po_outcomes_and_enforces_timeout(tmp_path):
-    """reap_active_scanners records filed, no_proposal, failed, and timed_out (600s mtime) in settings KV."""
+def test_reap_active_scanners_records_po_outcomes_and_enforces_timeout(
+    tmp_path, monkeypatch
+):
+    """reap_active_scanners records filed, no_proposal, failed, and global task/inactivity timeout in settings KV."""
+    monkeypatch.delenv("ZEROFACTORY_TASK_TIMEOUT_SECONDS", raising=False)
+    monkeypatch.delenv("ZEROFACTORY_INACTIVITY_TIMEOUT_SECONDS", raising=False)
     db_path = tmp_path / "po_reap.db"
     _init_po_db(db_path)
     logs_dir = tmp_path / "logs"
@@ -477,14 +481,33 @@ def test_reap_active_scanners_records_po_outcomes_and_enforces_timeout(tmp_path)
 
     now = 200_000
     try:
-        # 1. Timeout after 600s via pid_file mtime
+        # 1a. Active PO worker past 600s with fresh log output is NOT reaped
         pid_file = logs_dir / "po_ideation_board-a.pid"
+        log_file = logs_dir / "po_ideation_board-a.log"
         pid_file.write_text("60001")
-        os.utime(pid_file, (now - 650, now - 650))
+        log_file.write_text("analyzing repo...\n")
+        os.utime(pid_file, (now - 1200, now - 1200))
+        os.utime(log_file, (now - 30, now - 30))
         proc_to = MagicMock(pid=60001)
         proc_to.poll.return_value = None
         scanner._active_po_ideations["board-a"] = proc_to
 
+        with (
+            patch.object(scanner, "get_hermes_home", return_value=tmp_path),
+            patch.object(
+                scanner,
+                "get_process_exit_code",
+                return_value=(ProcessState.RUNNING, None),
+            ),
+            patch.object(scanner, "is_pid_alive", return_value=True),
+            patch.object(scanner, "terminate_process_group") as mock_term,
+            patch.object(scanner, "cleanup_process_artifacts"),
+        ):
+            assert scanner.reap_active_scanners(now=now, db_path=db_path) == 0
+            mock_term.assert_not_called()
+
+        # 1b. Silent PO worker exceeding global inactivity_timeout_seconds (default 900s) is reaped
+        os.utime(log_file, (now - 950, now - 950))
         with (
             patch.object(scanner, "get_hermes_home", return_value=tmp_path),
             patch.object(
@@ -507,7 +530,8 @@ def test_reap_active_scanners_records_po_outcomes_and_enforces_timeout(tmp_path)
                 "SELECT value FROM settings WHERE key = 'po_ideation_last_error_board-a'"
             ).fetchone()[0]
             assert st == "timed_out"
-            assert "timed out" in err.lower()
+            assert "inactive" in err.lower()
+            assert "900s" in err
 
         # 2. Clean exit with no PO task -> no_proposal
         with sqlite3.connect(str(db_path)) as conn:
@@ -874,8 +898,12 @@ def test_spawn_board_scanner_bounds_prompt_and_persists_kv(tmp_path, monkeypatch
         _active_scanners.clear()
 
 
-def test_reap_active_scanners_idle_scanner_timeout_and_positive_attribution(tmp_path):
-    """Unified reaper enforces 600s timeout on idle scanners and uses positive source=='idle_scanner' attribution."""
+def test_reap_active_scanners_idle_scanner_timeout_and_positive_attribution(
+    tmp_path, monkeypatch
+):
+    """Unified reaper enforces global inactivity/task timeouts on idle scanners and uses positive source=='idle_scanner' attribution."""
+    monkeypatch.delenv("ZEROFACTORY_TASK_TIMEOUT_SECONDS", raising=False)
+    monkeypatch.delenv("ZEROFACTORY_INACTIVITY_TIMEOUT_SECONDS", raising=False)
     db_path = tmp_path / "reap_idle.db"
     _init_po_db(db_path)
     logs_dir = tmp_path / "logs"
@@ -884,14 +912,44 @@ def test_reap_active_scanners_idle_scanner_timeout_and_positive_attribution(tmp_
     now = 3_000_000
 
     try:
-        # 1. Timeout after 600s -> timed_out & noop_streak incremented to 1
+        # Configure custom inactivity_timeout_seconds=1200 and task_timeout_seconds=2400 in settings
+        with sqlite3.connect(str(db_path)) as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
+                ("inactivity_timeout_seconds", "1200", now),
+            )
+            conn.execute(
+                "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
+                ("task_timeout_seconds", "2400", now),
+            )
+            conn.commit()
+
+        # 1a. Active scanner running 700s (> old 600s) with recent log output is NOT reaped
         pid_file = logs_dir / "scanner_board-a.pid"
+        log_file = logs_dir / "scanner_board-a.log"
         pid_file.write_text("70001")
-        os.utime(pid_file, (now - 700, now - 700))
+        log_file.write_text("scanning files...\n")
+        os.utime(pid_file, (now - 1500, now - 1500))
+        os.utime(log_file, (now - 100, now - 100))
         proc_hang = MagicMock(pid=70001)
         proc_hang.poll.return_value = None
         _active_scanners["board-a"] = proc_hang
 
+        with (
+            patch.object(scanner, "get_hermes_home", return_value=tmp_path),
+            patch.object(
+                scanner,
+                "get_process_exit_code",
+                return_value=(ProcessState.RUNNING, None),
+            ),
+            patch.object(scanner, "terminate_process_group") as mock_term,
+            patch.object(scanner, "cleanup_process_artifacts"),
+        ):
+            assert scanner.reap_active_scanners(now=now, db_path=db_path) == 0
+            mock_term.assert_not_called()
+
+        # 1b. Scanner silent past configured inactivity_timeout_seconds (1200s) -> timed_out & noop_streak incremented to 1
+        os.utime(log_file, (now - 1250, now - 1250))
         with (
             patch.object(scanner, "get_hermes_home", return_value=tmp_path),
             patch.object(
@@ -908,7 +966,40 @@ def test_reap_active_scanners_idle_scanner_timeout_and_positive_attribution(tmp_
         with sqlite3.connect(str(db_path)) as conn:
             kv = dict(conn.execute("SELECT key, value FROM settings").fetchall())
             assert kv["idle_scan_last_status_board-a"] == "timed_out"
+            assert "1200s" in kv["idle_scan_last_error_board-a"]
             assert kv["idle_scan_noop_streak_board-a"] == "1"
+
+        # 1c. Active scanner exceeding global task_timeout_seconds (2400s) even with fresh log -> timed_out
+        pid_file.write_text("70099")
+        os.utime(pid_file, (now - 2500, now - 2500))
+        os.utime(log_file, (now - 5, now - 5))
+        proc_wall = MagicMock(pid=70099)
+        proc_wall.poll.return_value = None
+        _active_scanners["board-a"] = proc_wall
+        with (
+            patch.object(scanner, "get_hermes_home", return_value=tmp_path),
+            patch.object(
+                scanner,
+                "get_process_exit_code",
+                return_value=(ProcessState.RUNNING, None),
+            ),
+            patch.object(scanner, "terminate_process_group") as mock_term,
+            patch.object(scanner, "cleanup_process_artifacts"),
+        ):
+            assert scanner.reap_active_scanners(now=now, db_path=db_path) == 1
+            mock_term.assert_called_once()
+
+        with sqlite3.connect(str(db_path)) as conn:
+            kv = dict(conn.execute("SELECT key, value FROM settings").fetchall())
+            assert kv["idle_scan_last_status_board-a"] == "timed_out"
+            assert "2400s" in kv["idle_scan_last_error_board-a"]
+            assert kv["idle_scan_noop_streak_board-a"] == "2"
+            # Reset noop_streak back to 1 before checking subsequent increments below
+            conn.execute(
+                "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
+                ("idle_scan_noop_streak_board-a", "1", now),
+            )
+            conn.commit()
 
         # 2. Clean exit with unrelated operator task -> no_finding & noop_streak incremented to 2
         with sqlite3.connect(str(db_path)) as conn:

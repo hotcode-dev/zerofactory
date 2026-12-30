@@ -15,6 +15,7 @@ from .config import (
     _d,
     _dispatcher_lock,
     _log,
+    evaluate_llm_timeout,
     log_step_state,
 )
 from .process_manager import (
@@ -92,48 +93,33 @@ def _compute_stuck_state(
     ``check_stuck_tasks()`` (the reporting/manual-reap detector) so the two
     gates cannot drift apart.
     """
-    running_seconds = max(0, now - int(started_at))
-
-    idle_seconds: int | None = None
-    if log_path.exists():
-        try:
-            mtime = int(log_path.stat().st_mtime)
-            if mtime > int(started_at):
-                # Fresh mtime: authoritative evidence of the last write.
-                idle_seconds = max(0, now - mtime)
-        except Exception:
-            idle_seconds = None
-
-    is_stuck = False
-    stuck_reason = None
-
     if is_dead is None and pid:
         is_dead = not _d().is_pid_alive(int(pid))
 
     if is_dead:
-        is_stuck = True
         stuck_reason = (
             f"Worker process PID {pid} is dead/not found"
             if pid
             else "Worker process not found / session lost"
         )
-    elif running_seconds > task_timeout:
-        is_stuck = True
-        stuck_reason = (
-            f"Exceeded running timeout ({running_seconds}s > {task_timeout}s)"
+        _, _, reported_idle = evaluate_llm_timeout(
+            now=now,
+            started_at=int(started_at),
+            log_path=log_path,
+            task_timeout=task_timeout,
+            inactivity_timeout=inactivity_timeout,
+            label="Worker",
         )
-    elif (
-        running_seconds > inactivity_timeout
-        and idle_seconds is not None
-        and idle_seconds > inactivity_timeout
-    ):
-        is_stuck = True
-        stuck_reason = f"Worker inactive with no updates for {idle_seconds}s (limit {inactivity_timeout}s)"
+        return True, stuck_reason, reported_idle
 
-    # Report a display-safe int: a stale/absent log has no inactivity evidence,
-    # so surface the running time, but the inactivity gate above has already refused to fire on it.
-    reported_idle = running_seconds if idle_seconds is None else idle_seconds
-    return is_stuck, stuck_reason, reported_idle
+    return evaluate_llm_timeout(
+        now=now,
+        started_at=int(started_at),
+        log_path=log_path,
+        task_timeout=task_timeout,
+        inactivity_timeout=inactivity_timeout,
+        label="Worker",
+    )
 
 
 _EGM_TRIAGE_PHASES = frozenset(

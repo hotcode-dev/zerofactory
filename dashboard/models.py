@@ -579,7 +579,10 @@ class CronJobUpdate(BaseModel):
         default=None, ge=5, le=1800, description="Script timeout in seconds"
     )
     llm_timeout_seconds: int | None = Field(
-        default=None, ge=30, le=3600, description="LLM timeout in seconds"
+        default=None,
+        ge=30,
+        le=86400,
+        description="Deprecated; LLM crons use global task_timeout_seconds and inactivity_timeout_seconds",
     )
     max_turns: int | None = Field(
         default=None, ge=1, le=500, description="Max LLM turns override"
@@ -616,7 +619,7 @@ class CustomCronCreate(BaseModel):
     profile: str = Field(default="zf-orchestrator")
     workdir: str = Field(default="")
     script_timeout_seconds: int = Field(default=120, ge=5, le=1800)
-    llm_timeout_seconds: int = Field(default=600, ge=30, le=3600)
+    llm_timeout_seconds: int = Field(default=3600, ge=30, le=86400)
     max_turns: int | None = Field(default=None, ge=1, le=500)
     enabled: bool = Field(default=True)
     created_by: str = Field(default="user")

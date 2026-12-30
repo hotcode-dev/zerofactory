@@ -408,3 +408,84 @@ def test_record_rejection_memory_and_reject_task_loop(initialized_db: Path):
             author="alice",
         )
         assert trivial == []
+
+
+def test_slop_gate_allows_modified_tests_with_unchanged_context_assertions(
+    tmp_path: Path,
+):
+    """Editing a test's header/setup while leaving its existing assertion untouched must not false-positive."""
+    repo = _init_repo(tmp_path)
+    # Seed a JS/TS test and a Python test on main, then modify their header/setup on the task branch
+    # while leaving the assertion line unchanged (context-only in git diff -U0).
+    subprocess.run(
+        ["git", "checkout", "main"], cwd=str(repo), check=True, capture_output=True
+    )
+    js_test = repo / "tests" / "helpers.test.ts"
+    js_test.write_text(
+        "describe('helpers', () => {\n"
+        "  it('checks old label', () => {\n"
+        "    const doc = { querySelector: () => true };\n"
+        "    const el = { id: 'email' };\n"
+        "    expect(el.id).toBe('email');\n"
+        "  });\n"
+        "});\n"
+    )
+    py_test = repo / "tests" / "test_existing.py"
+    py_test.write_text("def test_old_name():\n    val = 1\n    assert val == 1\n")
+    subprocess.run(["git", "add", "."], cwd=str(repo), check=True)
+    subprocess.run(
+        ["git", "commit", "-m", "add base tests"],
+        cwd=str(repo),
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["git", "checkout", "-B", "task/mod-test"],
+        cwd=str(repo),
+        check=True,
+        capture_output=True,
+    )
+
+    # Modify headers & setup lines ONLY; keep both assertion lines byte-for-byte identical.
+    js_test.write_text(
+        "describe('helpers', () => {\n"
+        "  it('checks associated labels (label[for=] or wrapping)', () => {\n"
+        "    const el = { id: 'email', labels: [{}] };\n"
+        "    expect(el.id).toBe('email');\n"
+        "  });\n"
+        "});\n"
+    )
+    py_test.write_text("def test_renamed():\n    val = 1 + 0\n    assert val == 1\n")
+
+    # Working-tree gate passes
+    passed, msg, code = run_deterministic_slop_gate(repo, target_branch="main")
+    assert passed is True, msg
+    assert code == 0
+
+    # Committed diff (include_working_tree=False) also passes
+    subprocess.run(["git", "add", "."], cwd=str(repo), check=True)
+    subprocess.run(
+        ["git", "commit", "-m", "update tests"],
+        cwd=str(repo),
+        check=True,
+        capture_output=True,
+    )
+    report = analyze_workspace_diff(
+        repo, target_branch="main", include_working_tree=False
+    )
+    assert not any(e.rule == "assertion_free_test" for e in report.errors)
+
+    # Removing the assertion from a modified test STILL triggers assertion_free_test
+    js_test.write_text(
+        "describe('helpers', () => {\n"
+        "  it('checks associated labels without checks', () => {\n"
+        "    const el = { id: 'email', labels: [{}] };\n"
+        "  });\n"
+        "});\n"
+    )
+    passed_bad, msg_bad, code_bad = run_deterministic_slop_gate(
+        repo, target_branch="main"
+    )
+    assert passed_bad is False
+    assert code_bad == 1
+    assert "[assertion_free_test] tests/helpers.test.ts:2" in msg_bad

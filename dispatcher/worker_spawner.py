@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -27,6 +28,27 @@ from .config import (
     resolve_thorough_worker_overrides,
 )
 from .process_manager import build_shell_wrapper, cleanup_process_artifacts
+
+
+_RICH_CLOSING_TAG_RE = re.compile(r"(\\*)(\[/[^[]*?])")
+
+
+def sanitize_hermes_query(prompt: str) -> str:
+    """Escape unescaped Rich closing tags (``[/...]``) in ``hermes -q`` prompts.
+
+    Upstream ``hermes_cli/cli_single_query.py`` prints ``_query_label`` through
+    ``cli.console.print(...)`` with Rich markup parsing enabled, raising
+    ``rich.errors.MarkupError`` before turn 1 whenever the prompt contains an
+    unmatched closing tag (e.g. CSS ``oklch(L C H [/ a])`` or regex ``[/\\\\]``).
+    """
+    if "[/" not in prompt:
+        return prompt
+
+    def _escape(match: re.Match[str]) -> str:
+        backslashes, tag = match.groups()
+        return f"{backslashes}\\{tag}" if len(backslashes) % 2 == 0 else match.group(0)
+
+    return _RICH_CLOSING_TAG_RE.sub(_escape, prompt)
 
 
 def build_minimal_child_env(extra: dict[str, str] | None = None) -> dict[str, str]:
@@ -969,6 +991,67 @@ def spawn_agent_worker(
         else:
             automerge_builder_block = ""
 
+        # Load review comments, precommit failures, and recovery guidance for BOTH
+        # normal and conflict-resolution dispatches so zf-builder never misses
+        # orchestrator recovery guidance or precommit errors when a conflict is active.
+        review_comments_prompt = ""
+        is_precommit_fail = False
+        try:
+            _db = Path(os.environ.get("ZEROFACTORY_DB") or get_db_path())
+            if _db.exists():
+                with sqlite3.connect(str(_db)) as _c:
+                    _c.row_factory = sqlite3.Row
+                    _cur = _c.cursor()
+                    _cur.execute(
+                        "SELECT author, body, created_at FROM task_comments WHERE task_id = ? ORDER BY created_at ASC",
+                        (task_id,),
+                    )
+                    _rows = _cur.fetchall()
+                    _rev_rows = [
+                        r
+                        for r in _rows
+                        if "[github review" in r["body"].lower()
+                        or "[github pr" in r["body"].lower()
+                        or r["author"] == "zf-reviewer"
+                        or (
+                            r["author"] != assignee
+                            and not (
+                                r["author"] == "dispatcher"
+                                and r["body"].startswith(
+                                    ("Retrying:", "Blocked:", "Recovered")
+                                )
+                            )
+                        )
+                    ]
+                    if _rev_rows:
+                        _cmt_blocks = []
+                        for idx, r in enumerate(_rev_rows, 1):
+                            _cmt_blocks.append(
+                                f"### Review Comment #{idx} (by @{r['author']}):\n{r['body']}"
+                            )
+                        is_precommit_fail = any(
+                            "deterministic precommit failed" in r["body"].lower()
+                            for r in _rev_rows
+                        )
+                        if is_precommit_fail:
+                            review_comments_prompt = (
+                                "🚨 CRITICAL: DETERMINISTIC PRECOMMIT CHECKS FAILED\n"
+                                "The automated precommit checks (.zerofactory/precommit.sh) failed during auto-commit.\n"
+                                "You must fix the formatting, build/typecheck, or test failures before completing:\n\n"
+                                + "\n\n".join(_cmt_blocks)
+                                + "\n\n"
+                            )
+                        else:
+                            review_comments_prompt = (
+                                "🚨 CRITICAL: PULL REQUEST REVIEW COMMENTS TO ADDRESS\n"
+                                "The reviewer / human has submitted the following review comments on your Pull Request.\n"
+                                "You must address EVERY review comment in your implementation:\n\n"
+                                + "\n\n".join(_cmt_blocks)
+                                + "\n\n"
+                            )
+        except Exception as e:
+            _log.debug("Could not inspect task_comments for worker prompt: %s", e)
+
         if has_conflict:
             if conflict_check_verified and Path(workdir).exists():
                 conflicted_files = _files
@@ -996,6 +1079,7 @@ def spawn_agent_worker(
                 f"{deps_block}"
                 f"{automerge_builder_block}"
                 f"{prestart_block}"
+                f"{review_comments_prompt}"
                 f"🚨 CRITICAL: MERGE CONFLICT DETECTED WITH MAIN BRANCH\n"
                 f"The latest changes from the main branch conflict with this task branch.\n"
                 f"Conflicted files:\n{file_list_str}\n\n"
@@ -1010,65 +1094,6 @@ def spawn_agent_worker(
                 f"NOTE: Do NOT run git commands (git add/commit/push). The factory dispatcher automatically verifies clean conflict resolution and commits with 'fix(merge): resolve merge conflicts with main' upon handoff.\n"
             )
         else:
-            # Check if there are review comments for this task in task_comments
-            review_comments_prompt = ""
-            is_precommit_fail = False
-            try:
-                _db = Path(os.environ.get("ZEROFACTORY_DB") or get_db_path())
-                if _db.exists():
-                    with sqlite3.connect(str(_db)) as _c:
-                        _c.row_factory = sqlite3.Row
-                        _cur = _c.cursor()
-                        _cur.execute(
-                            "SELECT author, body, created_at FROM task_comments WHERE task_id = ? ORDER BY created_at ASC",
-                            (task_id,),
-                        )
-                        _rows = _cur.fetchall()
-                        _rev_rows = [
-                            r
-                            for r in _rows
-                            if "[github review" in r["body"].lower()
-                            or "[github pr" in r["body"].lower()
-                            or r["author"] == "zf-reviewer"
-                            or (
-                                r["author"] != assignee
-                                and not (
-                                    r["author"] == "dispatcher"
-                                    and r["body"].startswith(
-                                        ("Retrying:", "Blocked:", "Recovered")
-                                    )
-                                )
-                            )
-                        ]
-                        if _rev_rows:
-                            _cmt_blocks = []
-                            for idx, r in enumerate(_rev_rows, 1):
-                                _cmt_blocks.append(
-                                    f"### Review Comment #{idx} (by @{r['author']}):\n{r['body']}"
-                                )
-                            is_precommit_fail = any(
-                                "deterministic precommit failed" in r["body"].lower()
-                                for r in _rev_rows
-                            )
-                            if is_precommit_fail:
-                                review_comments_prompt = (
-                                    "🚨 CRITICAL: DETERMINISTIC PRECOMMIT CHECKS FAILED\n"
-                                    "The automated precommit checks (.zerofactory/precommit.sh) failed during auto-commit.\n"
-                                    "You must fix the formatting, build/typecheck, or test failures before completing:\n\n"
-                                    + "\n\n".join(_cmt_blocks)
-                                    + "\n\n"
-                                )
-                            else:
-                                review_comments_prompt = (
-                                    "🚨 CRITICAL: PULL REQUEST REVIEW COMMENTS TO ADDRESS\n"
-                                    "The reviewer / human has submitted the following review comments on your Pull Request.\n"
-                                    "You must address EVERY review comment in your implementation:\n\n"
-                                    + "\n\n".join(_cmt_blocks)
-                                    + "\n\n"
-                                )
-            except Exception as e:
-                _log.debug("Could not inspect task_comments for worker prompt: %s", e)
-
             if review_comments_prompt and is_precommit_fail:
                 goal_instructions = (
                     f"Your goal as Builder (Fix Precommit Failures):\n"
@@ -1142,7 +1167,7 @@ def spawn_agent_worker(
         cmd.extend(["--reasoning", resolved_reasoning_override])
     if resolved_max_turns_override is not None:
         cmd.extend(["--max-turns", str(resolved_max_turns_override)])
-    cmd.extend(["-q", prompt])
+    cmd.extend(["-q", sanitize_hermes_query(prompt)])
 
     log_dir = get_hermes_home() / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)

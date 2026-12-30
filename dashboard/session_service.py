@@ -96,7 +96,9 @@ def _compute_stuck_status(
     log_idle = None
     if log_path.exists():
         try:
-            log_idle = max(0, now - int(log_path.stat().st_mtime))
+            log_mtime = int(log_path.stat().st_mtime)
+            if log_mtime >= int(started):
+                log_idle = max(0, now - log_mtime)
         except Exception:
             pass
     sess_idle = max(0, now - int(last_active)) if last_active else None
@@ -140,7 +142,11 @@ def _compute_stuck_status(
     elif running_seconds > task_to:
         is_stuck = True
         stuck_reason = f"Exceeded running timeout ({running_seconds}s > {task_to}s)"
-    elif idle_seconds > inact_to:
+    elif (
+        running_seconds > inact_to
+        and (log_idle is not None or sess_idle is not None)
+        and idle_seconds > inact_to
+    ):
         is_stuck = True
         stuck_reason = (
             f"Worker inactive with no updates for {idle_seconds}s (limit {inact_to}s)"
