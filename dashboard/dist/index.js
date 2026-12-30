@@ -280,6 +280,127 @@ var ZeroFactoryDashboard = (function(exports) {
 			actor: "human"
 		}
 	};
+	var TASK_SOURCE_META = {
+		operator: {
+			label: "Manual",
+			icon: "👤",
+			title: "Created manually by operator",
+			cardClass: "text-slate-300 bg-slate-800/70 border-slate-700/60",
+			modalClass: "bg-slate-800/80 text-slate-300 border-slate-700/60"
+		},
+		po_ideation: {
+			label: "PO Proposal",
+			icon: "💡",
+			title: "Scheduled PO Ideation Proposal (human-gated)",
+			cardClass: "text-fuchsia-300 bg-fuchsia-950/60 border-fuchsia-800/60",
+			modalClass: "bg-fuchsia-950/80 text-fuchsia-300 border-fuchsia-800/60"
+		},
+		session_analytics_finding: {
+			label: "Analytics Finding",
+			icon: "🔬",
+			title: "Auto-created by AI Session Analytics (human-gated)",
+			cardClass: "text-cyan-300 bg-cyan-950/60 border-cyan-800/60",
+			modalClass: "bg-cyan-950/80 text-cyan-300 border-cyan-800/60"
+		},
+		session_analytics: {
+			label: "Analytics Run",
+			icon: "🔬",
+			title: "Scheduled read-only AI Session Analytics run",
+			cardClass: "text-sky-300 bg-sky-950/60 border-sky-800/60",
+			modalClass: "bg-sky-950/80 text-sky-300 border-sky-800/60"
+		},
+		idle_scanner: {
+			label: "Idle Scan",
+			icon: "🔍",
+			title: "Auto-discovered by Idle Scanner",
+			cardClass: "text-emerald-300 bg-emerald-950/60 border-emerald-800/60",
+			modalClass: "bg-emerald-950/80 text-emerald-300 border-emerald-800/60"
+		},
+		openwiki_sync: {
+			label: "OpenWiki",
+			icon: "📚",
+			title: "Scheduled OpenWiki documentation sync",
+			cardClass: "text-indigo-300 bg-indigo-950/60 border-indigo-800/60",
+			modalClass: "bg-indigo-950/80 text-indigo-300 border-indigo-800/60"
+		},
+		github_issue: {
+			label: "GitHub Issue",
+			icon: "🐙",
+			title: "Imported from GitHub Issue (human-gated)",
+			cardClass: "text-violet-300 bg-violet-950/60 border-violet-800/60",
+			modalClass: "bg-violet-950/80 text-violet-300 border-violet-800/60",
+			hoverCardClass: "hover:bg-violet-900/60 hover:text-violet-100",
+			hoverModalClass: "hover:bg-violet-900/80 hover:text-violet-100"
+		},
+		setup: {
+			label: "Setup",
+			icon: "⚙️",
+			title: "Automated repository/board setup",
+			cardClass: "text-amber-300 bg-amber-950/60 border-amber-800/60",
+			modalClass: "bg-amber-950/80 text-amber-300 border-amber-800/60"
+		}
+	};
+	function parseTaskMetadata(rawMetadata) {
+		if (!rawMetadata) return {};
+		if (typeof rawMetadata === "string") try {
+			const parsed = JSON.parse(rawMetadata);
+			return parsed && typeof parsed === "object" ? parsed : {};
+		} catch (_) {
+			return {};
+		}
+		return typeof rawMetadata === "object" ? rawMetadata : {};
+	}
+	function resolveTaskSource(rawMetadata) {
+		const meta = parseTaskMetadata(rawMetadata);
+		const rawSource = String(meta.source || "").trim().toLowerCase();
+		const ext = meta.external_issue && typeof meta.external_issue === "object" ? meta.external_issue : null;
+		if (ext || rawSource === "github_issue") {
+			const base = TASK_SOURCE_META.github_issue;
+			const rawProvider = String(ext && ext.source || "github").trim().toLowerCase();
+			const providerName = rawProvider === "github" ? "GitHub" : rawProvider ? rawProvider.charAt(0).toUpperCase() + rawProvider.slice(1) : "External";
+			const rawKey = String(ext && (ext.key || (ext.id ? "#" + ext.id : "")) || "").trim();
+			const label = rawKey ? rawProvider === "github" ? rawKey : providerName + " " + rawKey : providerName + " Issue";
+			const repoPart = ext && ext.repo_or_project ? " " + String(ext.repo_or_project).trim() : "";
+			const title = rawKey ? "Imported from " + providerName + repoPart + " " + rawKey + " (human-gated)" : "Imported from " + providerName + " Issue (human-gated)";
+			const rawUrl = String(ext && ext.url || "").trim();
+			const url = /^https?:\/\//i.test(rawUrl) ? rawUrl : null;
+			return {
+				key: "github_issue",
+				icon: base.icon,
+				label,
+				title,
+				url,
+				cardClass: base.cardClass,
+				modalClass: base.modalClass,
+				hoverCardClass: base.hoverCardClass,
+				hoverModalClass: base.hoverModalClass
+			};
+		}
+		if (!rawSource) return null;
+		const known = TASK_SOURCE_META[rawSource];
+		if (known) return {
+			key: rawSource,
+			icon: known.icon,
+			label: known.label,
+			title: known.title,
+			url: null,
+			cardClass: known.cardClass,
+			modalClass: known.modalClass,
+			hoverCardClass: known.hoverCardClass || "",
+			hoverModalClass: known.hoverModalClass || ""
+		};
+		return {
+			key: rawSource,
+			icon: "🏷️",
+			label: rawSource.replace(/[_-]+/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase()),
+			title: "Source: " + rawSource,
+			url: null,
+			cardClass: "text-slate-300 bg-slate-800/70 border-slate-700/60",
+			modalClass: "bg-slate-800/80 text-slate-300 border-slate-700/60",
+			hoverCardClass: "",
+			hoverModalClass: ""
+		};
+	}
 	//#endregion
 	//#region dashboard/src/sdk.js
 	var SDK = typeof window !== "undefined" && window.__HERMES_PLUGIN_SDK__ || {
@@ -1095,6 +1216,32 @@ var ZeroFactoryDashboard = (function(exports) {
 		}, isSettingUpGhIssues ? "Initiating Setup..." : "🏷️ Setup GitHub Issues")));
 	}
 	//#endregion
+	//#region dashboard/src/components/TaskSourceBadge.jsx
+	function TaskSourceBadge({ metadata, variant = "card" }) {
+		const source = resolveTaskSource(metadata);
+		if (!source) return null;
+		const isModal = variant === "modal";
+		const baseClass = isModal ? "inline-flex items-center gap-1 font-mono text-xs font-semibold px-2 py-0.5 rounded border shadow-xs shrink-0 " + source.modalClass : "inline-flex items-center gap-1 font-mono text-[0.625rem] px-1.5 py-0.5 rounded border truncate max-w-[140px] shadow-xs " + source.cardClass;
+		const content = source.icon + " " + source.label;
+		if (source.url) {
+			const hoverClass = isModal ? source.hoverModalClass : source.hoverCardClass;
+			return React.createElement("a", {
+				href: source.url,
+				target: "_blank",
+				rel: "noopener noreferrer",
+				onClick: (e) => e.stopPropagation(),
+				className: baseClass + (hoverClass ? " " + hoverClass : "") + " transition-colors duration-150 cursor-pointer",
+				title: source.title + " — " + source.url,
+				"data-task-source": source.key
+			}, content);
+		}
+		return React.createElement("span", {
+			className: baseClass,
+			title: source.title,
+			"data-task-source": source.key
+		}, content);
+	}
+	//#endregion
 	//#region dashboard/src/components/KanbanBoard.jsx
 	function KanbanBoard(props) {
 		const { tasksByColumn, doneArchiveDays = 7, dragOverCol, handleDragOver, handleDragLeave, handleDrop, handleDragStart, loadTaskDetails, selectedBoard, currentBoard, stoppingSessionId, handleStopTaskSession, handleAdvanceTask, handleTriageTask } = props;
@@ -1204,20 +1351,10 @@ var ZeroFactoryDashboard = (function(exports) {
 					onClick: (e) => e.stopPropagation(),
 					className: "inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[0.625rem] font-mono font-semibold bg-purple-500/15 hover:bg-purple-500/30 text-purple-300 hover:text-purple-100 border border-purple-500/30 transition-all duration-150 truncate max-w-[140px] shadow-xs cursor-pointer",
 					title: "Pull Request: " + t.pr_url
-				}, renderPrIcon("w-2.5 h-2.5 shrink-0 text-purple-400"), formatPrLabel(t.pr_url)), t.blocking_parent_count > 0 && React.createElement("span", { className: "text-[0.625rem] font-medium px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20" }, "⏳ " + t.blocking_parent_count + " blocker"), (() => {
-					const meta = typeof t.metadata === "string" ? (() => {
-						try {
-							return JSON.parse(t.metadata);
-						} catch (e) {
-							return {};
-						}
-					})() : t.metadata || {};
-					if (meta && meta.source === "po_ideation") return React.createElement("span", {
-						className: "inline-flex items-center gap-1 text-fuchsia-300 font-mono text-[0.625rem] bg-fuchsia-950/60 border border-fuchsia-800/60 px-1.5 py-0.5 rounded truncate max-w-[130px] shadow-xs",
-						title: "Scheduled PO Ideation Proposal"
-					}, "💡 PO Proposal");
-					return null;
-				})(), (() => {
+				}, renderPrIcon("w-2.5 h-2.5 shrink-0 text-purple-400"), formatPrLabel(t.pr_url)), t.blocking_parent_count > 0 && React.createElement("span", { className: "text-[0.625rem] font-medium px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20" }, "⏳ " + t.blocking_parent_count + " blocker"), React.createElement(TaskSourceBadge, {
+					metadata: t.metadata,
+					variant: "card"
+				}), (() => {
 					const cleanTags = (Array.isArray(t.tags) ? t.tags : typeof t.tags === "string" ? t.tags.split(",") : []).map((x) => String(x).trim().toLowerCase());
 					if (cleanTags.some((x) => x === "hitl" || x === "manual-review" || x === "tag:hitl" || x === "tag:manual-review")) return null;
 					if (cleanTags.some((x) => x === "automerge" || x === "yolo" || x === "tag:automerge" || x === "tag:yolo")) return React.createElement("span", {
@@ -3465,7 +3602,7 @@ var ZeroFactoryDashboard = (function(exports) {
 						},
 						{
 							cmd: "hermes zerofactory create \"<title>\" --description \"<desc>\" --board <slug> --priority P1",
-							desc: "Create a new ticket (background workers add --source po_ideation|idle_scanner; po_ideation clamps to triage/human/P3)"
+							desc: "Create a new ticket (background workers add --source po_ideation|idle_scanner|session_analytics_finding; po_ideation and session_analytics_finding clamp to triage/human/P3; provenance badges display on Kanban cards and in Task Detail headers)"
 						},
 						{
 							cmd: "hermes zerofactory triage <task_id> --mode grill|egm|auto-egm",
@@ -4074,10 +4211,10 @@ var ZeroFactoryDashboard = (function(exports) {
 		return React.createElement(Modal, {
 			isOpen: Boolean(selectedTask),
 			onClose: () => setSelectedTask(null),
-			title: React.createElement("div", { className: "flex flex-col gap-1.5 min-w-0" }, React.createElement("div", { className: "flex items-center gap-2 flex-wrap min-w-0" }, React.createElement("span", { className: "font-mono text-xs font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700/60 shrink-0" }, selectedTask.id), taskMeta && taskMeta.source === "po_ideation" && React.createElement("span", {
-				className: "font-mono text-xs font-semibold px-2 py-0.5 rounded bg-fuchsia-950/80 text-fuchsia-300 border border-fuchsia-800/60 shadow-xs shrink-0",
-				title: "Scheduled PO Ideation Proposal"
-			}, "💡 PO Proposal"), (() => {
+			title: React.createElement("div", { className: "flex flex-col gap-1.5 min-w-0" }, React.createElement("div", { className: "flex items-center gap-2 flex-wrap min-w-0" }, React.createElement("span", { className: "font-mono text-xs font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700/60 shrink-0" }, selectedTask.id), React.createElement(TaskSourceBadge, {
+				metadata: taskMeta,
+				variant: "modal"
+			}), (() => {
 				const cleanTags = (Array.isArray(selectedTask.tags) ? selectedTask.tags : typeof selectedTask.tags === "string" ? selectedTask.tags.split(",") : []).map((x) => String(x).trim().toLowerCase());
 				if (cleanTags.some((x) => x === "hitl" || x === "manual-review" || x === "tag:hitl" || x === "tag:manual-review")) return null;
 				if (cleanTags.some((x) => x === "automerge" || x === "yolo" || x === "tag:automerge" || x === "tag:yolo")) return React.createElement("span", {

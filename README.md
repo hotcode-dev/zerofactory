@@ -28,7 +28,7 @@ Human (triage / spec_approval) ──► Todo (AI Queue) ──► Running (Work
 > See the **[Full Dashboard UI Gallery](docs/SCREENSHOTS.md)** for screenshots of all views (Kanban Board with Overview Summary Strip, Specialist Agents — AI Sessions / Activity / Summaries / Repository Memory, Cron Automation, Global Settings, and the standalone Guide / Instructions page) and modals (Task Detail, New Task, Board Configuration).
 
 #### Kanban Board
-4-column actor workflow (`Human`, `Todo`, `Running`, `Done`) with priority/role filters, GitHub issue sync, and live polling.
+4-column actor workflow (`Human`, `Todo`, `Running`, `Done`) with task origin provenance badges (Manual, PO Proposal, Analytics Finding, Idle Scan, OpenWiki, GitHub Issue, Setup), priority/role filters, GitHub issue sync, and live polling.
 
 ![Zero Factory Kanban Board](docs/screenshots/board.png)
 

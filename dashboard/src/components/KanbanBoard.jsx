@@ -2,6 +2,7 @@ import React from "react";
 import { AGENT_META, COLUMNS, STAGE_META } from "../constants.js";
 import { formatPrLabel, timeAgo } from "../utils/formatters.js";
 import { renderPrIcon } from "../utils/icons.js";
+import { TaskSourceBadge } from "./TaskSourceBadge.jsx";
 
 export function KanbanBoard(props) {
   const {
@@ -283,20 +284,7 @@ export function KanbanBoard(props) {
                                         { className: "text-[0.625rem] font-medium px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20" },
                                         "⏳ " + t.blocking_parent_count + " blocker"
                                       ),
-                                      (() => {
-                                        const meta = typeof t.metadata === "string" ? (() => { try { return JSON.parse(t.metadata); } catch(e) { return {}; } })() : (t.metadata || {});
-                                        if (meta && meta.source === "po_ideation") {
-                                          return React.createElement(
-                                            "span",
-                                            {
-                                              className: "inline-flex items-center gap-1 text-fuchsia-300 font-mono text-[0.625rem] bg-fuchsia-950/60 border border-fuchsia-800/60 px-1.5 py-0.5 rounded truncate max-w-[130px] shadow-xs",
-                                              title: "Scheduled PO Ideation Proposal"
-                                            },
-                                            "💡 PO Proposal"
-                                          );
-                                        }
-                                        return null;
-                                      })(),
+                                      React.createElement(TaskSourceBadge, { metadata: t.metadata, variant: "card" }),
                                       (() => {
                                         const tags = Array.isArray(t.tags) ? t.tags : (typeof t.tags === "string" ? t.tags.split(",") : []);
                                         const cleanTags = tags.map(x => String(x).trim().toLowerCase());

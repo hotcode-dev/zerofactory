@@ -6,6 +6,7 @@ import { fetchJSON } from "../sdk.js";
 import { Modal } from "../components/Modal.jsx";
 import { GrillInterviewPanel } from "../components/GrillInterviewPanel.jsx";
 import { MarkdownView } from "../components/MarkdownView.jsx";
+import { TaskSourceBadge } from "../components/TaskSourceBadge.jsx";
 
 export function TaskDetailModal(props) {
   const {
@@ -108,15 +109,7 @@ export function TaskDetailModal(props) {
           "div",
           { className: "flex items-center gap-2 flex-wrap min-w-0" },
           React.createElement("span", { className: "font-mono text-xs font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700/60 shrink-0" }, selectedTask.id),
-          taskMeta && taskMeta.source === "po_ideation" &&
-            React.createElement(
-              "span",
-              {
-                className: "font-mono text-xs font-semibold px-2 py-0.5 rounded bg-fuchsia-950/80 text-fuchsia-300 border border-fuchsia-800/60 shadow-xs shrink-0",
-                title: "Scheduled PO Ideation Proposal"
-              },
-              "💡 PO Proposal"
-            ),
+          React.createElement(TaskSourceBadge, { metadata: taskMeta, variant: "modal" }),
           (() => {
             const tags = Array.isArray(selectedTask.tags) ? selectedTask.tags : (typeof selectedTask.tags === "string" ? selectedTask.tags.split(",") : []);
             const cleanTags = tags.map(x => String(x).trim().toLowerCase());

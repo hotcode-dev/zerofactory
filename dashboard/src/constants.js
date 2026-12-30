@@ -138,3 +138,152 @@ export const COLUMN_DEFAULT_PREVIEW = {
   blocked: { stage: "blocked",  label: "🛑 Blocked",   actor: "human" },
   done:    { stage: "done",     label: "✅ Done",      actor: "human" }
 };
+
+export const TASK_SOURCE_META = {
+  operator: {
+    label: "Manual",
+    icon: "👤",
+    title: "Created manually by operator",
+    cardClass: "text-slate-300 bg-slate-800/70 border-slate-700/60",
+    modalClass: "bg-slate-800/80 text-slate-300 border-slate-700/60"
+  },
+  po_ideation: {
+    label: "PO Proposal",
+    icon: "💡",
+    title: "Scheduled PO Ideation Proposal (human-gated)",
+    cardClass: "text-fuchsia-300 bg-fuchsia-950/60 border-fuchsia-800/60",
+    modalClass: "bg-fuchsia-950/80 text-fuchsia-300 border-fuchsia-800/60"
+  },
+  session_analytics_finding: {
+    label: "Analytics Finding",
+    icon: "🔬",
+    title: "Auto-created by AI Session Analytics (human-gated)",
+    cardClass: "text-cyan-300 bg-cyan-950/60 border-cyan-800/60",
+    modalClass: "bg-cyan-950/80 text-cyan-300 border-cyan-800/60"
+  },
+  session_analytics: {
+    label: "Analytics Run",
+    icon: "🔬",
+    title: "Scheduled read-only AI Session Analytics run",
+    cardClass: "text-sky-300 bg-sky-950/60 border-sky-800/60",
+    modalClass: "bg-sky-950/80 text-sky-300 border-sky-800/60"
+  },
+  idle_scanner: {
+    label: "Idle Scan",
+    icon: "🔍",
+    title: "Auto-discovered by Idle Scanner",
+    cardClass: "text-emerald-300 bg-emerald-950/60 border-emerald-800/60",
+    modalClass: "bg-emerald-950/80 text-emerald-300 border-emerald-800/60"
+  },
+  openwiki_sync: {
+    label: "OpenWiki",
+    icon: "📚",
+    title: "Scheduled OpenWiki documentation sync",
+    cardClass: "text-indigo-300 bg-indigo-950/60 border-indigo-800/60",
+    modalClass: "bg-indigo-950/80 text-indigo-300 border-indigo-800/60"
+  },
+  github_issue: {
+    label: "GitHub Issue",
+    icon: "🐙",
+    title: "Imported from GitHub Issue (human-gated)",
+    cardClass: "text-violet-300 bg-violet-950/60 border-violet-800/60",
+    modalClass: "bg-violet-950/80 text-violet-300 border-violet-800/60",
+    hoverCardClass: "hover:bg-violet-900/60 hover:text-violet-100",
+    hoverModalClass: "hover:bg-violet-900/80 hover:text-violet-100"
+  },
+  setup: {
+    label: "Setup",
+    icon: "⚙️",
+    title: "Automated repository/board setup",
+    cardClass: "text-amber-300 bg-amber-950/60 border-amber-800/60",
+    modalClass: "bg-amber-950/80 text-amber-300 border-amber-800/60"
+  }
+};
+
+export function parseTaskMetadata(rawMetadata) {
+  if (!rawMetadata) return {};
+  if (typeof rawMetadata === "string") {
+    try {
+      const parsed = JSON.parse(rawMetadata);
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+  return typeof rawMetadata === "object" ? rawMetadata : {};
+}
+
+export function resolveTaskSource(rawMetadata) {
+  const meta = parseTaskMetadata(rawMetadata);
+  const rawSource = String(meta.source || "").trim().toLowerCase();
+  const ext =
+    meta.external_issue && typeof meta.external_issue === "object"
+      ? meta.external_issue
+      : null;
+
+  if (ext || rawSource === "github_issue") {
+    const base = TASK_SOURCE_META.github_issue;
+    const rawProvider = String((ext && ext.source) || "github").trim().toLowerCase();
+    const providerName =
+      rawProvider === "github"
+        ? "GitHub"
+        : rawProvider
+          ? rawProvider.charAt(0).toUpperCase() + rawProvider.slice(1)
+          : "External";
+    const rawKey = String(
+      (ext && (ext.key || (ext.id ? "#" + ext.id : ""))) || ""
+    ).trim();
+    const label = rawKey
+      ? (rawProvider === "github" ? rawKey : providerName + " " + rawKey)
+      : providerName + " Issue";
+    const repoPart = ext && ext.repo_or_project ? " " + String(ext.repo_or_project).trim() : "";
+    const title = rawKey
+      ? "Imported from " + providerName + repoPart + " " + rawKey + " (human-gated)"
+      : "Imported from " + providerName + " Issue (human-gated)";
+    const rawUrl = String((ext && ext.url) || "").trim();
+    const url = /^https?:\/\//i.test(rawUrl) ? rawUrl : null;
+    return {
+      key: "github_issue",
+      icon: base.icon,
+      label,
+      title,
+      url,
+      cardClass: base.cardClass,
+      modalClass: base.modalClass,
+      hoverCardClass: base.hoverCardClass,
+      hoverModalClass: base.hoverModalClass
+    };
+  }
+
+  if (!rawSource) return null;
+
+  const known = TASK_SOURCE_META[rawSource];
+  if (known) {
+    return {
+      key: rawSource,
+      icon: known.icon,
+      label: known.label,
+      title: known.title,
+      url: null,
+      cardClass: known.cardClass,
+      modalClass: known.modalClass,
+      hoverCardClass: known.hoverCardClass || "",
+      hoverModalClass: known.hoverModalClass || ""
+    };
+  }
+
+  const formatted = rawSource
+    .replace(/[_-]+/g, " ")
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+  return {
+    key: rawSource,
+    icon: "🏷️",
+    label: formatted,
+    title: "Source: " + rawSource,
+    url: null,
+    cardClass: "text-slate-300 bg-slate-800/70 border-slate-700/60",
+    modalClass: "bg-slate-800/80 text-slate-300 border-slate-700/60",
+    hoverCardClass: "",
+    hoverModalClass: ""
+  };
+}
