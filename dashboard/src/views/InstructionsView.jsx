@@ -700,7 +700,9 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
             { className: "text-xs text-slate-100 leading-relaxed m-0 font-normal" },
             "Zero Factory guarantees that no broken code, unformatted files, or failing tests reach a Pull Request. Before any commit or PR is generated, the dispatcher deterministically executes ",
             React.createElement("span", { className: "font-mono text-amber-300 bg-slate-950 px-1.5 py-0.5 rounded border border-slate-700 font-semibold" }, ".zerofactory/precommit.sh"),
-            " inside the task's isolated Git worktree across three standard verification phases:"
+            " inside the task's isolated Git worktree (timeout configurable via Settings → Precommit Timeout, default 300s, overridable via ",
+            React.createElement("span", { className: "font-mono text-slate-200" }, "ZEROFACTORY_PRECOMMIT_TIMEOUT_SECONDS"),
+            ") across three standard verification phases:"
           ),
           React.createElement(
             "div",

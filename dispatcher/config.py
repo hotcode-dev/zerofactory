@@ -22,6 +22,7 @@ try:
         DEFAULT_MAX_CONCURRENT_LLM_WORKERS,
         DEFAULT_MAX_CONCURRENT_WORKERS,
         DEFAULT_MAX_TURNS,
+        DEFAULT_PRECOMMIT_TIMEOUT_SECONDS,
         DEFAULT_SCAN_ON_IDLE,
         DEFAULT_TASK_TIMEOUT_SECONDS,
         load_settings,
@@ -37,6 +38,7 @@ except (ImportError, ValueError):
         DEFAULT_MAX_CONCURRENT_LLM_WORKERS,
         DEFAULT_MAX_CONCURRENT_WORKERS,
         DEFAULT_MAX_TURNS,
+        DEFAULT_PRECOMMIT_TIMEOUT_SECONDS,
         DEFAULT_SCAN_ON_IDLE,
         DEFAULT_TASK_TIMEOUT_SECONDS,
         load_settings,
@@ -457,6 +459,19 @@ def get_inactivity_timeout_seconds(
         "ZEROFACTORY_INACTIVITY_TIMEOUT_SECONDS",
         "inactivity_timeout_seconds",
         DEFAULT_INACTIVITY_TIMEOUT_SECONDS,
+        conn_or_cursor,
+        db_path=db_path,
+    )
+
+
+def get_precommit_timeout_seconds(
+    conn_or_cursor: Any = None, db_path: Path | None = None
+) -> int:
+    """Return maximum allowed execution duration for .zerofactory/precommit.sh."""
+    return _resolve_timeout_seconds(
+        "ZEROFACTORY_PRECOMMIT_TIMEOUT_SECONDS",
+        "precommit_timeout_seconds",
+        DEFAULT_PRECOMMIT_TIMEOUT_SECONDS,
         conn_or_cursor,
         db_path=db_path,
     )

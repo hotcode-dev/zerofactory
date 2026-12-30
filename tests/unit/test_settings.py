@@ -49,6 +49,10 @@ class TestSettingsUnit(unittest.TestCase):
             str(S.DEFAULT_INACTIVITY_TIMEOUT_SECONDS),
         )
         self.assertEqual(
+            S.DEFAULT_SETTING_VALUES["precommit_timeout_seconds"],
+            str(S.DEFAULT_PRECOMMIT_TIMEOUT_SECONDS),
+        )
+        self.assertEqual(
             S.DEFAULT_SETTING_VALUES["enable_cron_scheduler"],
             "true" if S.DEFAULT_ENABLE_CRON_SCHEDULER else "false",
         )
@@ -76,6 +80,9 @@ class TestSettingsUnit(unittest.TestCase):
         self.assertEqual(
             res["inactivity_timeout_seconds"], S.DEFAULT_INACTIVITY_TIMEOUT_SECONDS
         )
+        self.assertEqual(
+            res["precommit_timeout_seconds"], S.DEFAULT_PRECOMMIT_TIMEOUT_SECONDS
+        )
         self.assertEqual(res["enable_cron_scheduler"], S.DEFAULT_ENABLE_CRON_SCHEDULER)
         self.assertEqual(res["auto_record_memory"], S.DEFAULT_AUTO_RECORD_MEMORY)
         self.assertNotIn("mem0_enabled", res)
@@ -95,6 +102,7 @@ class TestSettingsUnit(unittest.TestCase):
                 ("done_archive_days", "-3"),
                 ("task_timeout_seconds", "-100"),
                 ("inactivity_timeout_seconds", "0"),
+                ("precommit_timeout_seconds", "-5"),
                 ("enable_cron_scheduler", "1"),
                 ("auto_record_memory", "yes"),
             ],
@@ -111,6 +119,7 @@ class TestSettingsUnit(unittest.TestCase):
         self.assertEqual(res["done_archive_days"], 0)
         self.assertEqual(res["task_timeout_seconds"], 1)
         self.assertEqual(res["inactivity_timeout_seconds"], 1)
+        self.assertEqual(res["precommit_timeout_seconds"], 1)
         # Boolean parsing
         self.assertTrue(res["enable_cron_scheduler"])
         self.assertTrue(res["auto_record_memory"])

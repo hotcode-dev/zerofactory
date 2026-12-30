@@ -1065,7 +1065,11 @@ def _handle_pr_conflict_from_github(
         _log.debug("Failed to record task comment for conflict: %s", e)
 
 
-def run_deterministic_precommit(workspace_path: Path) -> tuple[bool, str, int]:
+def run_deterministic_precommit(
+    workspace_path: Path,
+    conn_or_cursor: Any = None,
+    db_path: Path | None = None,
+) -> tuple[bool, str, int]:
     """Execute .zerofactory/precommit.sh in the workspace if present.
 
     Returns:
@@ -1084,7 +1088,7 @@ def run_deterministic_precommit(workspace_path: Path) -> tuple[bool, str, int]:
     except Exception:
         pass
 
-    timeout = int(os.environ.get("ZEROFACTORY_PRECOMMIT_TIMEOUT_SECONDS", "300"))
+    timeout = _d().get_precommit_timeout_seconds(conn_or_cursor, db_path=db_path)
     env = {**os.environ, "CI": "1", "ZEROFACTORY_PRECOMMIT": "1"}
 
     try:

@@ -52,7 +52,7 @@ Zero Factory provisions four isolated Hermes profiles in `~/.hermes/profiles/` s
 
 Every PR passes through deterministic zero-token hooks and gates:
 1. **`.zerofactory/prestart.sh` (opt-in)** — runs in the worktree right before `zf-builder` and `zf-reviewer` begin (dependency hydration, codegen, baseline checks, and optional context injection).
-2. **`.zerofactory/precommit.sh`** — format ➔ build ➔ tests, with up to 3 automatic builder fix retries on failure.
+2. **`.zerofactory/precommit.sh`** — format ➔ build ➔ tests, with a configurable timeout (**Settings → Precommit Timeout**, default `300s`) and up to 3 automatic builder fix retries on failure.
 3. **Anti-Slop Gate (`dispatcher/slop_gate.py`)** — blocks leftover debuggers, skipped/assertion-free tests, untested diffs >20 lines, and `Do Not Touch` violations (with non-blocking scorecard warnings for >1,000-line diffs).
 
 ---

@@ -233,6 +233,61 @@ def test_run_deterministic_precommit_honors_timeout_env(tmp_path: Path, monkeypa
     assert "timed out after 1s" in out
 
 
+def test_run_deterministic_precommit_honors_db_setting_and_env_override(
+    tmp_path: Path, monkeypatch
+):
+    """precommit_timeout_seconds from SQLite settings is honored, and
+    ZEROFACTORY_PRECOMMIT_TIMEOUT_SECONDS env var takes precedence."""
+    import sqlite3
+    from unittest.mock import patch
+
+    from dispatcher import get_precommit_timeout_seconds
+
+    monkeypatch.delenv("ZEROFACTORY_PRECOMMIT_TIMEOUT_SECONDS", raising=False)
+
+    db_path = tmp_path / "settings.db"
+    conn = sqlite3.connect(str(db_path))
+    conn.execute("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)")
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES ('precommit_timeout_seconds', '600')"
+    )
+    conn.commit()
+
+    assert get_precommit_timeout_seconds(conn) == 600
+    assert get_precommit_timeout_seconds(db_path=db_path) == 600
+
+    zf_dir = tmp_path / ".zerofactory"
+    zf_dir.mkdir()
+    (zf_dir / "precommit.sh").write_text("#!/usr/bin/env bash\nexit 0\n")
+
+    captured = {}
+
+    def fake_run(cmd, **kwargs):
+        captured["timeout"] = kwargs.get("timeout")
+
+        class _Res:
+            returncode = 0
+            stdout = "ok"
+            stderr = ""
+
+        return _Res()
+
+    with patch("dispatcher.worktree.subprocess.run", side_effect=fake_run):
+        passed, _out, code = run_deterministic_precommit(tmp_path, conn_or_cursor=conn)
+    assert passed is True
+    assert code == 0
+    assert captured["timeout"] == 600
+
+    # Env var overrides the DB setting
+    monkeypatch.setenv("ZEROFACTORY_PRECOMMIT_TIMEOUT_SECONDS", "450")
+    assert get_precommit_timeout_seconds(conn) == 450
+    with patch("dispatcher.worktree.subprocess.run", side_effect=fake_run):
+        passed, _out, code = run_deterministic_precommit(tmp_path, conn_or_cursor=conn)
+    assert passed is True
+    assert captured["timeout"] == 450
+    conn.close()
+
+
 def test_run_deterministic_precommit_timeout_decodes_bytes(tmp_path: Path, monkeypatch):
     """subprocess.TimeoutExpired carries bytes stdout/stderr even when text=True;
     run_deterministic_precommit must decode them cleanly without raising TypeError."""

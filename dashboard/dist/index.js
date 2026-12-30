@@ -3304,7 +3304,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			}, React.createElement("h4", { className: "text-xs font-bold text-white m-0" }, item.title), React.createElement("p", { className: "text-xs text-slate-200 leading-relaxed m-0 font-normal" }, item.desc))))));
 		};
 		const renderQualitySection = () => {
-			return React.createElement("div", { className: "space-y-6" }, React.createElement("div", { className: "bg-slate-900/70 border border-slate-700/80 rounded-2xl p-4 sm:p-6 space-y-5 shadow-md" }, React.createElement("div", { className: "flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-slate-800" }, React.createElement("h3", { className: "text-base font-bold text-white m-0 flex items-center gap-2 tracking-wide" }, React.createElement("span", null, "⚡"), "Deterministic Precommit Pipeline (.zerofactory/precommit.sh)"), React.createElement("span", { className: "text-xs font-mono px-2.5 py-0.5 rounded-full font-bold bg-amber-950/80 text-amber-300 border border-amber-800/60" }, "Automated Quality Gate")), React.createElement("p", { className: "text-xs text-slate-100 leading-relaxed m-0 font-normal" }, "Zero Factory guarantees that no broken code, unformatted files, or failing tests reach a Pull Request. Before any commit or PR is generated, the dispatcher deterministically executes ", React.createElement("span", { className: "font-mono text-amber-300 bg-slate-950 px-1.5 py-0.5 rounded border border-slate-700 font-semibold" }, ".zerofactory/precommit.sh"), " inside the task's isolated Git worktree across three standard verification phases:"), React.createElement("div", { className: "grid grid-cols-1 md:grid-cols-3 gap-4" }, [
+			return React.createElement("div", { className: "space-y-6" }, React.createElement("div", { className: "bg-slate-900/70 border border-slate-700/80 rounded-2xl p-4 sm:p-6 space-y-5 shadow-md" }, React.createElement("div", { className: "flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-slate-800" }, React.createElement("h3", { className: "text-base font-bold text-white m-0 flex items-center gap-2 tracking-wide" }, React.createElement("span", null, "⚡"), "Deterministic Precommit Pipeline (.zerofactory/precommit.sh)"), React.createElement("span", { className: "text-xs font-mono px-2.5 py-0.5 rounded-full font-bold bg-amber-950/80 text-amber-300 border border-amber-800/60" }, "Automated Quality Gate")), React.createElement("p", { className: "text-xs text-slate-100 leading-relaxed m-0 font-normal" }, "Zero Factory guarantees that no broken code, unformatted files, or failing tests reach a Pull Request. Before any commit or PR is generated, the dispatcher deterministically executes ", React.createElement("span", { className: "font-mono text-amber-300 bg-slate-950 px-1.5 py-0.5 rounded border border-slate-700 font-semibold" }, ".zerofactory/precommit.sh"), " inside the task's isolated Git worktree (timeout configurable via Settings → Precommit Timeout, default 300s, overridable via ", React.createElement("span", { className: "font-mono text-slate-200" }, "ZEROFACTORY_PRECOMMIT_TIMEOUT_SECONDS"), ") across three standard verification phases:"), React.createElement("div", { className: "grid grid-cols-1 md:grid-cols-3 gap-4" }, [
 				{
 					phase: "1. Format & Lint",
 					icon: "🎨",
@@ -5231,6 +5231,14 @@ var ZeroFactoryDashboard = (function(exports) {
 				step: 60,
 				fallback: 900,
 				help: "Max idle time with no log output or session update across all agent workers, sessions, and LLM cron jobs before reaping. Default: 900 (15 minutes)."
+			},
+			{
+				key: "precommit_timeout_seconds",
+				label: "Precommit Timeout (Seconds)",
+				min: 30,
+				step: 30,
+				fallback: 300,
+				help: "Max execution time for deterministic .zerofactory/precommit.sh gate runs before timing out (overridable via ZEROFACTORY_PRECOMMIT_TIMEOUT_SECONDS). Default: 300 (5 minutes)."
 			}
 		];
 		const automationToggles = [
@@ -6585,6 +6593,7 @@ var ZeroFactoryDashboard = (function(exports) {
 		done_archive_days: 7,
 		task_timeout_seconds: 3600,
 		inactivity_timeout_seconds: 900,
+		precommit_timeout_seconds: 300,
 		auto_record_memory: true,
 		auto_create_github_issues: false,
 		auto_start_dispatcher: false
@@ -6597,6 +6606,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			done_archive_days: src.done_archive_days ?? 7,
 			task_timeout_seconds: src.task_timeout_seconds ?? 3600,
 			inactivity_timeout_seconds: src.inactivity_timeout_seconds ?? 900,
+			precommit_timeout_seconds: src.precommit_timeout_seconds ?? 300,
 			auto_record_memory: src.auto_record_memory ?? true,
 			auto_create_github_issues: Boolean(src.auto_create_github_issues),
 			auto_start_dispatcher: Boolean(src.auto_start_dispatcher)
@@ -6609,7 +6619,8 @@ var ZeroFactoryDashboard = (function(exports) {
 			"max_turns",
 			"done_archive_days",
 			"task_timeout_seconds",
-			"inactivity_timeout_seconds"
+			"inactivity_timeout_seconds",
+			"precommit_timeout_seconds"
 		];
 		const boolKeys = [
 			"auto_record_memory",
@@ -6905,6 +6916,7 @@ var ZeroFactoryDashboard = (function(exports) {
 					done_archive_days: Math.max(0, Number.isNaN(parseInt(settingsForm.done_archive_days, 10)) ? 7 : parseInt(settingsForm.done_archive_days, 10)),
 					task_timeout_seconds: Math.max(1, parseInt(settingsForm.task_timeout_seconds, 10) || 3600),
 					inactivity_timeout_seconds: Math.max(1, parseInt(settingsForm.inactivity_timeout_seconds, 10) || 900),
+					precommit_timeout_seconds: Math.max(1, parseInt(settingsForm.precommit_timeout_seconds, 10) || 300),
 					auto_record_memory: Boolean(settingsForm.auto_record_memory !== false),
 					auto_create_github_issues: Boolean(settingsForm.auto_create_github_issues),
 					auto_start_dispatcher: Boolean(settingsForm.auto_start_dispatcher)

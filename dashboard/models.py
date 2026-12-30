@@ -411,6 +411,11 @@ class SettingsUpdate(BaseModel):
         ge=1,
         description="Max idle duration (seconds) with no log output before worker is considered hung (default 900)",
     )
+    precommit_timeout_seconds: int | None = Field(
+        default=None,
+        ge=1,
+        description="Max execution duration (seconds) for deterministic .zerofactory/precommit.sh gate runs (default 300)",
+    )
     max_turns: int | None = Field(
         default=None,
         ge=1,

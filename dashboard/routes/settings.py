@@ -97,6 +97,12 @@ def update_settings(req: SettingsUpdate):
                 "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('inactivity_timeout_seconds', ?, ?)",
                 (val, now),
             )
+        if req.precommit_timeout_seconds is not None:
+            val = str(max(1, int(req.precommit_timeout_seconds)))
+            cursor.execute(
+                "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('precommit_timeout_seconds', ?, ?)",
+                (val, now),
+            )
         if req.auto_record_memory is not None:
             val = "true" if req.auto_record_memory else "false"
             cursor.execute(

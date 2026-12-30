@@ -27,6 +27,7 @@ const DEFAULT_SETTINGS_FORM = {
   done_archive_days: 7,
   task_timeout_seconds: 3600,
   inactivity_timeout_seconds: 900,
+  precommit_timeout_seconds: 300,
   auto_record_memory: true,
   auto_create_github_issues: false,
   auto_start_dispatcher: false
@@ -40,6 +41,7 @@ function extractSettingsForm(src = {}) {
     done_archive_days: src.done_archive_days ?? 7,
     task_timeout_seconds: src.task_timeout_seconds ?? 3600,
     inactivity_timeout_seconds: src.inactivity_timeout_seconds ?? 900,
+    precommit_timeout_seconds: src.precommit_timeout_seconds ?? 300,
     auto_record_memory: src.auto_record_memory ?? true,
     auto_create_github_issues: Boolean(src.auto_create_github_issues),
     auto_start_dispatcher: Boolean(src.auto_start_dispatcher)
@@ -53,7 +55,8 @@ function areSettingsEqual(a, b) {
     "max_turns",
     "done_archive_days",
     "task_timeout_seconds",
-    "inactivity_timeout_seconds"
+    "inactivity_timeout_seconds",
+    "precommit_timeout_seconds"
   ];
   const boolKeys = [
     "auto_record_memory",
@@ -377,6 +380,7 @@ export function ZeroFactoryKanbanApp() {
           done_archive_days: Math.max(0, Number.isNaN(parseInt(settingsForm.done_archive_days, 10)) ? 7 : parseInt(settingsForm.done_archive_days, 10)),
           task_timeout_seconds: Math.max(1, parseInt(settingsForm.task_timeout_seconds, 10) || 3600),
           inactivity_timeout_seconds: Math.max(1, parseInt(settingsForm.inactivity_timeout_seconds, 10) || 900),
+          precommit_timeout_seconds: Math.max(1, parseInt(settingsForm.precommit_timeout_seconds, 10) || 300),
           auto_record_memory: Boolean(settingsForm.auto_record_memory !== false),
           auto_create_github_issues: Boolean(settingsForm.auto_create_github_issues),
           auto_start_dispatcher: Boolean(settingsForm.auto_start_dispatcher)

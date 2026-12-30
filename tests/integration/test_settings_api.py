@@ -14,6 +14,7 @@ def test_get_and_patch_settings(api_client: TestClient):
     assert "max_active_tasks" in settings
     assert "task_timeout_seconds" in settings
     assert "inactivity_timeout_seconds" in settings
+    assert "precommit_timeout_seconds" in settings
 
     # 2. PATCH settings
     patch_res = api_client.patch(
@@ -23,6 +24,7 @@ def test_get_and_patch_settings(api_client: TestClient):
             "max_concurrent_llm_workers": 3,
             "task_timeout_seconds": 7200,
             "inactivity_timeout_seconds": 1800,
+            "precommit_timeout_seconds": 600,
         },
     )
     assert patch_res.status_code == 200
@@ -31,12 +33,14 @@ def test_get_and_patch_settings(api_client: TestClient):
     assert updated["max_concurrent_llm_workers"] == 3
     assert updated["task_timeout_seconds"] == 7200
     assert updated["inactivity_timeout_seconds"] == 1800
+    assert updated["precommit_timeout_seconds"] == 600
 
     # 3. GET verifies persistence
     get_after = api_client.get("/api/plugins/zerofactory/settings").json()["settings"]
     assert get_after["max_active_tasks"] == 7
     assert get_after["task_timeout_seconds"] == 7200
     assert get_after["inactivity_timeout_seconds"] == 1800
+    assert get_after["precommit_timeout_seconds"] == 600
 
 
 def test_sync_profiles_endpoint(api_client: TestClient, monkeypatch):

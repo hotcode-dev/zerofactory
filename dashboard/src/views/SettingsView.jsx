@@ -84,6 +84,14 @@ export function SettingsView(props) {
       step: 60,
       fallback: 900,
       help: "Max idle time with no log output or session update across all agent workers, sessions, and LLM cron jobs before reaping. Default: 900 (15 minutes)."
+    },
+    {
+      key: "precommit_timeout_seconds",
+      label: "Precommit Timeout (Seconds)",
+      min: 30,
+      step: 30,
+      fallback: 300,
+      help: "Max execution time for deterministic .zerofactory/precommit.sh gate runs before timing out (overridable via ZEROFACTORY_PRECOMMIT_TIMEOUT_SECONDS). Default: 300 (5 minutes)."
     }
   ];
 

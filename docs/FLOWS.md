@@ -319,7 +319,8 @@ sequenceDiagram
 ## 6. Deterministic Precommit Gate (`.zerofactory/precommit.sh`)
 
 Runs inside the worktree **before any commit or PR** (`run_deterministic_precommit`,
-timeout `ZEROFACTORY_PRECOMMIT_TIMEOUT_SECONDS = 300`).
+timeout governed by global setting `precommit_timeout_seconds`, default `300s`,
+overridable via `ZEROFACTORY_PRECOMMIT_TIMEOUT_SECONDS`).
 
 ```mermaid
 flowchart LR
@@ -578,7 +579,7 @@ All spawned task workers, improvement scanners, and PO ideation runs uniformly u
 | `ZEROFACTORY_WORKFLOW_KIND` | unset | set to `auto_egm` in Auto EGM child env; blocks `approve`, `split`, `move`, `memory add`, and status updates |
 | `ZEROFACTORY_SKIP_DISPATCHER` / `ZEROFACTORY_DISABLE_DISPATCHER` | unset | don't auto-start/trigger dispatch |
 | `ZEROFACTORY_SKIP_PRECOMMIT` | unset | gate returns pass without running |
-| `ZEROFACTORY_PRECOMMIT_TIMEOUT_SECONDS` | `300` | gate hard timeout |
+| `ZEROFACTORY_PRECOMMIT_TIMEOUT_SECONDS` | `300` | gate hard timeout (overrides global `precommit_timeout_seconds` setting) |
 | `ZEROFACTORY_MAX_PRECOMMIT_RETRIES` | `3` | self-heal retries before blocking |
 | `ZEROFACTORY_MAX_REVIEW_ROUNDS` | board policy (`2` default / `3` thorough) | overrides cumulative per-PR review rounds before human escalation (integer >= 1) |
 | `ZEROFACTORY_MAX_CONFLICT_RETRIES` | `3` | merge-conflict resolution attempts |
@@ -591,4 +592,4 @@ All spawned task workers, improvement scanners, and PO ideation runs uniformly u
 - **Storage & Migrations**: Backed by embedded SQLite (`kanban.db` / `zerofactory.db`) in WAL mode. Schema is managed via ordered migrations (`migrations/0001_initial_schema.sql` through `migrations/0007_drop_cron_registry.sql`).
 - **Board Settings (`boards`)**: `slug`, `description` (product goals for PO Ideation), `architecture`, `max_concurrent_running`, `auto_record_memory`, `automerge`, `quality_mode`, `auto_egm_enabled`, `enabled`.
 - **Repository Settings (`board_repositories`)**: `repo_alias`, `git_url`, `target_branch`, `additional_reviewer_usernames`.
-- **Global Settings (dashboard)**: `max_active_tasks`, `max_concurrent_llm_workers`, `max_turns`, `done_archive_days`, timeouts, auto-record memory, auto-start dispatcher, and auto-create GitHub issues (summary & analytics cron toggles/windows live in **Cron**).
+- **Global Settings (dashboard)**: `max_active_tasks`, `max_concurrent_llm_workers`, `max_turns`, `done_archive_days`, timeouts (`task_timeout_seconds`, `inactivity_timeout_seconds`, `precommit_timeout_seconds`), auto-record memory, auto-start dispatcher, and auto-create GitHub issues (summary & analytics cron toggles/windows live in **Cron**).

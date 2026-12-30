@@ -2318,7 +2318,8 @@ def _package_and_open_pr(
         # Deterministic Precommit check
         steps.start("package.precommit")
         precommit_ok, precommit_out, precommit_code = _disp.run_deterministic_precommit(
-            Path(workspace_path)
+            Path(workspace_path),
+            conn_or_cursor=cursor,
         )
         if not precommit_ok:
             _log.warning(
