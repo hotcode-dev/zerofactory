@@ -1289,6 +1289,52 @@ def move_task(task_id: str, req: TaskMove):
                     1, int(meta.get("orchestrator_recovery_count", 0))
                 )
                 meta_updated = True
+
+        # Finalize any ongoing session when leaving 'running' (or closing to
+        # 'blocked'/'done') without entering builder PR packaging. Agent
+        # self-moves to blocked/done represent a normal completion/handoff
+        # ('finished'); human interruptions mark the session 'aborted' and stop
+        # the worker.
+        if (prev_status == "running" and new_status != "running") or (
+            new_status in ("blocked", "done") and not wants_packaging
+        ):
+            sessions = meta.get("sessions")
+            if isinstance(sessions, list) and any(
+                isinstance(s, dict) and s.get("status") == "ongoing" for s in sessions
+            ):
+                final_sess_status = (
+                    "finished"
+                    if (is_agent_actor and new_status in ("blocked", "done"))
+                    else "aborted"
+                )
+                try:
+                    try:
+                        from ...dispatcher import _mark_task_session_ended
+                    except (ImportError, ValueError):
+                        from dispatcher import _mark_task_session_ended  # type: ignore
+
+                    meta = _mark_task_session_ended(
+                        meta, now, final_sess_status, task_id=task_id
+                    )
+                except Exception:
+                    for s in sessions:
+                        if isinstance(s, dict) and s.get("status") == "ongoing":
+                            s["status"] = final_sess_status
+                            if not s.get("ended_at"):
+                                s["ended_at"] = now
+                meta_updated = True
+            if (
+                not is_agent_actor
+                and prev_status == "running"
+                and new_status != "running"
+            ):
+                prev_worker_pid = prev_worker_pid or meta.get("worker_pid")
+                should_stop_worker = True
+            for _k in ("worker_pid", "session_id", "started_at"):
+                if _k in meta:
+                    meta.pop(_k, None)
+                    cleared_meta_keys.add(_k)
+                    meta_updated = True
         assignee_changed = resolved_assignee != curr["assignee"]
         new_assignee = resolved_assignee
 

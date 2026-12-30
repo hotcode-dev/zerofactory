@@ -589,8 +589,12 @@ def attempt_pr_automerge(
 ) -> tuple[bool, str]:
     """Execute GitHub auto-merge using the GitHub CLI (gh).
 
-    Attempts squash merge with delete-branch. If status checks or reviews are required/pending,
-    attempts `--auto --squash` so GitHub handles merging when CI passes.
+    Attempts squash merge without ``--delete-branch`` (the task worktree still
+    has ``task/<id>`` checked out at merge time, so ``gh``'s local
+    ``git branch -D`` fails after already merging on GitHub; callers remove the
+    worktree and delete the remote/local branch afterward). If status checks or
+    reviews are required/pending, attempts ``--auto --squash`` so GitHub handles
+    merging when CI passes.
 
     Returns (success: bool, message: str).
     """
@@ -600,9 +604,10 @@ def attempt_pr_automerge(
     if not pr_url:
         return False, "No PR URL available to merge"
 
-    # 1. Attempt immediate squash merge
+    # 1. Attempt immediate squash merge (do not pass --delete-branch: local
+    # worktree checkout causes `git branch -D` to fail after remote merge).
     res = subprocess.run(
-        ["gh", "pr", "merge", pr_url, "--squash", "--delete-branch"],
+        ["gh", "pr", "merge", pr_url, "--squash"],
         cwd=str(repo_path),
         capture_output=True,
         text=True,
@@ -620,7 +625,7 @@ def attempt_pr_automerge(
         for kw in ("status check", "required", "behind", "in progress", "pending")
     ):
         res_auto = subprocess.run(
-            ["gh", "pr", "merge", pr_url, "--auto", "--squash", "--delete-branch"],
+            ["gh", "pr", "merge", pr_url, "--auto", "--squash"],
             cwd=str(repo_path),
             capture_output=True,
             text=True,

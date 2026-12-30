@@ -758,7 +758,7 @@ def _handle_local_merge_conflict(
 
 
 def _delete_remote_branch(task_id: str, repo_path: Path) -> None:
-    """Best-effort deletion of the remote ``task/<task_id>`` branch on origin."""
+    """Best-effort deletion of the remote and local ``task/<task_id>`` branch."""
     if not task_id:
         return
     if not repo_path or not Path(repo_path).exists():
@@ -792,6 +792,19 @@ def _delete_remote_branch(task_id: str, repo_path: Path) -> None:
         )
     else:
         _log.info("Deleted remote branch %s (PR archived)", branch)
+
+    # Best-effort local branch cleanup now that the worktree has been removed.
+    try:
+        subprocess.run(
+            ["git", "branch", "-D", branch],
+            check=False,
+            cwd=str(repo_path),
+            capture_output=True,
+            timeout=_REMOTE_BRANCH_DELETE_TIMEOUT,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+        )
+    except Exception:
+        pass
 
 
 def _remove_worktree(workspace_path: str | None, repo_path: Path) -> None:

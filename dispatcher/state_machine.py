@@ -163,6 +163,8 @@ def transition_task(
     else:
         new_blocked_reason = blocked_reason if blocked_reason is not None else None
 
+    now = int(time.time())
+
     if is_exiting_running:
         new_worker_pid = None
         new_started_at = None
@@ -188,6 +190,35 @@ def transition_task(
         meta.pop("session_id", None)
         meta.pop("started_at", None)
 
+    if is_exiting_running or target_status == "done":
+        sessions = meta.get("sessions")
+        if isinstance(sessions, list) and any(
+            isinstance(s, dict) and s.get("status") == "ongoing" for s in sessions
+        ):
+            final_sess_status = (
+                "finished"
+                if (
+                    target_status == "done"
+                    or (
+                        str(actor or "").startswith("zf-")
+                        and target_status == "blocked"
+                    )
+                )
+                else "aborted"
+            )
+            try:
+                from .reaper import _mark_task_session_ended
+
+                meta = _mark_task_session_ended(
+                    meta, now, final_sess_status, task_id=task_id
+                )
+            except Exception:
+                for s in sessions:
+                    if isinstance(s, dict) and s.get("status") == "ongoing":
+                        s["status"] = final_sess_status
+                        if not s.get("ended_at"):
+                            s["ended_at"] = now
+
     new_assignee = resolve_status_assignee(
         target_status,
         current_assignee=current_assignee,
@@ -209,7 +240,6 @@ def transition_task(
         meta["orchestrator_recovery_count"] = max(
             1, int(meta.get("orchestrator_recovery_count", 0))
         )
-    now = int(time.time())
 
     try:
         cursor.execute(

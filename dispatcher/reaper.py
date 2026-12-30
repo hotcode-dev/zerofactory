@@ -348,10 +348,90 @@ def _harvest_goldfish_audit(
     return audit_payload
 
 
+def _resolve_session_id_from_state_db(
+    agent: str, task_id: str, started_at: int | float | None = None
+) -> str | None:
+    """Best-effort lookup of the Hermes session_id for a task run in the profile's state.db."""
+    if not agent or not task_id:
+        return None
+    try:
+        try:
+            from ..paths import resolve_profile_state_db as _default_resolver
+        except (ImportError, ValueError):
+            from paths import resolve_profile_state_db as _default_resolver  # type: ignore
+    except Exception:
+        _default_resolver = None
+    try:
+        resolver = getattr(_d(), "resolve_profile_state_db", _default_resolver)
+        if resolver is None:
+            return None
+        state_db_path = resolver(agent)
+    except Exception:
+        return None
+    if state_db_path is None or not state_db_path.exists():
+        return None
+    resolved_state = state_db_path.resolve()
+    uri = resolved_state.as_uri() + "?mode=ro"
+    min_started = max(0, int(started_at) - 10) if started_at else 0
+    try:
+        try:
+            s_conn = sqlite3.connect(uri, uri=True, timeout=1.0)
+        except Exception:
+            s_conn = sqlite3.connect(str(resolved_state), timeout=1.0)
+        with closing(s_conn) as s_conn:
+            s_cur = s_conn.cursor()
+            cols = {
+                r[1] for r in s_cur.execute("PRAGMA table_info(sessions)").fetchall()
+            }
+            if "cwd" in cols:
+                s_row = s_cur.execute(
+                    """
+                    SELECT id FROM sessions
+                    WHERE started_at >= ?
+                      AND (
+                          (cwd IS NOT NULL AND cwd LIKE ?)
+                          OR (title IS NOT NULL AND title LIKE ?)
+                      )
+                    ORDER BY started_at DESC
+                    LIMIT 1
+                    """,
+                    (min_started, f"%{task_id}%", f"%{task_id}%"),
+                ).fetchone()
+                if s_row and s_row[0]:
+                    return str(s_row[0])
+            s_row = s_cur.execute(
+                """
+                SELECT s.id FROM sessions s
+                JOIN messages m ON m.session_id = s.id
+                WHERE s.started_at >= ?
+                  AND m.role = 'user'
+                  AND m.content IS NOT NULL
+                  AND m.content LIKE ?
+                ORDER BY s.started_at DESC, m.id ASC
+                LIMIT 1
+                """,
+                (min_started, f"%Task ID: {task_id}%"),
+            ).fetchone()
+            if s_row and s_row[0]:
+                return str(s_row[0])
+    except Exception:
+        return None
+    return None
+
+
 def _mark_task_session_ended(
-    meta: dict[str, Any], now: int, final_status: str = "finished"
+    meta: dict[str, Any],
+    now: int,
+    final_status: str = "finished",
+    *,
+    task_id: str | None = None,
 ) -> dict[str, Any]:
-    """Helper to finalize the ongoing session entry in task metadata."""
+    """Helper to finalize the ongoing session entry in task metadata.
+
+    When ``task_id`` is provided and an ongoing session entry has no
+    ``session_id`` (common when Hermes finishes booting after the spawn poll
+    window), best-effort resolves it from the agent profile's ``state.db``.
+    """
     sessions = meta.get("sessions")
     if isinstance(sessions, list):
         for s in sessions:
@@ -359,6 +439,12 @@ def _mark_task_session_ended(
                 s["status"] = final_status
                 if not s.get("ended_at"):
                     s["ended_at"] = now
+                if task_id and not s.get("session_id") and s.get("agent"):
+                    resolved = _resolve_session_id_from_state_db(
+                        str(s["agent"]), task_id, s.get("started_at")
+                    )
+                    if resolved:
+                        s["session_id"] = resolved
     return meta
 
 
@@ -491,7 +577,9 @@ def reap_active_workers(cursor: sqlite3.Cursor, now: int) -> int:
                                 run_started_at = int(_s.get("started_at") or 0)
                             break
 
-                meta = _d()._mark_task_session_ended(meta, now, "finished")
+                meta = _d()._mark_task_session_ended(
+                    meta, now, "finished", task_id=task_id
+                )
                 # Set to None so transition_task deletes these keys from stored
                 # metadata (transition_task re-reads the row and merges the patch;
                 # a popped key would survive the merge).
@@ -694,7 +782,7 @@ def reap_active_workers(cursor: sqlite3.Cursor, now: int) -> int:
                 ) or (curr_stat == "running" and bool(curr_meta.get("awaiting_pr")))
                 if already_handed_off:
                     curr_meta = _d()._mark_task_session_ended(
-                        curr_meta, now, "finished"
+                        curr_meta, now, "finished", task_id=task_id
                     )
                     curr_meta.pop("worker_pid", None)
                     curr_meta.pop("session_id", None)
@@ -713,7 +801,9 @@ def reap_active_workers(cursor: sqlite3.Cursor, now: int) -> int:
                     reaped += 1
                     continue
 
-                meta = _d()._mark_task_session_ended(meta, now, "failed")
+                meta = _d()._mark_task_session_ended(
+                    meta, now, "failed", task_id=task_id
+                )
                 if _is_unattended_approval_failure(task_id):
                     reason = (
                         "Worker stopped on an approval prompt while unattended approvals are disabled. "
@@ -807,7 +897,7 @@ def reap_active_workers(cursor: sqlite3.Cursor, now: int) -> int:
             if proc_state == ProcessState.CRASHED or not _d().is_pid_alive(int(pid)):
                 if row_status == "running" and meta.get("awaiting_pr"):
                     continue
-                meta = _d()._mark_task_session_ended(meta, now, "lost")
+                meta = _d()._mark_task_session_ended(meta, now, "lost", task_id=task_id)
                 fail_retries = int(meta.get("worker_failure_retries", 0)) + 1
                 meta["worker_failure_retries"] = fail_retries
                 meta["last_worker_failure"] = {
@@ -919,7 +1009,9 @@ def reap_active_workers(cursor: sqlite3.Cursor, now: int) -> int:
         if is_stuck:
             _d().terminate_worker_process(proc, pid)
             _active_workers.pop(task_id, None)
-            meta = _d()._mark_task_session_ended(meta, now, "timed_out")
+            meta = _d()._mark_task_session_ended(
+                meta, now, "timed_out", task_id=task_id
+            )
             fail_retries = int(meta.get("worker_failure_retries", 0)) + 1
             meta["worker_failure_retries"] = fail_retries
             meta["last_worker_failure"] = {
@@ -977,6 +1069,76 @@ def reap_active_workers(cursor: sqlite3.Cursor, now: int) -> int:
                 stuck_reason,
             )
             reaped += 1
+
+    # Sweep non-running tasks (blocked, done, todo) that still have a stale
+    # "ongoing" session in metadata (e.g. an agent self-moved to blocked/done
+    # before its process exited or before this fix landed). Never alter status,
+    # assignee, or retry budgets — only close finished/dead session records.
+    cursor.execute(
+        "SELECT id, status, metadata FROM tasks "
+        "WHERE status NOT IN ('running', 'triage') "
+        'AND metadata LIKE \'%"status": "ongoing"%\''
+    )
+    stale_rows = cursor.fetchall()
+    for srow in stale_rows:
+        st_id = str(srow["id"])
+        st_status = str(srow["status"] or "")
+        st_meta: dict[str, Any] = {}
+        try:
+            st_meta = json.loads(srow["metadata"] or "{}")
+        except Exception:
+            continue
+        if not isinstance(st_meta, dict):
+            continue
+        sessions = st_meta.get("sessions")
+        if not (
+            isinstance(sessions, list)
+            and any(
+                isinstance(s, dict) and s.get("status") == "ongoing" for s in sessions
+            )
+        ):
+            continue
+
+        proc = _active_workers.get(st_id)
+        if proc is not None and proc.poll() is None and st_status != "done":
+            continue
+
+        live_pid = None
+        if st_status != "done":
+            cand_pids: list[int] = []
+            if st_meta.get("worker_pid"):
+                try:
+                    cand_pids.append(int(st_meta["worker_pid"]))
+                except (TypeError, ValueError):
+                    pass
+            for s in sessions:
+                if (
+                    isinstance(s, dict)
+                    and s.get("status") == "ongoing"
+                    and s.get("pid")
+                ):
+                    try:
+                        cand_pids.append(int(s["pid"]))
+                    except (TypeError, ValueError):
+                        pass
+            for cand_pid in cand_pids:
+                if _d().is_pid_alive(cand_pid):
+                    live_pid = cand_pid
+                    break
+        if live_pid is not None:
+            continue
+
+        if proc is not None:
+            _active_workers.pop(st_id, None)
+        cleanup_process_artifacts(st_id)
+        st_meta = _d()._mark_task_session_ended(st_meta, now, "finished", task_id=st_id)
+        st_meta.pop("worker_pid", None)
+        st_meta.pop("session_id", None)
+        st_meta.pop("started_at", None)
+        cursor.execute(
+            "UPDATE tasks SET metadata = ? WHERE id = ?",
+            (json.dumps(st_meta), st_id),
+        )
 
     return reaped
 
@@ -1232,7 +1394,10 @@ def reap_stuck_tasks(
                             _meta["blocked_reason"] = reason
                             _meta["blocked_reason_type"] = "stuck"
                             _meta = _d()._mark_task_session_ended(
-                                _meta, now, "aborted" if task_id else "timed_out"
+                                _meta,
+                                now,
+                                "aborted" if task_id else "timed_out",
+                                task_id=t_id,
                             )
                             _meta.pop("worker_pid", None)
                             cursor.execute(

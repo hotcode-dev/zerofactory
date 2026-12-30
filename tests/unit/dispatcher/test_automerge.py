@@ -80,7 +80,7 @@ def test_attempt_pr_automerge_empty_url(monkeypatch):
 
 @patch("subprocess.run")
 def test_attempt_pr_automerge_success(mock_run, monkeypatch):
-    """Successful gh pr merge returns True."""
+    """Successful gh pr merge returns True and omits --delete-branch (worktree owns branch)."""
     monkeypatch.delenv("ZEROFACTORY_SKIP_GIT", raising=False)
     mock_run.return_value = MagicMock(returncode=0, stdout="Merged\n", stderr="")
 
@@ -88,11 +88,14 @@ def test_attempt_pr_automerge_success(mock_run, monkeypatch):
     assert ok is True
     assert "Squash merged successfully" in msg
     mock_run.assert_called_once()
+    cmd = mock_run.call_args[0][0]
+    assert "--squash" in cmd
+    assert "--delete-branch" not in cmd
 
 
 @patch("subprocess.run")
 def test_attempt_pr_automerge_fallback_to_auto(mock_run, monkeypatch):
-    """When status checks are required, falls back to gh pr merge --auto."""
+    """When status checks are required, falls back to gh pr merge --auto without --delete-branch."""
     monkeypatch.delenv("ZEROFACTORY_SKIP_GIT", raising=False)
     # First call fails because checks are required; second call with --auto succeeds
     mock_run.side_effect = [
@@ -106,6 +109,8 @@ def test_attempt_pr_automerge_fallback_to_auto(mock_run, monkeypatch):
     assert ok is True
     assert "Auto-merge enabled" in msg
     assert mock_run.call_count == 2
+    for call in mock_run.call_args_list:
+        assert "--delete-branch" not in call[0][0]
 
 
 def test_worker_prompt_automerge_injection(tmp_path, monkeypatch):

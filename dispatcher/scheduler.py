@@ -38,6 +38,52 @@ from .process_manager import is_pid_alive
 from .state_machine import transition_task
 
 
+def _elapsed_now(base_now: int, started_mono: float) -> int:
+    """Advance ``base_now`` by monotonic wall time elapsed since ``started_mono``."""
+    return base_now + max(0, int(time.monotonic() - started_mono))
+
+
+def _resolve_additional_reviewer_usernames(
+    cursor: sqlite3.Cursor,
+    row: sqlite3.Row,
+    board_slug: str | None,
+) -> set[str]:
+    """Load configured additional GitHub reviewer usernames for a board/repo."""
+    additional_reviewer_usernames: set[str] = set()
+    if not board_slug:
+        return additional_reviewer_usernames
+    try:
+        task_repo_alias = (
+            row["repo_alias"].strip()
+            if ("repo_alias" in row.keys() and row["repo_alias"])
+            else None
+        )
+        if task_repo_alias:
+            repo_row = cursor.execute(
+                "SELECT additional_reviewer_usernames FROM board_repositories WHERE board_slug = ? AND repo_alias = ?",
+                (board_slug, task_repo_alias),
+            ).fetchone()
+            if repo_row and repo_row[0]:
+                additional_reviewer_usernames = set(json.loads(repo_row[0]))
+        else:
+            repo_rows = cursor.execute(
+                "SELECT additional_reviewer_usernames FROM board_repositories WHERE board_slug = ?",
+                (board_slug,),
+            ).fetchall()
+            for r in repo_rows:
+                if r and r[0]:
+                    try:
+                        additional_reviewer_usernames.update(json.loads(r[0]))
+                    except Exception:
+                        pass
+    except (TypeError, ValueError, json.JSONDecodeError):
+        _log.warning(
+            "Ignoring malformed additional reviewer allowlist for board %s",
+            board_slug,
+        )
+    return additional_reviewer_usernames
+
+
 def _record_watchdog_status(
     db_path: Path,
     now: int,
@@ -598,14 +644,15 @@ def run_dispatch_cycle(
                             conn.commit()
                             continue
 
+                        # Refresh timestamp after blocking prestart/spawn work so
+                        # `start` and `started_at` reflect real wall time.
+                        now = int(time.time())
+                        meta = _disp._mark_task_session_ended(
+                            meta, now, "finished", task_id=task_id
+                        )
                         sessions_list = meta.get("sessions")
                         if not isinstance(sessions_list, list):
                             sessions_list = []
-                        for s in sessions_list:
-                            if isinstance(s, dict) and s.get("status") == "ongoing":
-                                s["status"] = "finished"
-                                if not s.get("ended_at"):
-                                    s["ended_at"] = now
                         sessions_list.append(
                             {
                                 "session_id": session_id,
@@ -691,6 +738,7 @@ def run_dispatch_cycle(
                     for row in cursor.fetchall():
                         if not is_board_enabled(cursor, row["board_slug"]):
                             continue
+                        now = int(time.time())
                         task_id = str(row["id"])
                         title = row["title"]
                         assignee = row["assignee"]
@@ -1255,7 +1303,9 @@ def run_dispatch_cycle(
                     except Exception as cc_err:
                         _log.warning("Custom cron evaluation failed: %s", cc_err)
 
-                _record_watchdog_status(db_path, now, status="ok", cursor=cursor)
+                _record_watchdog_status(
+                    db_path, int(time.time()), status="ok", cursor=cursor
+                )
                 conn.commit()
 
             cycle_summary = (
@@ -1493,6 +1543,8 @@ def _poll_pr_and_route_review(
     task_id = str(row["id"])
     title = row["title"]
     assignee = row["assignee"]
+    base_now = now
+    poll_mono = time.monotonic()
     try:
         res = subprocess.run(
             [
@@ -1523,6 +1575,7 @@ def _poll_pr_and_route_review(
                 cwd=str(repo_path),
                 timeout=10,
             )
+        now = _elapsed_now(base_now, poll_mono)
         if res.returncode != 0:
             log_step_state(
                 "pr_poll",
@@ -1544,6 +1597,13 @@ def _poll_pr_and_route_review(
             _disp.stop_task_worker(task_id, cursor)
             _disp._remove_worktree(workspace_path, repo_path)
             _disp._delete_remote_branch(task_id, repo_path)
+            now = _elapsed_now(base_now, poll_mono)
+            meta = _disp._mark_task_session_ended(
+                meta, now, "finished", task_id=task_id
+            )
+            meta.pop("worker_pid", None)
+            meta.pop("session_id", None)
+            meta.pop("started_at", None)
             meta.pop("blocked_reason", None)
             meta.pop("blocked_reason_type", None)
             cursor.execute(
@@ -1599,6 +1659,13 @@ def _poll_pr_and_route_review(
             _disp.stop_task_worker(task_id, cursor)
             _disp._remove_worktree(workspace_path, repo_path)
             _disp._delete_remote_branch(task_id, repo_path)
+            now = _elapsed_now(base_now, poll_mono)
+            meta = _disp._mark_task_session_ended(
+                meta, now, "finished", task_id=task_id
+            )
+            meta.pop("worker_pid", None)
+            meta.pop("session_id", None)
+            meta.pop("started_at", None)
             meta.pop("blocked_reason", None)
             meta.pop("blocked_reason_type", None)
             cursor.execute(
@@ -1655,6 +1722,42 @@ def _poll_pr_and_route_review(
                     max_conflict_retries,
                 )
             else:
+                # Mark any already-posted PR review comments as processed before
+                # routing to conflict resolution so a pre-conflict "changes
+                # requested — merge conflict" review cannot be replayed after
+                # the conflict is resolved and the next review round approves.
+                try:
+                    pre_conflict_reviewers = _resolve_additional_reviewer_usernames(
+                        cursor, row, board_slug
+                    )
+                    pre_conflict_comments = _disp.fetch_pr_review_comments(
+                        repo_path=repo_path,
+                        pr_url=current_pr_url,
+                        task_id=task_id,
+                        pr_data=pr_data,
+                        additional_reviewer_usernames=pre_conflict_reviewers,
+                    )
+                    if pre_conflict_comments:
+                        seen_ids = set(
+                            task_meta.get("processed_review_comment_ids", [])
+                        )
+                        before_len = len(seen_ids)
+                        for c in pre_conflict_comments:
+                            if c.get("comment_id"):
+                                seen_ids.add(c["comment_id"])
+                        if len(seen_ids) != before_len:
+                            task_meta["processed_review_comment_ids"] = list(seen_ids)
+                            cursor.execute(
+                                "UPDATE tasks SET metadata = ? WHERE id = ?",
+                                (json.dumps(task_meta), task_id),
+                            )
+                except Exception as _cmt_err:
+                    _log.debug(
+                        "Failed to snapshot pre-conflict review comments for %s: %s",
+                        task_id,
+                        _cmt_err,
+                    )
+                now = _elapsed_now(base_now, poll_mono)
                 _disp._handle_pr_conflict_from_github(
                     cursor,
                     task_id,
@@ -1690,37 +1793,9 @@ def _poll_pr_and_route_review(
             pass
 
         processed_cmt_ids = set(task_meta.get("processed_review_comment_ids", []))
-        additional_reviewer_usernames: set[str] = set()
-        if board_slug:
-            try:
-                task_repo_alias = (
-                    row["repo_alias"].strip()
-                    if ("repo_alias" in row.keys() and row["repo_alias"])
-                    else None
-                )
-                if task_repo_alias:
-                    repo_row = cursor.execute(
-                        "SELECT additional_reviewer_usernames FROM board_repositories WHERE board_slug = ? AND repo_alias = ?",
-                        (board_slug, task_repo_alias),
-                    ).fetchone()
-                    if repo_row and repo_row[0]:
-                        additional_reviewer_usernames = set(json.loads(repo_row[0]))
-                else:
-                    repo_rows = cursor.execute(
-                        "SELECT additional_reviewer_usernames FROM board_repositories WHERE board_slug = ?",
-                        (board_slug,),
-                    ).fetchall()
-                    for r in repo_rows:
-                        if r and r[0]:
-                            try:
-                                additional_reviewer_usernames.update(json.loads(r[0]))
-                            except Exception:
-                                pass
-            except (TypeError, ValueError, json.JSONDecodeError):
-                _log.warning(
-                    "Ignoring malformed additional reviewer allowlist for board %s",
-                    board_slug,
-                )
+        additional_reviewer_usernames = _resolve_additional_reviewer_usernames(
+            cursor, row, board_slug
+        )
         all_pr_comments = _disp.fetch_pr_review_comments(
             repo_path=repo_path,
             pr_url=current_pr_url,
@@ -1752,6 +1827,38 @@ def _poll_pr_and_route_review(
         # that crashes before signaling self-heals
         # via the worker retry budget.
         blocked_type = str(task_meta.get("blocked_reason_type") or "human-gate")
+
+        # Defense in depth: if the AI reviewer explicitly signaled `approved`
+        # and posted a newer `[AI:...]` approval comment, ignore any strictly
+        # older `[AI:...]` comment (e.g. a stale pre-conflict review comment
+        # that survived a transient fetch failure). Human comments are never
+        # suppressed.
+        if (
+            blocked_type == "approved"
+            and decision != "CHANGES_REQUESTED"
+            and actionable_comments
+        ):
+            ai_approval_times = [
+                str(c.get("created_at") or "")
+                for c in new_pr_comments
+                if str(c.get("body") or "").strip().startswith("[AI:")
+                and _disp.is_reviewer_approval_comment(
+                    c.get("body") or "", c.get("state")
+                )
+                and str(c.get("created_at") or "")
+            ]
+            if ai_approval_times:
+                latest_ai_approval_ts = max(ai_approval_times)
+                actionable_comments = [
+                    c
+                    for c in actionable_comments
+                    if not (
+                        str(c.get("body") or "").strip().startswith("[AI:")
+                        and str(c.get("created_at") or "")
+                        and str(c.get("created_at") or "") < latest_ai_approval_ts
+                    )
+                ]
+
         has_actionable_feedback = (
             decision == "CHANGES_REQUESTED"
             or blocked_type == "changes-requested"
@@ -1874,6 +1981,13 @@ def _poll_pr_and_route_review(
 
             _disp.stop_task_worker(task_id, cursor)
             _disp._remove_worktree(workspace_path, repo_path)
+            now = _elapsed_now(base_now, poll_mono)
+            task_meta = _disp._mark_task_session_ended(
+                task_meta, now, "finished", task_id=task_id
+            )
+            task_meta.pop("worker_pid", None)
+            task_meta.pop("session_id", None)
+            task_meta.pop("started_at", None)
 
             if review_round >= max_review_rounds:
                 commit_tag = (
@@ -2023,6 +2137,7 @@ def _poll_pr_and_route_review(
                 merged, merge_msg = _disp.attempt_pr_automerge(
                     current_pr_url, repo_path
                 )
+                now = _elapsed_now(base_now, poll_mono)
                 if merged:
                     log_step_state(
                         "pr_poll",
@@ -2033,6 +2148,12 @@ def _poll_pr_and_route_review(
                     _disp.stop_task_worker(task_id, cursor)
                     _disp._remove_worktree(workspace_path, repo_path)
                     _disp._delete_remote_branch(task_id, repo_path)
+                    task_meta = _disp._mark_task_session_ended(
+                        task_meta, now, "finished", task_id=task_id
+                    )
+                    task_meta.pop("worker_pid", None)
+                    task_meta.pop("session_id", None)
+                    task_meta.pop("started_at", None)
                     task_meta.pop("blocked_reason", None)
                     task_meta.pop("blocked_reason_type", None)
                     cursor.execute(
@@ -2066,6 +2187,12 @@ def _poll_pr_and_route_review(
 
                     _disp.stop_task_worker(task_id, cursor)
                     _disp._remove_worktree(workspace_path, repo_path)
+                    task_meta = _disp._mark_task_session_ended(
+                        task_meta, now, "finished", task_id=task_id
+                    )
+                    task_meta.pop("worker_pid", None)
+                    task_meta.pop("session_id", None)
+                    task_meta.pop("started_at", None)
                     cursor.execute(
                         "UPDATE tasks SET assignee = 'human', status = 'blocked', metadata = ?, workspace_path = NULL, updated_at = ? WHERE id = ?",
                         (
@@ -2113,6 +2240,13 @@ def _poll_pr_and_route_review(
 
             _disp.stop_task_worker(task_id, cursor)
             _disp._remove_worktree(workspace_path, repo_path)
+            now = _elapsed_now(base_now, poll_mono)
+            task_meta = _disp._mark_task_session_ended(
+                task_meta, now, "finished", task_id=task_id
+            )
+            task_meta.pop("worker_pid", None)
+            task_meta.pop("session_id", None)
+            task_meta.pop("started_at", None)
             # Awaiting-human-merge state lives in
             # assignee/status only (assignee=human
             # + blocked); titles carry no state.
@@ -2222,6 +2356,8 @@ def _package_and_open_pr(
     title = row["title"]
     assignee = row["assignee"]
     had_conflict = False
+    base_now = now
+    pkg_mono = time.monotonic()
     steps = StepTracker(task_id)
     try:
         steps.start("package.precheck", f"worktree={workspace_path}")
@@ -2321,6 +2457,7 @@ def _package_and_open_pr(
             Path(workspace_path),
             conn_or_cursor=cursor,
         )
+        now = _elapsed_now(base_now, pkg_mono)
         if not precommit_ok:
             _log.warning(
                 "Task %s deterministic precommit check failed (code %s): %s",
@@ -2649,6 +2786,7 @@ def _package_and_open_pr(
         steps.start("package.route_reviewer")
         _disp.stop_task_worker(task_id, cursor)
         _disp._remove_worktree(workspace_path, repo_path)
+        now = _elapsed_now(base_now, pkg_mono)
 
         meta = {}
         try:
@@ -2659,6 +2797,8 @@ def _package_and_open_pr(
                 meta.pop("conflict_retries", None)
         except Exception:
             pass
+
+        meta = _disp._mark_task_session_ended(meta, now, "finished", task_id=task_id)
 
         for key in (
             "worker_pid",
@@ -2734,6 +2874,7 @@ def _package_and_open_pr(
         steps.end("ok", f"routed to reviewer: {pr_url}")
         return True
     except subprocess.CalledProcessError as e:
+        now = _elapsed_now(base_now, pkg_mono)
         parts: list[str] = []
         for raw in (e.stderr, e.output):
             if not raw:
@@ -2754,9 +2895,17 @@ def _package_and_open_pr(
             )
             _disp.stop_task_worker(task_id, cursor)
             _disp._remove_worktree(workspace_path, repo_path)
+            done_meta = dict(meta or {})
+            done_meta = _disp._mark_task_session_ended(
+                done_meta, now, "finished", task_id=task_id
+            )
+            done_meta.pop("worker_pid", None)
+            done_meta.pop("session_id", None)
+            done_meta.pop("started_at", None)
+            done_meta.pop("awaiting_pr", None)
             cursor.execute(
-                "UPDATE tasks SET workspace_path = NULL, status = 'done', updated_at = ? WHERE id = ?",
-                (now, task_id),
+                "UPDATE tasks SET workspace_path = NULL, status = 'done', metadata = ?, updated_at = ? WHERE id = ?",
+                (json.dumps(done_meta), now, task_id),
             )
             if had_conflict:
                 cursor.execute(
@@ -2773,6 +2922,7 @@ def _package_and_open_pr(
             _handle_packaging_failure(cursor, conn, task_id, err_msg, now, meta)
         return False
     except subprocess.TimeoutExpired as e:
+        now = _elapsed_now(base_now, pkg_mono)
         steps.end("error", f"timeout after {e.timeout}s: {e.cmd}")
         err_msg = f"Timed out after {e.timeout}s executing: {e.cmd}"
         _log.warning(
@@ -2784,6 +2934,7 @@ def _package_and_open_pr(
         _handle_packaging_failure(cursor, conn, task_id, err_msg, now, meta)
         return False
     except Exception as e:
+        now = _elapsed_now(base_now, pkg_mono)
         steps.end("error", f"{type(e).__name__}: {e}")
         _log.warning("Task %s commit/PR failed: %s", task_id, e)
         _handle_packaging_failure(cursor, conn, task_id, str(e), now, meta)
@@ -2847,6 +2998,10 @@ def _finalize_terminal_done(
             "INSERT INTO task_activity (task_id, actor, action, details, created_at) VALUES (?, 'dispatcher', 'manual_done', 'Task manually closed by human; PR closed and remote branch deleted', ?)",
             (task_id, now),
         )
+    meta = _disp._mark_task_session_ended(meta, now, "finished", task_id=task_id)
+    meta.pop("worker_pid", None)
+    meta.pop("session_id", None)
+    meta.pop("started_at", None)
     cursor.execute(
         "UPDATE tasks SET workspace_path = NULL, metadata = ?, updated_at = ? WHERE id = ?",
         (json.dumps(meta), now, task_id),
