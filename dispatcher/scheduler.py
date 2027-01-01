@@ -449,12 +449,14 @@ def run_dispatch_cycle(
                                 "dispatch",
                                 task_id,
                                 "failed",
-                                f"could not setup worktree for {assignee}",
+                                f"could not setup worktree for {assignee} (repository not cloned or auto-clone failed)",
                             )
                             _log.error(
-                                "Task %s dispatch aborted: could not provision worktree for %s",
+                                "Task %s dispatch aborted: could not provision worktree for %s (check that board '%s' repo '%s' is cloned locally or click 'Clone Now' in Dashboard)",
                                 task_id,
                                 assignee,
+                                board_slug or "",
+                                repo_alias or "",
                             )
                             continue
 
@@ -497,8 +499,17 @@ def run_dispatch_cycle(
                                         repo_alias=repo_alias,
                                     )
                                     if repo_for_task and repo_for_task.exists():
+                                        _pre_skip_ci = _disp.get_board_skip_ci_commits(
+                                            cursor, board_slug
+                                        )
                                         merged_ok, conflict_files, merge_err = (
                                             _disp.pull_and_merge_main(
+                                                Path(workspace_path),
+                                                repo_for_task,
+                                                skip_ci=True,
+                                            )
+                                            if _pre_skip_ci
+                                            else _disp.pull_and_merge_main(
                                                 Path(workspace_path), repo_for_task
                                             )
                                         )
@@ -2134,8 +2145,11 @@ def _poll_pr_and_route_review(
             automerge_active = _disp.is_task_automerge_enabled(task_dict, board_dict)
 
             if automerge_active:
-                merged, merge_msg = _disp.attempt_pr_automerge(
-                    current_pr_url, repo_path
+                _merge_skip_ci = _disp.get_board_skip_ci_commits(cursor, board_slug)
+                merged, merge_msg = (
+                    _disp.attempt_pr_automerge(current_pr_url, repo_path, skip_ci=True)
+                    if _merge_skip_ci
+                    else _disp.attempt_pr_automerge(current_pr_url, repo_path)
                 )
                 now = _elapsed_now(base_now, poll_mono)
                 if merged:
@@ -2552,6 +2566,7 @@ def _package_and_open_pr(
             conn.commit()
 
         steps.start("package.commit")
+        skip_ci = _disp.get_board_skip_ci_commits(cursor, board_slug)
         subject, commit_body = _disp.format_conventional_message(title, task_id)
         status_res = subprocess.run(
             ["git", "status", "--porcelain"],
@@ -2570,15 +2585,26 @@ def _package_and_open_pr(
             )
             commit_cmd = ["git", "commit", "--no-verify"]
             if is_merging:
+                merge_commit_body = f"Task: {task_id}\n\n{title}"
+                if skip_ci and "[skip ci]" not in merge_commit_body.lower():
+                    merge_commit_body = f"{merge_commit_body}\n\n[skip ci]"
                 commit_cmd.extend(
                     [
                         "-m",
                         "fix(merge): resolve merge conflicts with main",
                         "-m",
-                        f"Task: {task_id}\n\n{title}",
+                        merge_commit_body,
                     ]
                 )
             else:
+                if (
+                    skip_ci
+                    and "[skip ci]" not in subject.lower()
+                    and "[skip ci]" not in commit_body.lower()
+                ):
+                    commit_body = (
+                        f"{commit_body}\n\n[skip ci]" if commit_body else "[skip ci]"
+                    )
                 commit_cmd.extend(["-m", subject, "-m", commit_body])
             subprocess.run(
                 commit_cmd,
@@ -2590,8 +2616,17 @@ def _package_and_open_pr(
             )
 
         steps.start("package.merge", f"target={target_branch or 'default'}")
-        merged_ok, conflict_files, merge_err = _disp.pull_and_merge_main(
-            Path(workspace_path), repo_path, default_branch=target_branch or None
+        merged_ok, conflict_files, merge_err = (
+            _disp.pull_and_merge_main(
+                Path(workspace_path),
+                repo_path,
+                default_branch=target_branch or None,
+                skip_ci=True,
+            )
+            if skip_ci
+            else _disp.pull_and_merge_main(
+                Path(workspace_path), repo_path, default_branch=target_branch or None
+            )
         )
         if not merged_ok:
             _log.warning(

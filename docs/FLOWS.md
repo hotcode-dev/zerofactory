@@ -75,10 +75,12 @@ Zero Factory organizes work into **Project Boards** that contain one or more equ
   - `max_concurrent_running`: Caps concurrent active tasks for this project (default 1).
   - `auto_record_memory`: Automatic convention & gotcha extraction toggle.
   - `auto_egm_enabled`: Opt-in flag (`0`/`1`, default `0`) enabling creation-time Auto EGM routing for new non-external `triage` tasks while board EGM WIP `< 2`.
+  - `skip_ci_commits`: Opt-in flag (`0`/`1`, default `0`, migration `0010_board_skip_ci_commits.sql`) appending `[skip ci]` to builder commits, branch-sync merges, and squash auto-merges so autonomous PR traffic does not spam GitHub Actions.
   - `enabled`: Active/paused flag (`1`/`0`, default `1`). Setting `enabled=0` (via Dashboard or `hermes zerofactory board disable <slug>`) immediately stops running task workers and background scans, skips the board across all dispatcher/cron/OpenWiki cycles, and hides its tasks from the **All Boards** view and its per-board jobs from **Cron** without deleting tasks, memories, or configuration.
 - **Equal Peer Repositories (`board_repositories`)**:
   - Each repository is an equal first-class peer (`board_slug`, `repo_alias`, `git_url`, `target_branch`, `additional_reviewer_usernames`).
   - Every repository features independent configuration: custom target branch (default `main`), trusted reviewers, independent precommit verification (`.zerofactory/precommit.sh`), opt-in worktree pre-start bootstrap (`.zerofactory/prestart.sh`), independent OpenWiki machine-readable docs (`openwiki/`), and GitHub issue templates.
+  - Repositories are auto-cloned into `~/.zerofactory/workspaces/<board_slug>/repos/<repo_alias>` when a board or repository is created/updated (and on-demand during `worktree.setup_worktree` if missing, unless disabled via `ZEROFACTORY_SKIP_GIT` / `ZEROFACTORY_SKIP_CLONE` / `ZEROFACTORY_AUTO_CLONE=0`). Read-only `GET /boards` endpoints never trigger clones; they expose per-repo `is_cloned` / `local_path` and board-level `uncloned_repositories` so the Dashboard displays a **Repository Not Cloned Locally** warning banner with a one-click **Clone Now** action whenever a clone is missing or failed.
   - Tasks declare both `board_slug` and `repo_alias`. Sibling repositories on the board check out side-by-side in workspaces for cross-repo inspection.
 
 ### 2.2 Statuses, 4 Actor-Based UI Columns & 13 Stages
@@ -589,7 +591,7 @@ All spawned task workers, improvement scanners, and PO ideation runs uniformly u
 | `ZEROFACTORY_SKIP_PRECOMMIT_SETUP` | unset | skip auto precommit-setup task on board create |
 | `ZEROFACTORY_SKIP_GH_API` | unset | skip GitHub API calls |
 
-- **Storage & Migrations**: Backed by embedded SQLite (`kanban.db` / `zerofactory.db`) in WAL mode. Schema is managed via ordered migrations (`migrations/0001_initial_schema.sql` through `migrations/0007_drop_cron_registry.sql`).
-- **Board Settings (`boards`)**: `slug`, `description` (product goals for PO Ideation), `architecture`, `max_concurrent_running`, `auto_record_memory`, `automerge`, `quality_mode`, `auto_egm_enabled`, `enabled`.
+- **Storage & Migrations**: Backed by embedded SQLite (`kanban.db` / `zerofactory.db`) in WAL mode. Schema is managed via ordered migrations (`migrations/0001_initial_schema.sql` through `migrations/0010_board_skip_ci_commits.sql`).
+- **Board Settings (`boards`)**: `slug`, `description` (product goals for PO Ideation), `architecture`, `max_concurrent_running`, `auto_record_memory`, `automerge`, `quality_mode`, `auto_egm_enabled`, `skip_ci_commits`, `enabled`.
 - **Repository Settings (`board_repositories`)**: `repo_alias`, `git_url`, `target_branch`, `additional_reviewer_usernames`.
 - **Global Settings (dashboard)**: `max_active_tasks`, `max_concurrent_llm_workers`, `max_turns`, `done_archive_days`, timeouts (`task_timeout_seconds`, `inactivity_timeout_seconds`, `precommit_timeout_seconds`), auto-record memory, auto-start dispatcher, and auto-create GitHub issues (summary & analytics cron toggles/windows live in **Cron**).

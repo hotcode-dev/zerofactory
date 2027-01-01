@@ -158,6 +158,21 @@ export function EditBoardModal(props) {
                       "span",
                       { className: "text-[11px] text-slate-400 bg-slate-800/80 px-2 py-0.5 rounded font-mono" },
                       "branch: " + (r.target_branch || "main")
+                    ),
+                    r.git_url && typeof r.is_cloned === "boolean" &&
+                    React.createElement(
+                      "span",
+                      {
+                        className:
+                          "text-[10px] font-semibold px-2 py-0.5 rounded border " +
+                          (r.is_cloned
+                            ? "bg-emerald-950/80 text-emerald-300 border-emerald-800/60"
+                            : "bg-rose-950/80 text-rose-300 border-rose-700/70"),
+                        title: r.is_cloned
+                          ? "Local clone present" + (r.local_path ? " at " + r.local_path : "")
+                          : "Repository is not cloned locally yet — tasks cannot be dispatched until cloned"
+                      },
+                      r.is_cloned ? "Cloned ✓" : "Not Cloned ⚠️"
                     )
                   ),
                   repos.length > 1 &&
@@ -201,7 +216,9 @@ export function EditBoardModal(props) {
                         onClick: () => handleTestClone(r.git_url, editBoardForm.slug, r.repo_alias),
                         className: "text-[11px] font-medium text-indigo-400 hover:text-indigo-300 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center gap-1 transition-colors"
                       },
-                      isTestingClone ? "Testing..." : "🧪 Test Clone"
+                      isTestingClone
+                        ? (r.is_cloned === false ? "Cloning..." : "Testing...")
+                        : (r.is_cloned === false ? "⬇️ Clone Now" : "🧪 Test Clone")
                     )
                   ),
                   React.createElement("input", {
@@ -412,6 +429,20 @@ export function EditBoardModal(props) {
             })
           ),
 
+          cloneTestResult &&
+            React.createElement(
+              "div",
+              {
+                className: `text-[11px] px-2.5 py-1.5 rounded border flex items-start gap-1.5 ${
+                  cloneTestResult.ok
+                    ? "bg-emerald-950/40 border-emerald-800/60 text-emerald-300"
+                    : "bg-rose-950/40 border-rose-800/60 text-rose-300"
+                }`
+              },
+              React.createElement("span", { className: "shrink-0 font-bold" }, cloneTestResult.ok ? "✓" : "✕"),
+              React.createElement("span", { className: "break-all" }, cloneTestResult.message)
+            ),
+
           // Add New Repository Card
           React.createElement(
             "div",
@@ -616,6 +647,33 @@ export function EditBoardModal(props) {
             "div",
             { className: "p-2 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] leading-relaxed" },
             "⚠️ Warning: Auto-merge directly merges to target branch once approved. Ensure repository has comprehensive automated tests in .zerofactory/precommit.sh."
+          )
+        ),
+
+        // Skip CI on Autonomous Commits
+        React.createElement(
+          "div",
+          { className: "pt-2 border-t border-slate-800/60 flex flex-col gap-1.5" },
+          React.createElement(
+            "div",
+            { className: "flex flex-wrap items-center justify-between gap-1" },
+            React.createElement(
+              "div",
+              null,
+              React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "🔇 Skip CI on Autonomous Commits ([skip ci])"),
+              React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Append [skip ci] to builder commits, branch-sync merges, and squash auto-merges to avoid GitHub Actions spam.")
+            ),
+            React.createElement("input", {
+              type: "checkbox",
+              className: "h-4 w-4 rounded border-slate-700 bg-slate-950 text-indigo-600 focus:ring-indigo-500 cursor-pointer",
+              checked: Boolean(editBoardForm.skip_ci_commits),
+              onChange: (e) => setEditBoardForm({ ...editBoardForm, skip_ci_commits: e.target.checked })
+            })
+          ),
+          Boolean(editBoardForm.skip_ci_commits) && React.createElement(
+            "div",
+            { className: "p-2 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] leading-relaxed" },
+            "ℹ️ Tip: Pair with a nightly scheduled CI workflow so clean-runner checks still run periodically. Avoid if branch protection requires status checks on every PR."
           )
         ),
 

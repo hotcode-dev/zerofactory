@@ -667,6 +667,55 @@ def test_board_auto_egm_enabled_lifecycle_and_partial_patch(api_client: TestClie
     assert list_by_slug[slug_on]["auto_egm_enabled"] is False
 
 
+def test_board_skip_ci_commits_lifecycle_and_partial_patch(api_client: TestClient):
+    """POST /boards persists skip_ci_commits (default False), and partial PATCH preserves it when omitted."""
+    c_default = api_client.post(
+        "/api/plugins/zerofactory/boards",
+        json={"git_url": "https://github.com/skipci/default-off.git"},
+    )
+    assert c_default.status_code == 200
+    assert c_default.json()["skip_ci_commits"] is False
+    slug_off = c_default.json()["slug"]
+
+    c_on = api_client.post(
+        "/api/plugins/zerofactory/boards",
+        json={
+            "git_url": "https://github.com/skipci/enabled-on.git",
+            "skip_ci_commits": True,
+        },
+    )
+    assert c_on.status_code == 200
+    assert c_on.json()["skip_ci_commits"] is True
+    slug_on = c_on.json()["slug"]
+
+    g_on = api_client.get(f"/api/plugins/zerofactory/boards/{slug_on}")
+    assert g_on.status_code == 200
+    assert g_on.json()["board"]["skip_ci_commits"] is True
+
+    # Partial PATCH updating only description must NOT reset skip_ci_commits
+    p_desc = api_client.patch(
+        f"/api/plugins/zerofactory/boards/{slug_on}",
+        json={"description": "Updated goals"},
+    )
+    assert p_desc.status_code == 200
+    assert p_desc.json()["board"]["skip_ci_commits"] is True
+
+    # Explicit toggle off persists
+    p_off = api_client.patch(
+        f"/api/plugins/zerofactory/boards/{slug_on}",
+        json={"skip_ci_commits": False},
+    )
+    assert p_off.status_code == 200
+    assert p_off.json()["board"]["skip_ci_commits"] is False
+
+    list_by_slug = {
+        b["slug"]: b
+        for b in api_client.get("/api/plugins/zerofactory/boards").json()["boards"]
+    }
+    assert list_by_slug[slug_off]["skip_ci_commits"] is False
+    assert list_by_slug[slug_on]["skip_ci_commits"] is False
+
+
 def test_delete_board_kills_background_jobs_and_cleans_po_settings(
     api_client: TestClient, monkeypatch
 ):
@@ -717,3 +766,84 @@ def test_delete_board_kills_background_jobs_and_cleans_po_settings(
             ).fetchall()
         ]
     assert remaining == []
+
+
+def test_board_create_auto_clones_and_reports_clone_status(
+    api_client: TestClient, tmp_path, monkeypatch
+):
+    """POST /boards auto-clones missing repos; GET /boards reports is_cloned/uncloned_repositories without cloning."""
+    workspaces = tmp_path / "workspaces"
+    monkeypatch.setenv("ZEROFACTORY_WORKSPACES_DIR", str(workspaces))
+    monkeypatch.delenv("ZEROFACTORY_SKIP_GIT", raising=False)
+    monkeypatch.delenv("ZEROFACTORY_SKIP_CLONE", raising=False)
+    monkeypatch.delenv("ZEROFACTORY_AUTO_CLONE", raising=False)
+
+    # Create a real local git repository to clone via file:// URL
+    src_repo = tmp_path / "origin_demo"
+    src_repo.mkdir()
+    subprocess.run(
+        ["git", "init", "-b", "main"], cwd=src_repo, check=True, capture_output=True
+    )
+    subprocess.run(
+        ["git", "config", "user.email", "test@test.com"], cwd=src_repo, check=True
+    )
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=src_repo, check=True)
+    (src_repo / "README.md").write_text("demo")
+    subprocess.run(["git", "add", "."], cwd=src_repo, check=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=src_repo, check=True)
+
+    # 1. Board creation auto-clones the repo cleanly
+    ok_res = api_client.post(
+        "/api/plugins/zerofactory/boards",
+        json={
+            "slug": "auto-cloned-board",
+            "git_url": f"file://{src_repo}",
+            "auto_setup_precommit": False,
+        },
+    )
+    assert ok_res.status_code == 200
+    ok_data = ok_res.json()
+    assert ok_data["ok"] is True
+    assert "clone_warnings" not in ok_data
+
+    board_res = api_client.get("/api/plugins/zerofactory/boards/auto-cloned-board")
+    assert board_res.status_code == 200
+    board_obj = board_res.json()["board"]
+    assert board_obj["uncloned_repositories"] == []
+    assert board_obj["repositories"][0]["is_cloned"] is True
+    assert board_obj["repositories"][0]["local_path"] is not None
+
+    # 2. Failed auto-clone returns clone_warnings and marks repo uncloned in GET /boards
+    bad_res = api_client.post(
+        "/api/plugins/zerofactory/boards",
+        json={
+            "slug": "uncloned-board",
+            "git_url": f"file://{tmp_path / 'missing-origin'}",
+            "auto_setup_precommit": False,
+        },
+    )
+    assert bad_res.status_code == 200
+    bad_data = bad_res.json()
+    assert bad_data["ok"] is True
+    assert len(bad_data.get("clone_warnings") or []) == 1
+
+    # GET /boards must remain strictly read-only (no git clone) and report uncloned status
+    clone_calls: list[list[str]] = []
+    real_run = subprocess.run
+
+    def spy_run(cmd, *args, **kwargs):
+        if isinstance(cmd, list) and len(cmd) >= 2 and cmd[1] == "clone":
+            clone_calls.append(cmd)
+        return real_run(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", spy_run)
+    list_res = api_client.get("/api/plugins/zerofactory/boards")
+    assert list_res.status_code == 200
+    assert not clone_calls
+    boards_by_slug = {b["slug"]: b for b in list_res.json()["boards"]}
+    uncloned_board = boards_by_slug["uncloned-board"]
+    assert uncloned_board["repositories"][0]["is_cloned"] is False
+    assert uncloned_board["repositories"][0]["local_path"] is None
+    assert uncloned_board["uncloned_repositories"] == [
+        uncloned_board["repositories"][0]["repo_alias"]
+    ]

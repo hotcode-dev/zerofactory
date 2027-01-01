@@ -1312,9 +1312,15 @@ def register(ctx: Any):
             default=None,
             help="Enable or disable creation-time Auto EGM routing for new non-external triage tasks",
         )
+        p_bcreate.add_argument(
+            "--skip-ci",
+            choices=["on", "off"],
+            default=None,
+            help="Append [skip ci] to autonomous commits, branch-sync merges, and squash auto-merges",
+        )
         p_bupdate = board_subs.add_parser(
             "update",
-            help="Update board configuration (description, target-branch, architecture, quality-mode, auto-egm)",
+            help="Update board configuration (description, target-branch, architecture, quality-mode, auto-egm, skip-ci)",
         )
         p_bupdate.add_argument("slug", help="Board slug to update")
         p_bupdate.add_argument(
@@ -1339,6 +1345,12 @@ def register(ctx: Any):
             choices=["on", "off"],
             default=None,
             help="Enable or disable creation-time Auto EGM routing for new non-external triage tasks",
+        )
+        p_bupdate.add_argument(
+            "--skip-ci",
+            choices=["on", "off"],
+            default=None,
+            help="Append [skip ci] to autonomous commits, branch-sync merges, and squash auto-merges",
         )
 
         p_bdisable = board_subs.add_parser(
@@ -2756,6 +2768,7 @@ def register(ctx: Any):
                 print()
             elif b_act == "create":
                 auto_egm_arg = getattr(args, "auto_egm", None)
+                skip_ci_arg = getattr(args, "skip_ci", None)
                 req = BoardCreate(
                     slug=getattr(args, "slug", None),
                     git_url=args.git_url,
@@ -2768,6 +2781,9 @@ def register(ctx: Any):
                     auto_egm_enabled=(auto_egm_arg == "on")
                     if auto_egm_arg is not None
                     else None,
+                    skip_ci_commits=(skip_ci_arg == "on")
+                    if skip_ci_arg is not None
+                    else False,
                 )
                 res = _create_board(req)
                 slug = res.get("slug")
@@ -2798,6 +2814,8 @@ def register(ctx: Any):
                     up_kwargs["quality_mode"] = args.quality_mode
                 if getattr(args, "auto_egm", None) is not None:
                     up_kwargs["auto_egm_enabled"] = args.auto_egm == "on"
+                if getattr(args, "skip_ci", None) is not None:
+                    up_kwargs["skip_ci_commits"] = args.skip_ci == "on"
                 res = _update_board(args.slug, _BoardUpdate(**up_kwargs))
                 print(f"✓ Updated board '{args.slug}'.")
             elif b_act == "disable":

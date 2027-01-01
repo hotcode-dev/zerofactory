@@ -183,6 +183,26 @@ def get_board_auto_egm_enabled(conn_or_cursor: Any, board_slug: str | None) -> b
     return False
 
 
+def get_board_skip_ci_commits(conn_or_cursor: Any, board_slug: str | None) -> bool:
+    """Safely look up ``boards.skip_ci_commits`` with minimal-DB fallback to ``False``."""
+    if not board_slug or conn_or_cursor is None:
+        return False
+    try:
+        row = conn_or_cursor.execute(
+            "SELECT skip_ci_commits FROM boards WHERE slug = ?",
+            (board_slug,),
+        ).fetchone()
+        if row is not None:
+            try:
+                val = row["skip_ci_commits"]
+            except Exception:
+                val = row[0]
+            return bool(val)
+    except Exception:
+        pass
+    return False
+
+
 def is_board_enabled(conn_or_cursor: Any, board_slug: str | None) -> bool:
     """Safely look up ``boards.enabled`` with minimal-DB fallback to ``True``."""
     if not board_slug or conn_or_cursor is None:

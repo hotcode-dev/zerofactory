@@ -414,7 +414,11 @@ def clean_stale_git_locks(
 
 
 def pull_and_merge_main(
-    workspace_path: Path, repo_path: Path, default_branch: str | None = None
+    workspace_path: Path,
+    repo_path: Path,
+    default_branch: str | None = None,
+    *,
+    skip_ci: bool = False,
 ) -> tuple[bool, list[str], str]:
     """Pull and merge latest default branch (e.g. main) into the worktree branch.
 
@@ -446,8 +450,21 @@ def pull_and_merge_main(
                 f"Worktree has in-progress merge with unresolved conflicts: {', '.join(existing_conflicts)}",
             )
         # All conflicts resolved, conclude the merge before proceeding
+        conclude_cmd = (
+            [
+                "git",
+                "commit",
+                "--no-verify",
+                "-m",
+                f"Merge branch '{default_branch}' into task branch",
+                "-m",
+                "[skip ci]",
+            ]
+            if skip_ci
+            else ["git", "commit", "--no-edit", "--no-verify"]
+        )
         commit_res = subprocess.run(
-            ["git", "commit", "--no-edit", "--no-verify"],
+            conclude_cmd,
             cwd=str(workspace_path),
             capture_output=True,
             text=True,
@@ -503,6 +520,8 @@ def pull_and_merge_main(
         "-m",
         f"Merge branch '{target_ref}' into task branch",
     ]
+    if skip_ci:
+        merge_cmd.extend(["-m", "[skip ci]"])
     merge_res = subprocess.run(
         merge_cmd, cwd=str(workspace_path), capture_output=True, text=True, timeout=15
     )

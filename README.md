@@ -81,6 +81,7 @@ hermes zerofactory setup --unattended
 hermes zerofactory board create https://github.com/<owner>/<repo>.git --slug my-app
 hermes zerofactory setup-repo --board my-app
 ```
+*(Repositories are auto-cloned into `~/.zerofactory/workspaces/<board>/repos/` on creation and on-demand during worktree setup; if a clone fails due to auth or network issues, the Dashboard surfaces a **Repository Not Cloned Locally** banner with a one-click **Clone Now** button.)*
 
 ### 4. Start the Dispatcher & Kanban UI
 Start the dispatcher in one terminal (or enable `auto_start_dispatcher` in Settings):
@@ -118,8 +119,8 @@ hermes zerofactory stop [--workers]                 # Stop standalone dispatcher
 
 # Boards & Tooling
 hermes zerofactory board list
-hermes zerofactory board create <git_url> [--slug <slug>] [--target-branch <branch>] [--setup-precommit] [--setup-prestart] [--quality-mode default|thorough] [--auto-egm on|off]
-hermes zerofactory board update <slug> [--quality-mode default|thorough] [--auto-egm on|off]
+hermes zerofactory board create <git_url> [--slug <slug>] [--target-branch <branch>] [--setup-precommit] [--setup-prestart] [--quality-mode default|thorough] [--auto-egm on|off] [--skip-ci on|off]
+hermes zerofactory board update <slug> [--quality-mode default|thorough] [--auto-egm on|off] [--skip-ci on|off]
 hermes zerofactory board disable <slug>             # Pause automation & stop running workers
 hermes zerofactory board enable <slug>              # Resume a paused board
 hermes zerofactory setup-repo --board <slug>        # Generate .zerofactory/precommit.sh

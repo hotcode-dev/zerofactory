@@ -586,6 +586,8 @@ def is_task_automerge_enabled(
 def attempt_pr_automerge(
     pr_url: str,
     repo_path: Path,
+    *,
+    skip_ci: bool = False,
 ) -> tuple[bool, str]:
     """Execute GitHub auto-merge using the GitHub CLI (gh).
 
@@ -594,7 +596,8 @@ def attempt_pr_automerge(
     ``git branch -D`` fails after already merging on GitHub; callers remove the
     worktree and delete the remote/local branch afterward). If status checks or
     reviews are required/pending, attempts ``--auto --squash`` so GitHub handles
-    merging when CI passes.
+    merging when CI passes. When ``skip_ci`` is True, passes ``--body "[skip ci]"``
+    so the resulting squash commit on the target branch skips GitHub Actions.
 
     Returns (success: bool, message: str).
     """
@@ -606,8 +609,11 @@ def attempt_pr_automerge(
 
     # 1. Attempt immediate squash merge (do not pass --delete-branch: local
     # worktree checkout causes `git branch -D` to fail after remote merge).
+    merge_cmd = ["gh", "pr", "merge", pr_url, "--squash"]
+    if skip_ci:
+        merge_cmd.extend(["--body", "[skip ci]"])
     res = subprocess.run(
-        ["gh", "pr", "merge", pr_url, "--squash"],
+        merge_cmd,
         cwd=str(repo_path),
         capture_output=True,
         text=True,
@@ -624,8 +630,11 @@ def attempt_pr_automerge(
         kw in err_lower
         for kw in ("status check", "required", "behind", "in progress", "pending")
     ):
+        auto_cmd = ["gh", "pr", "merge", pr_url, "--auto", "--squash"]
+        if skip_ci:
+            auto_cmd.extend(["--body", "[skip ci]"])
         res_auto = subprocess.run(
-            ["gh", "pr", "merge", pr_url, "--auto", "--squash"],
+            auto_cmd,
             cwd=str(repo_path),
             capture_output=True,
             text=True,

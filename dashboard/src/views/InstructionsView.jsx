@@ -644,7 +644,7 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
             React.createElement("div", { className: "text-indigo-300 font-bold" }, "# Workspace Directory Structure"),
             React.createElement("div", { className: "text-white font-bold" }, "~/.zerofactory/workspaces/<board_slug>/"),
             React.createElement("div", { className: "pl-4 text-slate-300" }, "├── repos/"),
-            React.createElement("div", { className: "pl-8 text-slate-300" }, "└── my-repo/              # Pristine origin mirror (untouched by workers)"),
+            React.createElement("div", { className: "pl-8 text-slate-300" }, "└── my-repo/              # Pristine origin mirror (auto-cloned on board setup, untouched by workers)"),
             React.createElement("div", { className: "pl-4 text-emerald-300 font-bold" }, "└── worktrees/"),
             React.createElement("div", { className: "pl-8 text-emerald-300 font-semibold" }, "├── zf-dev-9a4f210b/      # Isolated worktree for Task 1"),
             React.createElement("div", { className: "pl-12 text-slate-400" }, "└── my-repo/"),
@@ -655,9 +655,9 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
             "div",
             { className: "grid grid-cols-1 md:grid-cols-3 gap-4 pt-2" },
             [
+              { title: "Auto-Clone & Guardrail", desc: "Repositories auto-clone into repos/ on board creation and worktree setup; if missing or auth fails, a Dashboard warning banner provides a one-click Clone Now button." },
               { title: "No Branch Conflicts", desc: "Workers branch cleanly from main without touching your active unstaged edits." },
-              { title: "Parallel Test Suites", desc: "Multiple test runs execute simultaneously without file lock collisions." },
-              { title: "Automated Cleanup", desc: "When the PR is merged, the worktree is automatically pruned from disk." }
+              { title: "Parallel Test Suites & Cleanup", desc: "Multiple test runs execute simultaneously without file lock collisions, and merged worktrees are pruned automatically." }
             ].map((item, idx) =>
               React.createElement(
                 "div",
@@ -1187,8 +1187,8 @@ export function InstructionsView({ instructionTab, setInstructionTab, setActiveV
           group: "Board & Dispatcher Operations",
           cmds: [
             { cmd: "hermes zerofactory board list", desc: "List all registered project boards" },
-            { cmd: "hermes zerofactory board create <git_url> [--quality-mode default|thorough] [--auto-egm on|off]", desc: "Register a new codebase board (configure quality mode or opt in to creation-time Auto EGM for new non-external triage tasks)" },
-            { cmd: "hermes zerofactory board update <slug> [--quality-mode thorough] [--auto-egm on|off]", desc: "Update board quality mode or creation-time Auto EGM routing" },
+            { cmd: "hermes zerofactory board create <git_url> [--quality-mode default|thorough] [--auto-egm on|off] [--skip-ci on|off]", desc: "Register a new codebase board (configure quality mode, Auto EGM routing, or [skip ci] commits)" },
+            { cmd: "hermes zerofactory board update <slug> [--quality-mode thorough] [--auto-egm on|off] [--skip-ci on|off]", desc: "Update board quality mode, Auto EGM routing, or [skip ci] commit/automerge tagging" },
             { cmd: "hermes zerofactory board disable <slug>", desc: "Pause a board: stop active workers/scans, skip all automation, and hide from All Boards & Cron without deleting data" },
             { cmd: "hermes zerofactory board enable <slug>", desc: "Re-enable a paused board and resume autonomous dispatch" },
             { cmd: "hermes zerofactory board delete <slug>", desc: "Delete a board and clear its scheduled scanner job" },

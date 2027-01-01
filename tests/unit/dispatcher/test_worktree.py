@@ -11,6 +11,8 @@ from dispatcher.worktree import (
     _delete_remote_branch,
     _handle_local_merge_conflict,
     _remove_worktree,
+    ensure_board_repo_cloned,
+    resolve_board_repo_path,
     resolve_task_repo_path,
     setup_worktree,
 )
@@ -551,3 +553,140 @@ def test_dead_params_stay_removed_from_signatures():
     assert "title" not in lm_params
     assert "workspace_path" not in lm_params
     assert "err_msg" not in lm_params
+
+
+# --- 5. Auto-clone & read-only repo resolution ---
+
+
+def test_resolve_board_repo_path_is_readonly_by_default(tmp_path: Path, monkeypatch):
+    """resolve_board_repo_path() defaults to auto_clone=False and never spawns git."""
+    monkeypatch.setenv("ZEROFACTORY_WORKSPACES_DIR", str(tmp_path / "workspaces"))
+    monkeypatch.delenv("ZEROFACTORY_SKIP_GIT", raising=False)
+    monkeypatch.delenv("ZEROFACTORY_SKIP_CLONE", raising=False)
+    monkeypatch.delenv("ZEROFACTORY_AUTO_CLONE", raising=False)
+
+    with patch("dispatcher.worktree.subprocess.run") as mock_run:
+        out = resolve_board_repo_path(
+            {
+                "slug": "my-board",
+                "repo_alias": "my-repo",
+                "git_url": "https://github.com/example/my-repo.git",
+            }
+        )
+    assert out is None
+    mock_run.assert_not_called()
+
+
+def test_ensure_board_repo_cloned_clones_missing_repo_and_respects_env_guards(
+    tmp_path: Path, monkeypatch
+):
+    """ensure_board_repo_cloned() clones when enabled, and returns errors cleanly on failure."""
+    workspaces = tmp_path / "workspaces"
+    monkeypatch.setenv("ZEROFACTORY_WORKSPACES_DIR", str(workspaces))
+    monkeypatch.delenv("ZEROFACTORY_SKIP_GIT", raising=False)
+    monkeypatch.delenv("ZEROFACTORY_SKIP_CLONE", raising=False)
+    monkeypatch.delenv("ZEROFACTORY_AUTO_CLONE", raising=False)
+
+    # Create a real local bare-ish source repo so git clone succeeds hermetically
+    src_repo = tmp_path / "src_repo"
+    src_repo.mkdir()
+    subprocess.run(
+        ["git", "init", "-b", "main"], cwd=src_repo, check=True, capture_output=True
+    )
+    subprocess.run(
+        ["git", "config", "user.email", "test@test.com"], cwd=src_repo, check=True
+    )
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=src_repo, check=True)
+    (src_repo / "README.md").write_text("hello")
+    subprocess.run(["git", "add", "."], cwd=src_repo, check=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=src_repo, check=True)
+
+    # Use file:// URL so local-dir shortcut does not trigger and git clone is exercised
+    board_payload = {
+        "slug": "clone-board",
+        "repo_alias": "clone-repo",
+        "git_url": f"file://{src_repo}",
+    }
+
+    # Guarded off via ZEROFACTORY_AUTO_CLONE=0 -> no clone, no error
+    monkeypatch.setenv("ZEROFACTORY_AUTO_CLONE", "0")
+    p_disabled, err_disabled = ensure_board_repo_cloned(board_payload)
+    assert p_disabled is None
+    assert err_disabled is None
+
+    # Re-enable auto-clone -> clones into workspaces/clone-board/repos/clone-repo
+    monkeypatch.delenv("ZEROFACTORY_AUTO_CLONE", raising=False)
+    cloned_path, err = ensure_board_repo_cloned(board_payload)
+    expected = (workspaces / "clone-board" / "repos" / "clone-repo").resolve()
+    assert err is None
+    assert cloned_path == expected
+    assert (expected / ".git").exists()
+
+    # Failure case: invalid remote returns (None, error_msg) and leaves no partial dir
+    bad_payload = {
+        "slug": "bad-board",
+        "repo_alias": "bad-repo",
+        "git_url": f"file://{tmp_path / 'does-not-exist'}",
+    }
+    bad_path, bad_err = ensure_board_repo_cloned(bad_payload)
+    assert bad_path is None
+    assert bad_err is not None and len(bad_err) > 0
+    assert not (workspaces / "bad-board" / "repos" / "bad-repo").exists()
+
+
+def test_setup_worktree_auto_clones_uncloned_board_repo(tmp_path: Path, monkeypatch):
+    """setup_worktree() auto-clones a missing board repo on demand instead of aborting."""
+    workspaces = tmp_path / "workspaces"
+    monkeypatch.setenv("ZEROFACTORY_WORKSPACES_DIR", str(workspaces))
+    monkeypatch.delenv("ZEROFACTORY_SKIP_GIT", raising=False)
+    monkeypatch.delenv("ZEROFACTORY_SKIP_CLONE", raising=False)
+    monkeypatch.delenv("ZEROFACTORY_AUTO_CLONE", raising=False)
+
+    src_repo = tmp_path / "origin_repo"
+    src_repo.mkdir()
+    subprocess.run(
+        ["git", "init", "-b", "main"], cwd=src_repo, check=True, capture_output=True
+    )
+    subprocess.run(
+        ["git", "config", "user.email", "test@test.com"], cwd=src_repo, check=True
+    )
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=src_repo, check=True)
+    (src_repo / "app.py").write_text("print('ok')\n")
+    subprocess.run(["git", "add", "."], cwd=src_repo, check=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=src_repo, check=True)
+
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    _init_tasks_db(conn)
+    conn.execute(
+        """
+        CREATE TABLE board_repositories (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            board_slug TEXT,
+            repo_alias TEXT,
+            git_url TEXT,
+            target_branch TEXT DEFAULT 'main'
+        )
+        """
+    )
+    conn.execute("INSERT INTO boards (slug) VALUES ('auto-wt-board')")
+    conn.execute(
+        "INSERT INTO board_repositories (board_slug, repo_alias, git_url, target_branch) VALUES (?, ?, ?, ?)",
+        ("auto-wt-board", "auto-wt-repo", f"file://{src_repo}", "main"),
+    )
+    conn.execute(
+        "INSERT INTO tasks (id, title, status, assignee) VALUES ('t-autoclone', 'Auto Clone Task', 'todo', 'zf-builder')"
+    )
+    conn.commit()
+
+    ws = setup_worktree(
+        conn.cursor(),
+        task_id="t-autoclone",
+        assignee="zf-builder",
+        tenant=None,
+        board_slug="auto-wt-board",
+        repo_alias="auto-wt-repo",
+    )
+    assert ws is not None
+    assert Path(ws).exists()
+    assert (workspaces / "auto-wt-board" / "repos" / "auto-wt-repo" / ".git").exists()

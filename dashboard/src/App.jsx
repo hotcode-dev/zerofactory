@@ -270,6 +270,7 @@ export function ZeroFactoryKanbanApp() {
       automerge: false,
       quality_mode: "default",
       auto_egm_enabled: false,
+      skip_ci_commits: false,
       enabled: true,
       additional_reviewer_usernames: "",
       auto_setup_precommit: true,
@@ -288,6 +289,7 @@ export function ZeroFactoryKanbanApp() {
       automerge: false,
       quality_mode: "default",
       auto_egm_enabled: false,
+      skip_ci_commits: false,
       enabled: true,
       additional_reviewer_usernames: ""
     });
@@ -2134,6 +2136,7 @@ export function ZeroFactoryKanbanApp() {
             automerge: Boolean(newBoardForm.automerge),
             quality_mode: newBoardForm.quality_mode === "thorough" ? "thorough" : "default",
             auto_egm_enabled: Boolean(newBoardForm.auto_egm_enabled),
+            skip_ci_commits: Boolean(newBoardForm.skip_ci_commits),
             auto_setup_precommit: Boolean(newBoardForm.auto_setup_precommit !== false),
             auto_setup_prestart: Boolean(newBoardForm.auto_setup_prestart),
             repositories: formattedRepos.length > 0 ? formattedRepos : [{
@@ -2145,7 +2148,17 @@ export function ZeroFactoryKanbanApp() {
           })
         });
         const createdSlug = (res && res.slug) ? res.slug : targetSlug;
-        showToast("Board '" + createdSlug + "' created!", "success");
+        if (res && Array.isArray(res.clone_warnings) && res.clone_warnings.length > 0) {
+          const warnText = res.clone_warnings
+            .map((w) => (w.repo_alias ? w.repo_alias + ": " : "") + (w.error || "clone failed"))
+            .join("; ");
+          showToast(
+            "Board '" + createdSlug + "' created, but auto-clone failed (" + warnText + "). Click 'Clone Now' to retry.",
+            "warning"
+          );
+        } else {
+          showToast("Board '" + createdSlug + "' created!", "success");
+        }
         setShowNewBoardModal(false);
         setNewBoardForm({
           slug: "",
@@ -2161,6 +2174,7 @@ export function ZeroFactoryKanbanApp() {
           automerge: false,
           quality_mode: "default",
           auto_egm_enabled: false,
+          skip_ci_commits: false,
           additional_reviewer_usernames: "",
           auto_setup_precommit: true,
           auto_setup_prestart: false
@@ -2177,12 +2191,12 @@ export function ZeroFactoryKanbanApp() {
       }
     };
 
-    // Test Git Clone
+    // Test Git Clone (also refreshes board clone status when successful)
     const handleTestClone = async (gitUrl, slug, repoAlias) => {
       const url = (gitUrl || "").trim();
       if (!url) {
         setCloneTestResult({ ok: false, message: "Please enter a Remote Git URL to test" });
-        return;
+        return { ok: false };
       }
       setIsTestingClone(true);
       setCloneTestResult(null);
@@ -2194,13 +2208,51 @@ export function ZeroFactoryKanbanApp() {
         });
         if (res && res.ok) {
           setCloneTestResult({ ok: true, message: res.message || "Git clone verified successfully!" });
+          await loadBoards();
+          if (slug) {
+            try {
+              const updatedBoards = await fetchJSON(API_BASE + "/boards");
+              if (updatedBoards && updatedBoards.boards) {
+                const b = updatedBoards.boards.find((x) => x.slug === slug);
+                if (b && editBoardForm.slug === slug) {
+                  setEditBoardForm((prev) => ({ ...prev, repositories: b.repositories || [] }));
+                }
+              }
+            } catch (_e) {}
+          }
+          return { ok: true, message: res.message };
         } else {
-          setCloneTestResult({ ok: false, message: (res && (res.detail || res.error || res.message)) || "Git clone test failed" });
+          const errMsg = (res && (res.detail || res.error || res.message)) || "Git clone test failed";
+          setCloneTestResult({ ok: false, message: errMsg });
+          return { ok: false, message: errMsg };
         }
       } catch (err) {
-        setCloneTestResult({ ok: false, message: (err && (err.detail || err.message)) || String(err) });
+        const errMsg = (err && (err.detail || err.message)) || String(err);
+        setCloneTestResult({ ok: false, message: errMsg });
+        return { ok: false, message: errMsg };
       } finally {
         setIsTestingClone(false);
+      }
+    };
+
+    const handleCloneBoardRepo = async (gitUrl, slug, repoAlias) => {
+      const result = await handleTestClone(gitUrl, slug, repoAlias);
+      if (result && result.ok) {
+        showToast(result.message || ("Cloned repository '" + (repoAlias || slug) + "'"), "success");
+        if (slug) {
+          loadPrecommitStatus(slug);
+          loadPrestartStatus(slug);
+          loadOpenwikiStatus(slug);
+          loadGhIssuesStatus(slug);
+        }
+        try {
+          await fetchJSON(API_BASE + "/dispatch", { method: "POST" });
+        } catch (_e) {}
+      } else {
+        showToast(
+          "Clone failed for '" + (repoAlias || slug) + "': " + ((result && result.message) || "unknown error"),
+          "error"
+        );
       }
     };
 
@@ -2223,6 +2275,7 @@ export function ZeroFactoryKanbanApp() {
           automerge: Boolean(curr.automerge),
           quality_mode: curr.quality_mode === "thorough" ? "thorough" : "default",
           auto_egm_enabled: Boolean(curr.auto_egm_enabled),
+          skip_ci_commits: Boolean(curr.skip_ci_commits),
           enabled: curr.enabled !== false,
           additional_reviewer_usernames: Array.isArray(curr.additional_reviewer_usernames) ? curr.additional_reviewer_usernames.join(", ") : ""
         });
@@ -2255,7 +2308,7 @@ export function ZeroFactoryKanbanApp() {
             : (r.additional_reviewer_usernames || [])
         }));
 
-        await fetchJSON(API_BASE + "/boards/" + encodeURIComponent(editBoardForm.slug), {
+        const updateRes = await fetchJSON(API_BASE + "/boards/" + encodeURIComponent(editBoardForm.slug), {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -2266,11 +2319,22 @@ export function ZeroFactoryKanbanApp() {
             automerge: Boolean(editBoardForm.automerge),
             quality_mode: editBoardForm.quality_mode === "thorough" ? "thorough" : "default",
             auto_egm_enabled: Boolean(editBoardForm.auto_egm_enabled),
+            skip_ci_commits: Boolean(editBoardForm.skip_ci_commits),
             enabled: Boolean(editBoardForm.enabled !== false),
             repositories: formattedRepos
           })
         });
-        showToast("Board '" + editBoardForm.slug + "' updated!", "success");
+        if (updateRes && Array.isArray(updateRes.clone_warnings) && updateRes.clone_warnings.length > 0) {
+          const warnText = updateRes.clone_warnings
+            .map((w) => (w.repo_alias ? w.repo_alias + ": " : "") + (w.error || "clone failed"))
+            .join("; ");
+          showToast(
+            "Board '" + editBoardForm.slug + "' updated, but auto-clone failed (" + warnText + ").",
+            "warning"
+          );
+        } else {
+          showToast("Board '" + editBoardForm.slug + "' updated!", "success");
+        }
         setShowEditBoardModal(false);
         await loadBoards();
         await loadTasksAndStats(selectedBoard);
@@ -2283,12 +2347,22 @@ export function ZeroFactoryKanbanApp() {
     // Board Repository Management Handlers
     const handleAddBoardRepo = async (slug, repoData) => {
       try {
-        await fetchJSON(API_BASE + "/boards/" + encodeURIComponent(slug) + "/repositories", {
+        const addRes = await fetchJSON(API_BASE + "/boards/" + encodeURIComponent(slug) + "/repositories", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(repoData)
         });
-        showToast("Repository '" + repoData.repo_alias + "' added to board", "success");
+        if (addRes && Array.isArray(addRes.clone_warnings) && addRes.clone_warnings.length > 0) {
+          const warnText = addRes.clone_warnings
+            .map((w) => (w.repo_alias ? w.repo_alias + ": " : "") + (w.error || "clone failed"))
+            .join("; ");
+          showToast(
+            "Repository '" + repoData.repo_alias + "' added, but auto-clone failed (" + warnText + ").",
+            "warning"
+          );
+        } else {
+          showToast("Repository '" + repoData.repo_alias + "' added to board", "success");
+        }
         await loadBoards();
         const updatedBoards = await fetchJSON(API_BASE + "/boards");
         if (updatedBoards && updatedBoards.boards) {
@@ -2722,7 +2796,10 @@ export function ZeroFactoryKanbanApp() {
                     isSettingUpOpenwiki,
                     handleTriggerOpenwikiSetup,
                     isSettingUpGhIssues,
-                    handleTriggerGhIssuesSetup
+                    handleTriggerGhIssuesSetup,
+                    currentBoard: boards.find((b) => b.slug === selectedBoard) || null,
+                    isTestingClone,
+                    handleCloneBoardRepo
                   }),
                   React.createElement(KanbanBoard, {
                     tasksByColumn,

@@ -54,6 +54,95 @@ _log = logging.getLogger(__name__)
 router = APIRouter()
 
 
+def _get_repo_cloner():
+    """Import ensure_board_repo_cloned safely."""
+    try:
+        from ...dispatcher.worktree import ensure_board_repo_cloned
+
+        return ensure_board_repo_cloned
+    except Exception:
+        pass
+    try:
+        from dispatcher.worktree import ensure_board_repo_cloned  # type: ignore
+
+        return ensure_board_repo_cloned
+    except Exception:
+        pass
+    try:
+        from dispatcher import ensure_board_repo_cloned  # type: ignore
+
+        return ensure_board_repo_cloned
+    except Exception:
+        return None
+
+
+def _attach_repo_clone_status(
+    slug: str, repo_dict: dict[str, Any], resolver: Any
+) -> dict[str, Any]:
+    """Attach read-only local clone status (`is_cloned`, `local_path`) to a repo dict."""
+    local_path: str | None = None
+    git_url = (repo_dict.get("git_url") or "").strip()
+    if resolver and git_url:
+        try:
+            p = resolver(
+                {
+                    "slug": slug,
+                    "repo_alias": (repo_dict.get("repo_alias") or "").strip(),
+                    "git_url": git_url,
+                }
+            )
+            if p and p.is_dir() and (p / ".git").exists():
+                local_path = str(p)
+        except Exception:
+            pass
+    repo_dict["is_cloned"] = bool(local_path)
+    repo_dict["local_path"] = local_path
+    return repo_dict
+
+
+def _auto_clone_board_repos(
+    slug: str, repos: list[dict[str, Any]], description: str = ""
+) -> list[dict[str, str]]:
+    """Best-effort auto-clone for newly registered/updated board repos.
+
+    Returns a list of ``{"repo_alias": ..., "error": ...}`` warnings for any
+    repository that could not be cloned locally.
+    """
+    warnings: list[dict[str, str]] = []
+    cloner = _get_repo_cloner()
+    resolver = get_repo_resolver()
+    for r in repos:
+        alias = (r.get("repo_alias") or "").strip()
+        git_url = (r.get("git_url") or "").strip()
+        if not git_url:
+            continue
+        payload = {
+            "slug": slug,
+            "repo_alias": alias,
+            "git_url": git_url,
+            "description": description,
+        }
+        try:
+            if cloner is not None:
+                _path, err = cloner(payload)
+                if err:
+                    warnings.append({"repo_alias": alias or slug, "error": err})
+            elif resolver is not None:
+                try:
+                    resolver(payload, auto_clone=True)
+                except TypeError:
+                    resolver(payload)
+        except Exception as e:
+            _log.warning(
+                "Failed to auto-clone repo %s for board %s: %s",
+                alias,
+                slug,
+                e,
+            )
+            warnings.append({"repo_alias": alias or slug, "error": str(e)[:500]})
+    return warnings
+
+
 def _serialize_board_row(
     cursor: Any,
     row_dict: dict[str, Any],
@@ -68,6 +157,7 @@ def _serialize_board_row(
     b["automerge"] = bool(b.get("automerge", 0))
     b["quality_mode"] = normalize_quality_mode(b.get("quality_mode"))
     b["auto_egm_enabled"] = bool(b.get("auto_egm_enabled", 0))
+    b["skip_ci_commits"] = bool(b.get("skip_ci_commits", 0))
     b["enabled"] = bool(b.get("enabled", 1))
 
     cursor.execute(
@@ -76,6 +166,7 @@ def _serialize_board_row(
         (slug,),
     )
     repos = [dict(r) for r in cursor.fetchall()]
+    resolver = get_repo_resolver()
     for r in repos:
         try:
             r["additional_reviewer_usernames"] = json.loads(
@@ -83,7 +174,13 @@ def _serialize_board_row(
             )
         except Exception:
             r["additional_reviewer_usernames"] = []
+        _attach_repo_clone_status(slug, r, resolver)
     b["repositories"] = repos
+    b["uncloned_repositories"] = [
+        r["repo_alias"]
+        for r in repos
+        if (r.get("git_url") or "").strip() and not r.get("is_cloned")
+    ]
     if repos:
         b["git_url"] = repos[0]["git_url"]
         b["target_branch"] = repos[0]["target_branch"]
@@ -215,6 +312,7 @@ def create_board(req: BoardCreate):
     am = 1 if req.automerge else 0
     qm = normalize_quality_mode(req.quality_mode)
     aegm = 1 if req.auto_egm_enabled else 0
+    sci = 1 if req.skip_ci_commits else 0
 
     with get_db_conn() as conn:
         cursor = conn.cursor()
@@ -228,18 +326,27 @@ def create_board(req: BoardCreate):
             cursor.execute(
                 """INSERT INTO boards (
                     slug, description, max_concurrent_running,
-                    auto_record_memory, automerge, quality_mode, auto_egm_enabled, architecture, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (slug, desc, mcr, arm, am, qm, aegm, architecture, now, now),
+                    auto_record_memory, automerge, quality_mode, auto_egm_enabled, skip_ci_commits, architecture, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (slug, desc, mcr, arm, am, qm, aegm, sci, architecture, now, now),
             )
         except Exception:
-            cursor.execute(
-                """INSERT INTO boards (
-                    slug, description, max_concurrent_running,
-                    auto_record_memory, automerge, quality_mode, architecture, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (slug, desc, mcr, arm, am, qm, architecture, now, now),
-            )
+            try:
+                cursor.execute(
+                    """INSERT INTO boards (
+                        slug, description, max_concurrent_running,
+                        auto_record_memory, automerge, quality_mode, auto_egm_enabled, architecture, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (slug, desc, mcr, arm, am, qm, aegm, architecture, now, now),
+                )
+            except Exception:
+                cursor.execute(
+                    """INSERT INTO boards (
+                        slug, description, max_concurrent_running,
+                        auto_record_memory, automerge, quality_mode, architecture, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (slug, desc, mcr, arm, am, qm, architecture, now, now),
+                )
 
         for r in repos_to_add:
             cursor.execute(
@@ -263,26 +370,8 @@ def create_board(req: BoardCreate):
             )
         conn.commit()
 
-    # Attempt repository clone / resolution for each repo
-    resolver = get_repo_resolver()
-    if resolver:
-        for r in repos_to_add:
-            try:
-                resolver(
-                    {
-                        "slug": slug,
-                        "repo_alias": r["repo_alias"],
-                        "git_url": r["git_url"],
-                        "description": desc,
-                    }
-                )
-            except Exception as e:
-                _log.warning(
-                    "Failed to auto-clone repo %s for board %s: %s",
-                    r["repo_alias"],
-                    slug,
-                    e,
-                )
+    # Attempt repository auto-clone / resolution for each repo
+    clone_warnings = _auto_clone_board_repos(slug, repos_to_add, description=desc)
 
     try:
         try:
@@ -351,12 +440,15 @@ def create_board(req: BoardCreate):
                 "Failed to auto-trigger prestart setup for board %s: %s", slug, e
             )
 
-    resp = {
+    resp: dict[str, Any] = {
         "ok": True,
         "slug": slug,
         "quality_mode": qm,
         "auto_egm_enabled": bool(aegm),
+        "skip_ci_commits": bool(sci),
     }
+    if clone_warnings:
+        resp["clone_warnings"] = clone_warnings
     if setup_task_id:
         resp["setup_task_id"] = setup_task_id
     if prestart_setup_task_id:
@@ -525,6 +617,9 @@ def update_board(slug: str, req: BoardUpdate):
         if req.auto_egm_enabled is not None:
             updates.append("auto_egm_enabled = ?")
             params.append(1 if req.auto_egm_enabled else 0)
+        if req.skip_ci_commits is not None:
+            updates.append("skip_ci_commits = ?")
+            params.append(1 if req.skip_ci_commits else 0)
         if req.enabled is not None:
             updates.append("enabled = ?")
             params.append(1 if req.enabled else 0)
@@ -689,7 +784,27 @@ def update_board(slug: str, req: BoardUpdate):
     except Exception as e:
         _log.debug("Failed to sync OpenWiki workspace for board %s: %s", slug, e)
 
+    # Auto-clone any newly added or uncloned repositories after DB commit
+    clone_warnings: list[dict[str, str]] = []
+    if req.repositories is not None or req.git_url is not None:
+        clone_warnings = _auto_clone_board_repos(
+            slug,
+            board_data.get("repositories") or [],
+            description=board_data.get("description") or "",
+        )
+        if board_data.get("repositories"):
+            resolver = get_repo_resolver()
+            for r in board_data["repositories"]:
+                _attach_repo_clone_status(slug, r, resolver)
+            board_data["uncloned_repositories"] = [
+                r["repo_alias"]
+                for r in board_data["repositories"]
+                if (r.get("git_url") or "").strip() and not r.get("is_cloned")
+            ]
+
     resp: dict[str, Any] = {"ok": True, "slug": slug, "board": board_data}
+    if clone_warnings:
+        resp["clone_warnings"] = clone_warnings
     if req.enabled is False:
         resp["stopped_tasks"] = stopped_tasks
     return resp
@@ -710,6 +825,7 @@ def get_board_repositories(slug: str):
             (slug,),
         )
         repos = [dict(r) for r in cursor.fetchall()]
+        resolver = get_repo_resolver()
         for r in repos:
             try:
                 r["additional_reviewer_usernames"] = json.loads(
@@ -717,6 +833,7 @@ def get_board_repositories(slug: str):
                 )
             except Exception:
                 r["additional_reviewer_usernames"] = []
+            _attach_repo_clone_status(slug, r, resolver)
         return {"ok": True, "repositories": repos}
 
 
@@ -771,7 +888,13 @@ def add_board_repository(slug: str, req: BoardRepoCreate):
             )
         except Exception:
             row["additional_reviewer_usernames"] = []
-        return {"ok": True, "repository": row}
+
+    clone_warnings = _auto_clone_board_repos(slug, [row])
+    _attach_repo_clone_status(slug, row, get_repo_resolver())
+    resp: dict[str, Any] = {"ok": True, "repository": row}
+    if clone_warnings:
+        resp["clone_warnings"] = clone_warnings
+    return resp
 
 
 @router.put("/boards/{slug}/repositories/{repo_alias}")
@@ -833,7 +956,15 @@ def update_board_repository(slug: str, repo_alias: str, req: BoardRepoUpdate):
             )
         except Exception:
             row["additional_reviewer_usernames"] = []
-        return {"ok": True, "repository": row}
+
+    clone_warnings: list[dict[str, str]] = []
+    if req.git_url is not None:
+        clone_warnings = _auto_clone_board_repos(slug, [row])
+    _attach_repo_clone_status(slug, row, get_repo_resolver())
+    resp: dict[str, Any] = {"ok": True, "repository": row}
+    if clone_warnings:
+        resp["clone_warnings"] = clone_warnings
+    return resp
 
 
 @router.delete("/boards/{slug}/repositories/{repo_alias}")

@@ -145,6 +145,10 @@ class BoardCreate(BaseModel):
         default=None,
         description="Enable creation-time standalone Auto EGM routing for new non-external triage tasks",
     )
+    skip_ci_commits: bool | None = Field(
+        default=False,
+        description="Append [skip ci] to autonomous commits, branch-sync merges, and squash auto-merges",
+    )
     auto_setup_precommit: bool | None = Field(
         default=False,
         description="Automatically trigger setup task for .zerofactory/precommit.sh if missing",
@@ -198,6 +202,10 @@ class BoardUpdate(BaseModel):
     auto_egm_enabled: bool | None = Field(
         default=None,
         description="Enable creation-time standalone Auto EGM routing for new non-external triage tasks",
+    )
+    skip_ci_commits: bool | None = Field(
+        default=None,
+        description="Append [skip ci] to autonomous commits, branch-sync merges, and squash auto-merges",
     )
     enabled: bool | None = Field(
         default=None,

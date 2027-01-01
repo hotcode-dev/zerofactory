@@ -56,8 +56,127 @@ def _find_checked_out_worktree(repo_path: Path, branch_name: str) -> Path | None
     return None
 
 
-def resolve_board_repo_path(board: dict[str, Any]) -> Path | None:
-    """Resolve the local repository path for a given Kanban board."""
+def _auto_clone_enabled() -> bool:
+    """Return True when automatic git cloning is allowed by environment flags."""
+    if os.environ.get("ZEROFACTORY_SKIP_GIT") or os.environ.get(
+        "ZEROFACTORY_SKIP_CLONE"
+    ):
+        return False
+    return os.environ.get("ZEROFACTORY_AUTO_CLONE", "1").strip().lower() not in (
+        "0",
+        "false",
+        "no",
+    )
+
+
+def _board_repo_clone_target(board: dict[str, Any]) -> tuple[str, Path | None]:
+    """Compute ``(git_url, target_clone_path)`` for a board repository dict."""
+    slug = (board.get("slug") or "").strip()
+    git_url = (board.get("git_url") or "").strip()
+    repo_alias = (board.get("repo_alias") or "").strip()
+    if not git_url and board.get("repositories"):
+        git_url = (board["repositories"][0].get("git_url") or "").strip()
+        if not repo_alias and board["repositories"][0].get("repo_alias"):
+            repo_alias = (board["repositories"][0].get("repo_alias") or "").strip()
+    if not git_url and board.get("description"):
+        match = re.search(r"(?:https?://|git@)[^\s)]+", board["description"])
+        if match:
+            git_url = match.group(0)
+
+    if not git_url:
+        return "", None
+
+    cleaned_url = re.sub(r"\.git$", "", git_url.strip().rstrip("/"))
+    parts = cleaned_url.replace(":", "/").split("/")
+    repo = parts[-1] if parts else ""
+    target_name = repo_alias or repo or slug
+    if not target_name:
+        return git_url, None
+
+    try:
+        from paths import get_board_repos_dir  # type: ignore
+    except Exception:
+        try:
+            from ..paths import get_board_repos_dir  # type: ignore
+        except Exception:
+            get_board_repos_dir = lambda b: (  # type: ignore
+                Path.home() / ".zerofactory" / "workspaces" / b / "repos"
+            )
+
+    board_key = slug or "default"
+    return git_url, get_board_repos_dir(board_key) / target_name
+
+
+def ensure_board_repo_cloned(board: dict[str, Any]) -> tuple[Path | None, str | None]:
+    """Resolve an existing local clone or automatically ``git clone`` into the board workspace.
+
+    Returns ``(repo_path, error_message)``. When auto-clone is disabled via
+    environment flags (``ZEROFACTORY_SKIP_GIT``, ``ZEROFACTORY_SKIP_CLONE``, or
+    ``ZEROFACTORY_AUTO_CLONE=0``), returns ``(None, None)`` without spawning git.
+    """
+    existing = resolve_board_repo_path(board, auto_clone=False)
+    if existing and existing.is_dir() and (existing / ".git").exists():
+        return existing, None
+
+    if not _auto_clone_enabled():
+        return None, None
+
+    git_url, target_clone = _board_repo_clone_target(board)
+    if not git_url or target_clone is None:
+        return None, "Repository Git URL is missing or invalid"
+
+    try:
+        if target_clone.exists() and not (target_clone / ".git").exists():
+            shutil.rmtree(target_clone, ignore_errors=True)
+
+        target_clone.parent.mkdir(parents=True, exist_ok=True)
+        res = subprocess.run(
+            ["git", "clone", git_url, str(target_clone)],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            stdin=subprocess.DEVNULL,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+        )
+        if (
+            res.returncode == 0
+            and target_clone.is_dir()
+            and (target_clone / ".git").exists()
+        ):
+            _log.info("Auto-cloned repository %s -> %s", git_url, target_clone)
+            return target_clone.resolve(), None
+
+        if target_clone.exists() and not (target_clone / ".git").exists():
+            shutil.rmtree(target_clone, ignore_errors=True)
+        err = (res.stderr or res.stdout or "").strip() or (
+            f"git clone exited with code {res.returncode}"
+        )
+        _log.warning("Auto-clone failed for %s (%s): %s", git_url, target_clone, err)
+        return None, err[:500]
+    except subprocess.TimeoutExpired:
+        if target_clone.exists() and not (target_clone / ".git").exists():
+            shutil.rmtree(target_clone, ignore_errors=True)
+        err = f"git clone timed out after 120s for {git_url}"
+        _log.warning(err)
+        return None, err
+    except Exception as e:
+        if target_clone.exists() and not (target_clone / ".git").exists():
+            shutil.rmtree(target_clone, ignore_errors=True)
+        err = f"git clone failed for {git_url}: {e}"
+        _log.warning(err)
+        return None, err[:500]
+
+
+def resolve_board_repo_path(
+    board: dict[str, Any], *, auto_clone: bool = False
+) -> Path | None:
+    """Resolve the local repository path for a given Kanban board.
+
+    By default this check is strictly read-only (filesystem only) so GET/status
+    endpoints never block on network I/O. Pass ``auto_clone=True`` from
+    sanctioned mutation/dispatch entrypoints to clone missing repositories on
+    demand.
+    """
     slug = (board.get("slug") or "").strip()
     git_url = (board.get("git_url") or "").strip()
     repo_alias = (board.get("repo_alias") or "").strip()
@@ -115,6 +234,11 @@ def resolve_board_repo_path(board: dict[str, Any]) -> Path | None:
         if cand.is_dir() and (cand / ".git").exists():
             return cand.resolve()
 
+    if auto_clone:
+        cloned, _ = ensure_board_repo_cloned(board)
+        if cloned:
+            return cloned
+
     return None
 
 
@@ -123,7 +247,9 @@ def resolve_task_repo_path(
     board_slug: str | None,
     tenant: str | None,
     repo_alias: str | None = None,
-) -> Path:
+    *,
+    auto_clone: bool = False,
+) -> Path | None:
     """Resolve the git repository root for a task given its board_slug, tenant, and repo_alias."""
     # 0. Check board_repositories if board_slug and cursor are provided
     if board_slug and cursor:
@@ -173,7 +299,8 @@ def resolve_task_repo_path(
                     except Exception:
                         pass
                 resolved_r = resolve_board_repo_path(
-                    {"git_url": url, "slug": board_slug or alias, "repo_alias": alias}
+                    {"git_url": url, "slug": board_slug or alias, "repo_alias": alias},
+                    auto_clone=auto_clone,
                 )
                 if (
                     resolved_r
@@ -270,11 +397,16 @@ def setup_worktree(
         except Exception:
             pass
 
-    # Resolve primary repo path
+    # Resolve primary repo path (auto-cloning missing board repos on demand)
     if not repo_path:
-        repo_path = _d().resolve_task_repo_path(
-            cursor, board_slug, tenant, repo_alias=repo_alias
-        )
+        try:
+            repo_path = _d().resolve_task_repo_path(
+                cursor, board_slug, tenant, repo_alias=repo_alias, auto_clone=True
+            )
+        except TypeError:
+            repo_path = _d().resolve_task_repo_path(
+                cursor, board_slug, tenant, repo_alias=repo_alias
+            )
     if not repo_path or not repo_path.exists():
         steps.end("fail", f"repo path unresolvable: {repo_path}")
         return None
@@ -487,7 +619,17 @@ def setup_worktree(
                                     raise
             # Sync existing worktree with latest default branch if assignee is builder
             if assignee == "zf-builder" and worktree_dir.exists():
-                _d().pull_and_merge_main(worktree_dir, repo_path, default_branch)
+                _wt_skip_ci = (
+                    _d().get_board_skip_ci_commits(cursor, board_slug)
+                    if cursor and board_slug
+                    else False
+                )
+                if _wt_skip_ci:
+                    _d().pull_and_merge_main(
+                        worktree_dir, repo_path, default_branch, skip_ci=True
+                    )
+                else:
+                    _d().pull_and_merge_main(worktree_dir, repo_path, default_branch)
         else:
             if not worktree_dir.exists():
                 try:
@@ -538,7 +680,17 @@ def setup_worktree(
                             )
             # Sync newly created worktree with latest default branch if assignee is builder
             if assignee == "zf-builder" and worktree_dir.exists():
-                _d().pull_and_merge_main(worktree_dir, repo_path, default_branch)
+                _wt_skip_ci = (
+                    _d().get_board_skip_ci_commits(cursor, board_slug)
+                    if cursor and board_slug
+                    else False
+                )
+                if _wt_skip_ci:
+                    _d().pull_and_merge_main(
+                        worktree_dir, repo_path, default_branch, skip_ci=True
+                    )
+                else:
+                    _d().pull_and_merge_main(worktree_dir, repo_path, default_branch)
 
         # Provision side-by-side sibling repositories
         if cursor and board_slug:

@@ -113,6 +113,62 @@ def test_attempt_pr_automerge_fallback_to_auto(mock_run, monkeypatch):
         assert "--delete-branch" not in call[0][0]
 
 
+@patch("subprocess.run")
+def test_attempt_pr_automerge_skip_ci_passes_body(mock_run, monkeypatch):
+    """When skip_ci=True, attempt_pr_automerge appends --body '[skip ci]' to squash merges."""
+    monkeypatch.delenv("ZEROFACTORY_SKIP_GIT", raising=False)
+    mock_run.side_effect = [
+        MagicMock(returncode=1, stdout="", stderr="required status checks pending"),
+        MagicMock(returncode=0, stdout="Auto-merge enabled\n", stderr=""),
+    ]
+
+    ok, _msg = attempt_pr_automerge(
+        "https://github.com/org/repo/pull/10", Path("/tmp"), skip_ci=True
+    )
+    assert ok is True
+    assert mock_run.call_count == 2
+    for call in mock_run.call_args_list:
+        cmd = call[0][0]
+        assert "--body" in cmd
+        assert cmd[cmd.index("--body") + 1] == "[skip ci]"
+
+
+def test_pull_and_merge_main_skip_ci_appends_trailer(tmp_path):
+    """pull_and_merge_main(skip_ci=True) passes -m '[skip ci]' to git merge."""
+    from dispatcher.git_ops import pull_and_merge_main
+
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def _fake_run(cmd, **_kwargs):
+        if cmd[:3] == ["git", "show-ref", "--verify"]:
+            return MagicMock(returncode=0, stdout="", stderr="")
+        if cmd[:3] == ["git", "merge-base", "--is-ancestor"]:
+            return MagicMock(returncode=1, stdout="", stderr="")
+        return MagicMock(returncode=0, stdout="", stderr="")
+
+    with (
+        patch("dispatcher.clean_stale_git_locks"),
+        patch("dispatcher.sync_repo_main", return_value="main"),
+        patch(
+            "dispatcher.check_unresolved_conflicts_safe", return_value=(True, [], "")
+        ),
+        patch("dispatcher.get_git_dir", return_value=None),
+        patch("subprocess.run", side_effect=_fake_run) as mock_run,
+    ):
+        ok, conflicts, _msg = pull_and_merge_main(ws, repo, "main", skip_ci=True)
+
+    assert ok is True
+    assert conflicts == []
+    merge_calls = [
+        c[0][0] for c in mock_run.call_args_list if c[0][0][:2] == ["git", "merge"]
+    ]
+    assert len(merge_calls) == 1
+    assert "[skip ci]" in merge_calls[0]
+
+
 def test_worker_prompt_automerge_injection(tmp_path, monkeypatch):
     """When automerge is active, prompts for builder and reviewer contain the auto-merge directive."""
     db_file = tmp_path / "test.db"

@@ -1137,8 +1137,9 @@ var ZeroFactoryDashboard = (function(exports) {
 	//#endregion
 	//#region dashboard/src/components/SetupBanners.jsx
 	function SetupBanners(props) {
-		const { selectedBoard, setupStatus, isTogglingDispatcher, handleStartDispatcher, isSyncingProfiles, handleSyncProfiles, precommitStatus, prestartStatus, openwikiStatus, ghIssuesStatus, isSettingUpPrecommit, handleTriggerPrecommitSetup, isSettingUpPrestart, handleTriggerPrestartSetup, isSettingUpOpenwiki, handleTriggerOpenwikiSetup, isSettingUpGhIssues, handleTriggerGhIssuesSetup } = props;
+		const { selectedBoard, setupStatus, isTogglingDispatcher, handleStartDispatcher, isSyncingProfiles, handleSyncProfiles, precommitStatus, prestartStatus, openwikiStatus, ghIssuesStatus, isSettingUpPrecommit, handleTriggerPrecommitSetup, isSettingUpPrestart, handleTriggerPrestartSetup, isSettingUpOpenwiki, handleTriggerOpenwikiSetup, isSettingUpGhIssues, handleTriggerGhIssuesSetup, currentBoard = null, isTestingClone = false, handleCloneBoardRepo = null } = props;
 		const [dismissedUpdateVersion, setDismissedUpdateVersion] = React.useState(null);
+		const unclonedRepos = selectedBoard && selectedBoard !== "all" && currentBoard && Array.isArray(currentBoard.repositories) ? currentBoard.repositories.filter((r) => Boolean((r.git_url || "").trim()) && r.is_cloned === false) : [];
 		const outdatedProfiles = setupStatus && setupStatus.profiles_ready && Array.isArray(setupStatus.outdated_profiles) ? setupStatus.outdated_profiles : [];
 		const profilesMissingLlmAuth = setupStatus && setupStatus.profiles_ready && Array.isArray(setupStatus.profiles_missing_llm_auth) ? setupStatus.profiles_missing_llm_auth : [];
 		const showMissingLlmAuthBanner = profilesMissingLlmAuth.length > 0;
@@ -1193,7 +1194,13 @@ var ZeroFactoryDashboard = (function(exports) {
 			onClick: (e) => navigateHermes(e, "profiles"),
 			title: "Open Hermes Profiles page",
 			className: "inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition-colors cursor-pointer no-underline"
-		}, "👥 Profiles"))), Boolean(selectedBoard && selectedBoard !== "all" && precommitStatus && !precommitStatus.has_precommit) && React.createElement("div", { className: "mb-3.5 px-4 py-2.5 rounded-xl border border-amber-500/30 bg-amber-950/20 backdrop-blur-md flex flex-wrap items-center justify-between gap-3 text-xs" }, React.createElement("div", { className: "flex items-center gap-2.5 text-amber-200" }, React.createElement("span", { className: "text-base" }, precommitStatus.pending_task_id ? "⚡" : "⚠️"), React.createElement("div", null, React.createElement("div", { className: "font-semibold text-slate-100" }, precommitStatus.pending_task_id ? "Precommit Setup Task in Progress" : "Precommit Verification Not Configured"), React.createElement("div", { className: "text-slate-400 text-[11px]" }, precommitStatus.pending_task_id ? "Task " + precommitStatus.pending_task_id + " (" + precommitStatus.pending_task_status + ") is generating .zerofactory/precommit.sh" : "This board lacks .zerofactory/precommit.sh. Set up standard automated test, build, and format verification for commits."))), !precommitStatus.pending_task_id && React.createElement("button", {
+		}, "👥 Profiles"))), unclonedRepos.length > 0 && React.createElement("div", { className: "mb-3.5 px-4 py-2.5 rounded-xl border border-rose-500/45 bg-rose-950/30 backdrop-blur-md flex flex-wrap items-center justify-between gap-3 text-xs" }, React.createElement("div", { className: "flex items-center gap-2.5 text-rose-200" }, React.createElement("span", { className: "text-base" }, "⚠️"), React.createElement("div", null, React.createElement("div", { className: "font-semibold text-slate-100 flex flex-wrap items-center gap-1.5" }, "Repository Not Cloned Locally", React.createElement("span", { className: "px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-rose-950/90 text-rose-200 border border-rose-700/70" }, unclonedRepos.map((r) => r.repo_alias).join(", "))), React.createElement("div", { className: "text-slate-300 text-[11px]" }, "Tasks on this board cannot be dispatched from Todo to Running until the repository is cloned into ~/.zerofactory/workspaces/" + (currentBoard && currentBoard.slug ? currentBoard.slug : selectedBoard) + "/repos/."))), handleCloneBoardRepo && React.createElement("div", { className: "flex flex-wrap items-center gap-1.5" }, unclonedRepos.map((r) => React.createElement("button", {
+			key: r.repo_alias,
+			type: "button",
+			disabled: Boolean(isTestingClone),
+			onClick: () => handleCloneBoardRepo(r.git_url, currentBoard.slug, r.repo_alias),
+			className: "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold text-xs bg-rose-600 hover:bg-rose-500 text-white shadow-sm transition-all duration-150 cursor-pointer disabled:opacity-50"
+		}, isTestingClone ? "⏳ Cloning..." : unclonedRepos.length > 1 ? "⬇️ Clone " + r.repo_alias : "⬇️ Clone Now")))), Boolean(selectedBoard && selectedBoard !== "all" && precommitStatus && !precommitStatus.has_precommit) && React.createElement("div", { className: "mb-3.5 px-4 py-2.5 rounded-xl border border-amber-500/30 bg-amber-950/20 backdrop-blur-md flex flex-wrap items-center justify-between gap-3 text-xs" }, React.createElement("div", { className: "flex items-center gap-2.5 text-amber-200" }, React.createElement("span", { className: "text-base" }, precommitStatus.pending_task_id ? "⚡" : "⚠️"), React.createElement("div", null, React.createElement("div", { className: "font-semibold text-slate-100" }, precommitStatus.pending_task_id ? "Precommit Setup Task in Progress" : "Precommit Verification Not Configured"), React.createElement("div", { className: "text-slate-400 text-[11px]" }, precommitStatus.pending_task_id ? "Task " + precommitStatus.pending_task_id + " (" + precommitStatus.pending_task_status + ") is generating .zerofactory/precommit.sh" : "This board lacks .zerofactory/precommit.sh. Set up standard automated test, build, and format verification for commits."))), !precommitStatus.pending_task_id && React.createElement("button", {
 			type: "button",
 			className: "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold text-xs bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm transition-all duration-150 cursor-pointer disabled:opacity-50",
 			disabled: isSettingUpPrecommit,
@@ -3422,18 +3429,18 @@ var ZeroFactoryDashboard = (function(exports) {
 			}, React.createElement("div", { className: "flex items-center justify-between gap-2" }, React.createElement("span", { className: "text-xs font-bold text-white tracking-wide" }, tier.title), React.createElement("span", { className: "text-[10px] font-mono px-2 py-0.5 rounded border font-semibold " + tier.badgeColor }, tier.badge)), React.createElement("p", { className: "text-xs text-slate-200 leading-relaxed m-0 font-normal" }, tier.desc))))));
 		};
 		const renderWorktreesSection = () => {
-			return React.createElement("div", { className: "space-y-6" }, React.createElement("div", { className: "bg-slate-900/70 border border-slate-700/80 rounded-2xl p-4 sm:p-6 space-y-4 shadow-md" }, React.createElement("h3", { className: "text-sm font-bold text-white m-0 tracking-wide" }, "🌳 The Git Worktree Isolation Model"), React.createElement("p", { className: "text-xs text-slate-100 leading-relaxed m-0 font-normal" }, "In traditional multi-agent systems, agents operate on the primary repository directory. This causes uncommitted file clashes, stash corruptions, and broken builds when parallel tasks run. Zero Factory completely eliminates this failure mode using dedicated Git worktrees."), React.createElement("div", { className: "p-4.5 bg-slate-950 border border-slate-700 rounded-xl space-y-2 font-mono text-xs text-slate-100 shadow-inner" }, React.createElement("div", { className: "text-indigo-300 font-bold" }, "# Workspace Directory Structure"), React.createElement("div", { className: "text-white font-bold" }, "~/.zerofactory/workspaces/<board_slug>/"), React.createElement("div", { className: "pl-4 text-slate-300" }, "├── repos/"), React.createElement("div", { className: "pl-8 text-slate-300" }, "└── my-repo/              # Pristine origin mirror (untouched by workers)"), React.createElement("div", { className: "pl-4 text-emerald-300 font-bold" }, "└── worktrees/"), React.createElement("div", { className: "pl-8 text-emerald-300 font-semibold" }, "├── zf-dev-9a4f210b/      # Isolated worktree for Task 1"), React.createElement("div", { className: "pl-12 text-slate-400" }, "└── my-repo/"), React.createElement("div", { className: "pl-8 text-emerald-300 font-semibold" }, "└── zf-dev-b72e189c/      # Isolated worktree for Task 2"), React.createElement("div", { className: "pl-12 text-slate-400" }, "└── my-repo/")), React.createElement("div", { className: "grid grid-cols-1 md:grid-cols-3 gap-4 pt-2" }, [
+			return React.createElement("div", { className: "space-y-6" }, React.createElement("div", { className: "bg-slate-900/70 border border-slate-700/80 rounded-2xl p-4 sm:p-6 space-y-4 shadow-md" }, React.createElement("h3", { className: "text-sm font-bold text-white m-0 tracking-wide" }, "🌳 The Git Worktree Isolation Model"), React.createElement("p", { className: "text-xs text-slate-100 leading-relaxed m-0 font-normal" }, "In traditional multi-agent systems, agents operate on the primary repository directory. This causes uncommitted file clashes, stash corruptions, and broken builds when parallel tasks run. Zero Factory completely eliminates this failure mode using dedicated Git worktrees."), React.createElement("div", { className: "p-4.5 bg-slate-950 border border-slate-700 rounded-xl space-y-2 font-mono text-xs text-slate-100 shadow-inner" }, React.createElement("div", { className: "text-indigo-300 font-bold" }, "# Workspace Directory Structure"), React.createElement("div", { className: "text-white font-bold" }, "~/.zerofactory/workspaces/<board_slug>/"), React.createElement("div", { className: "pl-4 text-slate-300" }, "├── repos/"), React.createElement("div", { className: "pl-8 text-slate-300" }, "└── my-repo/              # Pristine origin mirror (auto-cloned on board setup, untouched by workers)"), React.createElement("div", { className: "pl-4 text-emerald-300 font-bold" }, "└── worktrees/"), React.createElement("div", { className: "pl-8 text-emerald-300 font-semibold" }, "├── zf-dev-9a4f210b/      # Isolated worktree for Task 1"), React.createElement("div", { className: "pl-12 text-slate-400" }, "└── my-repo/"), React.createElement("div", { className: "pl-8 text-emerald-300 font-semibold" }, "└── zf-dev-b72e189c/      # Isolated worktree for Task 2"), React.createElement("div", { className: "pl-12 text-slate-400" }, "└── my-repo/")), React.createElement("div", { className: "grid grid-cols-1 md:grid-cols-3 gap-4 pt-2" }, [
+				{
+					title: "Auto-Clone & Guardrail",
+					desc: "Repositories auto-clone into repos/ on board creation and worktree setup; if missing or auth fails, a Dashboard warning banner provides a one-click Clone Now button."
+				},
 				{
 					title: "No Branch Conflicts",
 					desc: "Workers branch cleanly from main without touching your active unstaged edits."
 				},
 				{
-					title: "Parallel Test Suites",
-					desc: "Multiple test runs execute simultaneously without file lock collisions."
-				},
-				{
-					title: "Automated Cleanup",
-					desc: "When the PR is merged, the worktree is automatically pruned from disk."
+					title: "Parallel Test Suites & Cleanup",
+					desc: "Multiple test runs execute simultaneously without file lock collisions, and merged worktrees are pruned automatically."
 				}
 			].map((item, idx) => React.createElement("div", {
 				key: idx,
@@ -3670,12 +3677,12 @@ var ZeroFactoryDashboard = (function(exports) {
 							desc: "List all registered project boards"
 						},
 						{
-							cmd: "hermes zerofactory board create <git_url> [--quality-mode default|thorough] [--auto-egm on|off]",
-							desc: "Register a new codebase board (configure quality mode or opt in to creation-time Auto EGM for new non-external triage tasks)"
+							cmd: "hermes zerofactory board create <git_url> [--quality-mode default|thorough] [--auto-egm on|off] [--skip-ci on|off]",
+							desc: "Register a new codebase board (configure quality mode, Auto EGM routing, or [skip ci] commits)"
 						},
 						{
-							cmd: "hermes zerofactory board update <slug> [--quality-mode thorough] [--auto-egm on|off]",
-							desc: "Update board quality mode or creation-time Auto EGM routing"
+							cmd: "hermes zerofactory board update <slug> [--quality-mode thorough] [--auto-egm on|off] [--skip-ci on|off]",
+							desc: "Update board quality mode, Auto EGM routing, or [skip ci] commit/automerge tagging"
 						},
 						{
 							cmd: "hermes zerofactory board disable <slug>",
@@ -5049,7 +5056,15 @@ var ZeroFactoryDashboard = (function(exports) {
 				...newBoardForm,
 				automerge: e.target.checked
 			})
-		})), Boolean(newBoardForm.automerge) && React.createElement("div", { className: "p-2 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] leading-relaxed" }, "⚠️ Warning: Auto-merge directly merges to target branch once approved. Ensure repository has comprehensive automated tests in .zerofactory/precommit.sh.")), React.createElement("div", { className: "pt-2 border-t border-slate-800/60 flex flex-col gap-1.5" }, React.createElement("div", { className: "flex items-center justify-between" }, React.createElement("div", null, React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "⚡ Auto EGM (Draft & Audit New Tasks)"), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Route new non-external Triage tasks straight into 2-session spec drafting + Goldfish audit.")), React.createElement("input", {
+		})), Boolean(newBoardForm.automerge) && React.createElement("div", { className: "p-2 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] leading-relaxed" }, "⚠️ Warning: Auto-merge directly merges to target branch once approved. Ensure repository has comprehensive automated tests in .zerofactory/precommit.sh.")), React.createElement("div", { className: "pt-2 border-t border-slate-800/60 flex flex-col gap-1.5" }, React.createElement("div", { className: "flex items-center justify-between" }, React.createElement("div", null, React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "🔇 Skip CI on Autonomous Commits ([skip ci])"), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Append [skip ci] to builder commits, branch-sync merges, and squash auto-merges to avoid GitHub Actions spam.")), React.createElement("input", {
+			type: "checkbox",
+			className: "h-4 w-4 rounded border-slate-700 bg-slate-950 text-indigo-600 focus:ring-indigo-500 cursor-pointer",
+			checked: Boolean(newBoardForm.skip_ci_commits),
+			onChange: (e) => setNewBoardForm({
+				...newBoardForm,
+				skip_ci_commits: e.target.checked
+			})
+		})), Boolean(newBoardForm.skip_ci_commits) && React.createElement("div", { className: "p-2 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] leading-relaxed" }, "ℹ️ Tip: Pair with a nightly scheduled CI workflow so clean-runner checks still run periodically. Avoid if branch protection requires status checks on every PR.")), React.createElement("div", { className: "pt-2 border-t border-slate-800/60 flex flex-col gap-1.5" }, React.createElement("div", { className: "flex items-center justify-between" }, React.createElement("div", null, React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "⚡ Auto EGM (Draft & Audit New Tasks)"), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Route new non-external Triage tasks straight into 2-session spec drafting + Goldfish audit.")), React.createElement("input", {
 			type: "checkbox",
 			className: "h-4 w-4 rounded border-slate-700 bg-slate-950 text-indigo-600 focus:ring-indigo-500 cursor-pointer",
 			checked: Boolean(newBoardForm.auto_egm_enabled),
@@ -5131,7 +5146,10 @@ var ZeroFactoryDashboard = (function(exports) {
 			return React.createElement("div", {
 				key: r.repo_alias || idx,
 				className: "p-4 rounded-lg bg-slate-900/90 border border-slate-800 space-y-3.5"
-			}, React.createElement("div", { className: "flex items-center justify-between gap-2 border-b border-slate-800/80 pb-2.5" }, React.createElement("div", { className: "flex items-center gap-2" }, React.createElement("span", { className: "font-mono font-bold text-sm text-indigo-300 bg-slate-800 px-2 py-0.5 rounded" }, r.repo_alias), React.createElement("span", { className: "text-[11px] text-slate-400 bg-slate-800/80 px-2 py-0.5 rounded font-mono" }, "branch: " + (r.target_branch || "main"))), repos.length > 1 && React.createElement("button", {
+			}, React.createElement("div", { className: "flex items-center justify-between gap-2 border-b border-slate-800/80 pb-2.5" }, React.createElement("div", { className: "flex items-center gap-2" }, React.createElement("span", { className: "font-mono font-bold text-sm text-indigo-300 bg-slate-800 px-2 py-0.5 rounded" }, r.repo_alias), React.createElement("span", { className: "text-[11px] text-slate-400 bg-slate-800/80 px-2 py-0.5 rounded font-mono" }, "branch: " + (r.target_branch || "main")), r.git_url && typeof r.is_cloned === "boolean" && React.createElement("span", {
+				className: "text-[10px] font-semibold px-2 py-0.5 rounded border " + (r.is_cloned ? "bg-emerald-950/80 text-emerald-300 border-emerald-800/60" : "bg-rose-950/80 text-rose-300 border-rose-700/70"),
+				title: r.is_cloned ? "Local clone present" + (r.local_path ? " at " + r.local_path : "") : "Repository is not cloned locally yet — tasks cannot be dispatched until cloned"
+			}, r.is_cloned ? "Cloned ✓" : "Not Cloned ⚠️")), repos.length > 1 && React.createElement("button", {
 				type: "button",
 				className: "px-2 py-0.5 rounded text-xs font-medium text-rose-300 bg-rose-950/60 hover:bg-rose-900/60 border border-rose-800/60 transition-colors cursor-pointer",
 				onClick: async () => {
@@ -5148,7 +5166,7 @@ var ZeroFactoryDashboard = (function(exports) {
 				disabled: isTestingClone || !r.git_url,
 				onClick: () => handleTestClone(r.git_url, editBoardForm.slug, r.repo_alias),
 				className: "text-[11px] font-medium text-indigo-400 hover:text-indigo-300 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center gap-1 transition-colors"
-			}, isTestingClone ? "Testing..." : "🧪 Test Clone")), React.createElement("input", {
+			}, isTestingClone ? r.is_cloned === false ? "Cloning..." : "Testing..." : r.is_cloned === false ? "⬇️ Clone Now" : "🧪 Test Clone")), React.createElement("input", {
 				className: "w-full bg-slate-950 border border-slate-800 rounded px-2.5 py-1.5 text-xs text-slate-200 placeholder-slate-500 font-mono outline-none focus:border-indigo-500",
 				value: r.git_url || "",
 				onChange: (e) => updateRepoField(idx, "git_url", e.target.value)
@@ -5182,7 +5200,7 @@ var ZeroFactoryDashboard = (function(exports) {
 				onClick: () => handleTriggerGhIssuesSetup(editBoardForm.slug, r.repo_alias),
 				className: "px-2.5 py-1 rounded text-[11px] font-medium text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
 			}, isSettingUpGhIssues ? "Initiating..." : gStatus && gStatus.has_gh_issues ? "🔄 Regenerate" : "🏷️ Setup Issues"))));
-		})), React.createElement("div", { className: "p-3.5 rounded-lg bg-slate-950/70 border border-slate-800/90 space-y-3" }, React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "+ Add Repository to Board"), React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-4 gap-2" }, React.createElement("input", {
+		})), cloneTestResult && React.createElement("div", { className: `text-[11px] px-2.5 py-1.5 rounded border flex items-start gap-1.5 ${cloneTestResult.ok ? "bg-emerald-950/40 border-emerald-800/60 text-emerald-300" : "bg-rose-950/40 border-rose-800/60 text-rose-300"}` }, React.createElement("span", { className: "shrink-0 font-bold" }, cloneTestResult.ok ? "✓" : "✕"), React.createElement("span", { className: "break-all" }, cloneTestResult.message)), React.createElement("div", { className: "p-3.5 rounded-lg bg-slate-950/70 border border-slate-800/90 space-y-3" }, React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "+ Add Repository to Board"), React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-4 gap-2" }, React.createElement("input", {
 			className: "bg-slate-900 border border-slate-800 rounded px-2.5 py-1.5 text-xs text-slate-200 placeholder-slate-500 font-mono outline-none focus:border-indigo-500",
 			placeholder: "Alias (e.g. auth-svc)",
 			value: newRepoAlias,
@@ -5284,7 +5302,15 @@ var ZeroFactoryDashboard = (function(exports) {
 				...editBoardForm,
 				automerge: e.target.checked
 			})
-		})), Boolean(editBoardForm.automerge) && React.createElement("div", { className: "p-2 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] leading-relaxed" }, "⚠️ Warning: Auto-merge directly merges to target branch once approved. Ensure repository has comprehensive automated tests in .zerofactory/precommit.sh.")), React.createElement("div", { className: "pt-2 border-t border-slate-800/60 flex flex-col gap-1.5" }, React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-1" }, React.createElement("div", null, React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "⚡ Auto EGM (Draft & Audit New Tasks)"), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Route new non-external Triage tasks straight into 2-session spec drafting + Goldfish audit.")), React.createElement("input", {
+		})), Boolean(editBoardForm.automerge) && React.createElement("div", { className: "p-2 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] leading-relaxed" }, "⚠️ Warning: Auto-merge directly merges to target branch once approved. Ensure repository has comprehensive automated tests in .zerofactory/precommit.sh.")), React.createElement("div", { className: "pt-2 border-t border-slate-800/60 flex flex-col gap-1.5" }, React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-1" }, React.createElement("div", null, React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "🔇 Skip CI on Autonomous Commits ([skip ci])"), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Append [skip ci] to builder commits, branch-sync merges, and squash auto-merges to avoid GitHub Actions spam.")), React.createElement("input", {
+			type: "checkbox",
+			className: "h-4 w-4 rounded border-slate-700 bg-slate-950 text-indigo-600 focus:ring-indigo-500 cursor-pointer",
+			checked: Boolean(editBoardForm.skip_ci_commits),
+			onChange: (e) => setEditBoardForm({
+				...editBoardForm,
+				skip_ci_commits: e.target.checked
+			})
+		})), Boolean(editBoardForm.skip_ci_commits) && React.createElement("div", { className: "p-2 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] leading-relaxed" }, "ℹ️ Tip: Pair with a nightly scheduled CI workflow so clean-runner checks still run periodically. Avoid if branch protection requires status checks on every PR.")), React.createElement("div", { className: "pt-2 border-t border-slate-800/60 flex flex-col gap-1.5" }, React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-1" }, React.createElement("div", null, React.createElement("label", { className: "block text-xs font-semibold text-slate-300" }, "⚡ Auto EGM (Draft & Audit New Tasks)"), React.createElement("p", { className: "text-[10px] text-slate-500 m-0" }, "Route new non-external Triage tasks straight into 2-session spec drafting + Goldfish audit.")), React.createElement("input", {
 			type: "checkbox",
 			className: "h-4 w-4 rounded border-slate-700 bg-slate-950 text-indigo-600 focus:ring-indigo-500 cursor-pointer",
 			checked: Boolean(editBoardForm.auto_egm_enabled),
@@ -6962,6 +6988,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			automerge: false,
 			quality_mode: "default",
 			auto_egm_enabled: false,
+			skip_ci_commits: false,
 			enabled: true,
 			additional_reviewer_usernames: "",
 			auto_setup_precommit: true,
@@ -6979,6 +7006,7 @@ var ZeroFactoryDashboard = (function(exports) {
 			automerge: false,
 			quality_mode: "default",
 			auto_egm_enabled: false,
+			skip_ci_commits: false,
 			enabled: true,
 			additional_reviewer_usernames: ""
 		});
@@ -8635,6 +8663,7 @@ var ZeroFactoryDashboard = (function(exports) {
 						automerge: Boolean(newBoardForm.automerge),
 						quality_mode: newBoardForm.quality_mode === "thorough" ? "thorough" : "default",
 						auto_egm_enabled: Boolean(newBoardForm.auto_egm_enabled),
+						skip_ci_commits: Boolean(newBoardForm.skip_ci_commits),
 						auto_setup_precommit: Boolean(newBoardForm.auto_setup_precommit !== false),
 						auto_setup_prestart: Boolean(newBoardForm.auto_setup_prestart),
 						repositories: formattedRepos.length > 0 ? formattedRepos : [{
@@ -8646,7 +8675,10 @@ var ZeroFactoryDashboard = (function(exports) {
 					})
 				});
 				const createdSlug = res && res.slug ? res.slug : targetSlug;
-				showToast("Board '" + createdSlug + "' created!", "success");
+				if (res && Array.isArray(res.clone_warnings) && res.clone_warnings.length > 0) {
+					const warnText = res.clone_warnings.map((w) => (w.repo_alias ? w.repo_alias + ": " : "") + (w.error || "clone failed")).join("; ");
+					showToast("Board '" + createdSlug + "' created, but auto-clone failed (" + warnText + "). Click 'Clone Now' to retry.", "warning");
+				} else showToast("Board '" + createdSlug + "' created!", "success");
 				setShowNewBoardModal(false);
 				setNewBoardForm({
 					slug: "",
@@ -8665,6 +8697,7 @@ var ZeroFactoryDashboard = (function(exports) {
 					automerge: false,
 					quality_mode: "default",
 					auto_egm_enabled: false,
+					skip_ci_commits: false,
 					additional_reviewer_usernames: "",
 					auto_setup_precommit: true,
 					auto_setup_prestart: false
@@ -8687,7 +8720,7 @@ var ZeroFactoryDashboard = (function(exports) {
 					ok: false,
 					message: "Please enter a Remote Git URL to test"
 				});
-				return;
+				return { ok: false };
 			}
 			setIsTestingClone(true);
 			setCloneTestResult(null);
@@ -8701,22 +8734,65 @@ var ZeroFactoryDashboard = (function(exports) {
 						repo_alias: repoAlias || void 0
 					})
 				});
-				if (res && res.ok) setCloneTestResult({
-					ok: true,
-					message: res.message || "Git clone verified successfully!"
-				});
-				else setCloneTestResult({
-					ok: false,
-					message: res && (res.detail || res.error || res.message) || "Git clone test failed"
-				});
+				if (res && res.ok) {
+					setCloneTestResult({
+						ok: true,
+						message: res.message || "Git clone verified successfully!"
+					});
+					await loadBoards();
+					if (slug) try {
+						const updatedBoards = await fetchJSON(API_BASE + "/boards");
+						if (updatedBoards && updatedBoards.boards) {
+							const b = updatedBoards.boards.find((x) => x.slug === slug);
+							if (b && editBoardForm.slug === slug) setEditBoardForm((prev) => ({
+								...prev,
+								repositories: b.repositories || []
+							}));
+						}
+					} catch (_e) {}
+					return {
+						ok: true,
+						message: res.message
+					};
+				} else {
+					const errMsg = res && (res.detail || res.error || res.message) || "Git clone test failed";
+					setCloneTestResult({
+						ok: false,
+						message: errMsg
+					});
+					return {
+						ok: false,
+						message: errMsg
+					};
+				}
 			} catch (err) {
+				const errMsg = err && (err.detail || err.message) || String(err);
 				setCloneTestResult({
 					ok: false,
-					message: err && (err.detail || err.message) || String(err)
+					message: errMsg
 				});
+				return {
+					ok: false,
+					message: errMsg
+				};
 			} finally {
 				setIsTestingClone(false);
 			}
+		};
+		const handleCloneBoardRepo = async (gitUrl, slug, repoAlias) => {
+			const result = await handleTestClone(gitUrl, slug, repoAlias);
+			if (result && result.ok) {
+				showToast(result.message || "Cloned repository '" + (repoAlias || slug) + "'", "success");
+				if (slug) {
+					loadPrecommitStatus(slug);
+					loadPrestartStatus(slug);
+					loadOpenwikiStatus(slug);
+					loadGhIssuesStatus(slug);
+				}
+				try {
+					await fetchJSON(API_BASE + "/dispatch", { method: "POST" });
+				} catch (_e) {}
+			} else showToast("Clone failed for '" + (repoAlias || slug) + "': " + (result && result.message || "unknown error"), "error");
 		};
 		const handleOpenEditBoard = (targetSlug) => {
 			const slugToEdit = typeof targetSlug === "string" && targetSlug ? targetSlug : selectedBoard;
@@ -8736,6 +8812,7 @@ var ZeroFactoryDashboard = (function(exports) {
 					automerge: Boolean(curr.automerge),
 					quality_mode: curr.quality_mode === "thorough" ? "thorough" : "default",
 					auto_egm_enabled: Boolean(curr.auto_egm_enabled),
+					skip_ci_commits: Boolean(curr.skip_ci_commits),
 					enabled: curr.enabled !== false,
 					additional_reviewer_usernames: Array.isArray(curr.additional_reviewer_usernames) ? curr.additional_reviewer_usernames.join(", ") : ""
 				});
@@ -8762,7 +8839,7 @@ var ZeroFactoryDashboard = (function(exports) {
 					target_branch: (r.target_branch || "main").trim(),
 					additional_reviewer_usernames: typeof r.additional_reviewer_usernames === "string" ? r.additional_reviewer_usernames.split(",").map((name) => name.trim()).filter(Boolean) : r.additional_reviewer_usernames || []
 				}));
-				await fetchJSON(API_BASE + "/boards/" + encodeURIComponent(editBoardForm.slug), {
+				const updateRes = await fetchJSON(API_BASE + "/boards/" + encodeURIComponent(editBoardForm.slug), {
 					method: "PATCH",
 					headers: { "Content-Type": "application/json" },
 					body: JSON.stringify({
@@ -8773,11 +8850,15 @@ var ZeroFactoryDashboard = (function(exports) {
 						automerge: Boolean(editBoardForm.automerge),
 						quality_mode: editBoardForm.quality_mode === "thorough" ? "thorough" : "default",
 						auto_egm_enabled: Boolean(editBoardForm.auto_egm_enabled),
+						skip_ci_commits: Boolean(editBoardForm.skip_ci_commits),
 						enabled: Boolean(editBoardForm.enabled !== false),
 						repositories: formattedRepos
 					})
 				});
-				showToast("Board '" + editBoardForm.slug + "' updated!", "success");
+				if (updateRes && Array.isArray(updateRes.clone_warnings) && updateRes.clone_warnings.length > 0) {
+					const warnText = updateRes.clone_warnings.map((w) => (w.repo_alias ? w.repo_alias + ": " : "") + (w.error || "clone failed")).join("; ");
+					showToast("Board '" + editBoardForm.slug + "' updated, but auto-clone failed (" + warnText + ").", "warning");
+				} else showToast("Board '" + editBoardForm.slug + "' updated!", "success");
 				setShowEditBoardModal(false);
 				await loadBoards();
 				await loadTasksAndStats(selectedBoard);
@@ -8788,12 +8869,15 @@ var ZeroFactoryDashboard = (function(exports) {
 		};
 		const handleAddBoardRepo = async (slug, repoData) => {
 			try {
-				await fetchJSON(API_BASE + "/boards/" + encodeURIComponent(slug) + "/repositories", {
+				const addRes = await fetchJSON(API_BASE + "/boards/" + encodeURIComponent(slug) + "/repositories", {
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
 					body: JSON.stringify(repoData)
 				});
-				showToast("Repository '" + repoData.repo_alias + "' added to board", "success");
+				if (addRes && Array.isArray(addRes.clone_warnings) && addRes.clone_warnings.length > 0) {
+					const warnText = addRes.clone_warnings.map((w) => (w.repo_alias ? w.repo_alias + ": " : "") + (w.error || "clone failed")).join("; ");
+					showToast("Repository '" + repoData.repo_alias + "' added, but auto-clone failed (" + warnText + ").", "warning");
+				} else showToast("Repository '" + repoData.repo_alias + "' added to board", "success");
 				await loadBoards();
 				const updatedBoards = await fetchJSON(API_BASE + "/boards");
 				if (updatedBoards && updatedBoards.boards) {
@@ -9184,7 +9268,10 @@ var ZeroFactoryDashboard = (function(exports) {
 			isSettingUpOpenwiki,
 			handleTriggerOpenwikiSetup,
 			isSettingUpGhIssues,
-			handleTriggerGhIssuesSetup
+			handleTriggerGhIssuesSetup,
+			currentBoard: boards.find((b) => b.slug === selectedBoard) || null,
+			isTestingClone,
+			handleCloneBoardRepo
 		}), React.createElement(KanbanBoard, {
 			tasksByColumn,
 			doneArchiveDays: settingsForm.done_archive_days ?? 7,

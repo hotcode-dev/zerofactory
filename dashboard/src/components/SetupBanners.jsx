@@ -20,10 +20,23 @@ export function SetupBanners(props) {
     isSettingUpOpenwiki,
     handleTriggerOpenwikiSetup,
     isSettingUpGhIssues,
-    handleTriggerGhIssuesSetup
+    handleTriggerGhIssuesSetup,
+    currentBoard = null,
+    isTestingClone = false,
+    handleCloneBoardRepo = null
   } = props;
 
   const [dismissedUpdateVersion, setDismissedUpdateVersion] = React.useState(null);
+
+  const unclonedRepos =
+    selectedBoard &&
+    selectedBoard !== "all" &&
+    currentBoard &&
+    Array.isArray(currentBoard.repositories)
+      ? currentBoard.repositories.filter(
+          (r) => Boolean((r.git_url || "").trim()) && r.is_cloned === false
+        )
+      : [];
 
   const outdatedProfiles =
     setupStatus && setupStatus.profiles_ready && Array.isArray(setupStatus.outdated_profiles)
@@ -288,6 +301,66 @@ export function SetupBanners(props) {
                             className: "inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition-colors cursor-pointer no-underline"
                           },
                           "👥 Profiles"
+                        )
+                      )
+                    ),
+                    unclonedRepos.length > 0 &&
+                    React.createElement(
+                      "div",
+                      {
+                        className: "mb-3.5 px-4 py-2.5 rounded-xl border border-rose-500/45 bg-rose-950/30 backdrop-blur-md flex flex-wrap items-center justify-between gap-3 text-xs"
+                      },
+                      React.createElement(
+                        "div",
+                        { className: "flex items-center gap-2.5 text-rose-200" },
+                        React.createElement("span", { className: "text-base" }, "⚠️"),
+                        React.createElement(
+                          "div",
+                          null,
+                          React.createElement(
+                            "div",
+                            { className: "font-semibold text-slate-100 flex flex-wrap items-center gap-1.5" },
+                            "Repository Not Cloned Locally",
+                            React.createElement(
+                              "span",
+                              { className: "px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-rose-950/90 text-rose-200 border border-rose-700/70" },
+                              unclonedRepos.map((r) => r.repo_alias).join(", ")
+                            )
+                          ),
+                          React.createElement(
+                            "div",
+                            { className: "text-slate-300 text-[11px]" },
+                            "Tasks on this board cannot be dispatched from Todo to Running until the repository is cloned into ~/.zerofactory/workspaces/" +
+                              (currentBoard && currentBoard.slug ? currentBoard.slug : selectedBoard) +
+                              "/repos/."
+                          )
+                        )
+                      ),
+                      handleCloneBoardRepo &&
+                      React.createElement(
+                        "div",
+                        { className: "flex flex-wrap items-center gap-1.5" },
+                        unclonedRepos.map((r) =>
+                          React.createElement(
+                            "button",
+                            {
+                              key: r.repo_alias,
+                              type: "button",
+                              disabled: Boolean(isTestingClone),
+                              onClick: () =>
+                                handleCloneBoardRepo(
+                                  r.git_url,
+                                  currentBoard.slug,
+                                  r.repo_alias
+                                ),
+                              className: "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold text-xs bg-rose-600 hover:bg-rose-500 text-white shadow-sm transition-all duration-150 cursor-pointer disabled:opacity-50"
+                            },
+                            isTestingClone
+                              ? "⏳ Cloning..."
+                              : unclonedRepos.length > 1
+                              ? "⬇️ Clone " + r.repo_alias
+                              : "⬇️ Clone Now"
+                          )
                         )
                       )
                     ),
